@@ -1,0 +1,19 @@
+{
+  "areas": [
+    {
+      "id": "area-product",
+      "name": "Product",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "projects": [
+    {
+      "id": "project-working-plane",
+      "name": "Tiny-Agentic-Working-Plane",
+      "areaId": "area-product",
+      "description": "Human-Agent 协作工作台",
+      "overview": "# 基于 **Apollo Server + Apollo Client + GraphQL Subscriptions** 的多人（Human + Agent）协作工作平面，使用 Task Card 作为任务与上下文交接单元。\n\n## 特性\n\n- **GraphQL API**：Task / Team 角色配置、Activity（Memo / Submission / Review）、Workspace / ContextMap / Research、Stage / README / Git 信息\n- **多用户协作**：用户名 + 密码 + HTTP-only Cookie 会话；任务可见性（工作区 / 私有）；负责人、认领（30 分钟超时释放）、乐观锁 `version`、动态阻塞数 `blockers`\n- **多工作区隔离**：独立数据目录与成员列表；owner 管理成员；页面内切换工作区\n- **实时同步**：Apollo Client `GraphQLWsLink` + `graphql-ws`；支持进程内 PubSub（单实例）或 Redis PubSub（多实例）\n- **Agent 接入**：Agent API Token（7 个权限 Scope）、Apollo MCP Server 操作文件（14 个 MCP 工具）\n- **部署**：单端口托管前端静态文件 + GraphQL HTTP + WebSocket；提供 Dockerfile 与部署文档",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

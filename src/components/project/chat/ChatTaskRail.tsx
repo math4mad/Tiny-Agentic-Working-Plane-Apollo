@@ -221,8 +221,8 @@ export function ChatTaskRail({
 }: ChatTaskRailProps) {
   const { t } = useT()
   const [branch, setBranch] = useState('main')
+  // 卡片浮层默认关闭（示意图中的展开只是展示，不是默认状态）；点击卡片 / 展开按钮才显示。
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
-  const [touchedExpanded, setTouchedExpanded] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -251,14 +251,7 @@ export function ChatTaskRail({
   const expandedTask =
     expandedTaskId === null ? undefined : sorted.find((task) => task.id === expandedTaskId)
 
-  useEffect(() => {
-    if (!touchedExpanded && expandedTaskId === null && sorted.length > 0) {
-      setExpandedTaskId(sorted[0].id)
-    }
-  }, [sorted, touchedExpanded, expandedTaskId])
-
   const toggleExpand = (taskId: string): void => {
-    setTouchedExpanded(true)
     setExpandedTaskId((current) => (current === taskId ? null : taskId))
   }
 
@@ -375,10 +368,7 @@ export function ChatTaskRail({
             areaName={areaName}
             attached={attachedTaskIds.includes(expandedTask.id)}
             onAttach={onAttachTask}
-            onClose={() => {
-              setTouchedExpanded(true)
-              setExpandedTaskId(null)
-            }}
+            onClose={() => setExpandedTaskId(null)}
           />
         )}
       </AnimatePresence>

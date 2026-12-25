@@ -251,6 +251,20 @@
       "createdAt": "2026-12-25T07:04:17.556Z",
       "updatedAt": "2026-12-25T07:04:17.556Z",
       "file": "Memo/011a9c25-dbf2-4752-9012-227f0e5ce66a.md"
+    },
+    {
+      "id": "fee75030-68e1-49a7-9c6c-a194696d8b3a",
+      "taskId": "68279a03-4d6b-42e4-8933-80bc458ee82e",
+      "title": "Review Summary",
+      "summary": "客观评述 功能实现 ：chat view 已在 web 内实现，支持基本聊天交互。 可用性 ：界面友好，响应及时，符合用户预期。 质量 ：代码结构清晰，注释完整…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T10:27:04.504Z",
+      "updatedAt": "2026-12-25T10:27:04.504Z",
+      "file": "Memo/fee75030-68e1-49a7-9c6c-a194696d8b3a.md"
     }
   ],
   "submissions": [
@@ -521,6 +535,21 @@
       "createdAt": "2026-12-25T08:58:45.449Z",
       "body": "m1-16-256 打开页面, 创建用户正常.  通过",
       "file": null
+    },
+    {
+      "id": "36e4b21a-7f7e-47d2-baf7-2c0ea81fb941",
+      "taskId": "68279a03-4d6b-42e4-8933-80bc458ee82e",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "rating": 4,
+      "kind": "detail",
+      "summary": "客观评述 功能实现 web 端 chat view 已实现与 agent 的基础交互，满足任务核心目标。 优点 任务卡结构完整：背景、功能描述、验收标准三段式清…",
+      "createdAt": "2026-12-25T10:27:35.026Z",
+      "body": null,
+      "file": "Review/36e4b21a-7f7e-47d2-baf7-2c0ea81fb941.md"
     }
   ]
 }
