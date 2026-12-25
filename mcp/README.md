@@ -54,15 +54,18 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `ClaimTask` / `ReleaseTask` | Mutation | 认领 / 释放任务（30 分钟超时自动释放；认领 open 任务自动进入 in_progress，触发 todo->doing 钩子） |
 | `SubmitTaskForReview` | Mutation | Agent 完成工作后将任务置为 `review` 等待人工评审（in_progress -> review，触发 doing->review 钩子） |
 | `UpdateProjectOverview` | Mutation | 更新项目 Overview 概览文字（Markdown） |
-| `ListProposals` | Query | 列出提案（可按 `projectId` 过滤） |
+| `ListProposals` | Query | 列出提案（可按 `projectId` 过滤；返回稳定 `uri`） |
+| `GetProposal` | Query | 按 id 读取单个提案（含 `uri`：`workingplane://workspace/<workspaceId>/proposal/<proposalId>`） |
 | `CreateProposal` / `UpdateProposal` / `DeleteProposal` | Mutation | 新建 / 更新 / 删除提案（删除时保留任务并解除归属） |
 | `DeleteTask` | Mutation | 删除任务并联动清理协作记录 |
 | `CreateMemo` | Mutation | 添加备忘录 |
 | `CreateSubmission` | Mutation | 记录提交（hash / machine / note） |
 | `CreateReview` | Mutation | 添加评论 |
 | `DeleteActivity` | Mutation | 删除一条协作记录 |
-| `ListAttachments` | Query | 列出项目附件（可按 `projectId`、`kind: general/stage/research` 过滤），返回 kind / title / summary / URL / downloadUrl / Markdown 片段 |
+| `ListAttachments` | Query | 列出项目附件（可按 `projectId`、`kind: general/stage/research` 过滤），返回 kind / title / summary / URL / downloadUrl / researchUri / Markdown 片段 |
 | `DeleteAttachment` | Mutation | 删除项目附件并清理磁盘文件 |
+| `ListResearchReports` | Query | 列出旧 Research 报告（含稳定 `uri` 与 `bodyUrl`） |
+| `GetResearch` | Query | 按 id 读取研究报告元数据（兼容 Research 附件与旧 Research 报告；返回 `uri`、`bodyUrl`：Research 附件用 `bodyUrl` 取正文，旧 Research 报告用 `researchBody(id)` 取正文） |
 
 > 附件上传使用 GraphQL multipart request（浏览器端 `UploadHttpLink` → `uploadAttachment` mutation，需 `Apollo-Require-Preflight` 头）；二进制 `Upload` 变量不适合作为 MCP JSON 工具参数，因此 MCP 仅暴露列表与删除。
 
@@ -78,7 +81,7 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 | `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask` |
 | `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody`、`activityChanged` 订阅 |
 | `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity` |
-| `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchBody / users` |
+| `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users` |
 | `WORKSPACE_WRITE` | `createResearch` |
 | `REPO_READ` | `stages / stageBody / gitTree / readme` |
 

@@ -52,7 +52,12 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - **Review handoff**: when an Agent finishes work, submit the task for human review by setting `status: review` — use MCP `SubmitTaskForReview(id, expectedVersion)` or `UpdateTask(status: "review")`. The board shows a dedicated **Review** column, and the transition `in_progress -> review` emits `task:status-changed` with `transition: "doing->review"` (`reason: "update"`). Reviewers complete the task (`review -> completed`, `review->done`).
 - **Task status hooks**: subscribe to GraphQL `taskStatusChanged(projectId, from, to, reason)` over WebSocket (e.g. `from: open, to: in_progress, reason: "claim"` for `todo->doing`, or `from: in_progress, to: review` for `doing->review`), or configure server env `WORKING_PLANE_TASK_HOOK_URLS` (comma-separated HTTP endpoints) to receive the same event as a JSON webhook POST (`x-working-plane-event: task:status-changed`).
 - **Dependencies**: `blockedBy: [taskId]` is stored; `blockers` is computed dynamically (number of unfinished prerequisites). Complete prerequisites with `UpdateTask` status `completed`.
-- **URI**: `workingplane://workspace/<workspaceId>/task/<taskId>`; activity items have URI suffix `/memo/<id>`, `/submission/<id>`, `/review/<id>`.
+- **Proposal（提案）**: 把多个任务聚合成一张总卡片（`id`, `projectId`, `title`, `goal`, `status`: `backlog | drafting | active | done | archived`, `version`, `uri`）；任务通过 `proposalId` 归属提案，完成度由名下任务实时推导。读取用 `ListProposals(projectId?)` / `GetProposal(id)`，维护用 `CreateProposal` / `UpdateProposal` / `DeleteProposal`。
+- **Research（研究报告）**: 两种来源共用同一套稳定标识：项目附件 `kind: "research"`（UploadAttachment / ListAttachments，id 为附件 id）与旧 `.agentworkingplane/Research` 报告（`researchReports` / `researchBody`）。`researchReport(id)` / MCP `GetResearch` 可按 id 读取元数据（`title`, `summary`, `uri`, `bodyUrl`）；`bodyUrl` 非空（Research 附件）时直接请求该地址读取 Markdown 正文，否则调用 `researchBody(id)`（旧报告）。
+- **URI**:
+  - Task: `workingplane://workspace/<workspaceId>/task/<taskId>`; activity items have URI suffix `/memo/<id>`, `/submission/<id>`, `/review/<id>`.
+  - Proposal: `workingplane://workspace/<workspaceId>/proposal/<proposalId>`; GraphQL `Proposal.uri` / MCP `GetProposal` 返回该 URI；Web 页面链接为 `/projects/<projectId>?tab=proposals&proposal=<proposalId>`。Canonical URI 与 id 不随标题 / 状态修改而变化，可直接在 Human / Agent 之间拷贝引用。
+  - Research: `workingplane://workspace/<workspaceId>/research/<researchId>`（Research 附件与旧报告通用；GraphQL `ResearchReport.uri` / `Attachment.researchUri` / MCP `GetResearch` 返回）；Web 页面链接为 `/projects/<projectId>?tab=research&research=<researchId>`。不要使用 `Research/<文件名>` 这类文件路径作为引用。
 
 ## 4. MCP Tools
 
@@ -61,7 +66,8 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `ListTasks` — all visible tasks with filters `status`, `bucket`, `view`.
 - `GetTask` — single task by `id`.
 - `GetActivity` — memos, submissions, reviews for a `taskId`.
-- `ListAttachments` / `DeleteAttachment` — project attachments list and delete (upload uses GraphQL multipart `uploadAttachment(projectId, file, kind)`; `kind: general | stage | research`). Stage and Research documents are `.md` attachments with `kind: "stage"` / `kind: "research"`; list them with `attachments(projectId, kind)`.
+- `ListAttachments` / `DeleteAttachment` — project attachments list and delete (upload uses GraphQL multipart `uploadAttachment(projectId, file, kind)`; `kind: general | stage | research`). Stage and Research documents are `.md` attachments with `kind: "stage"` / `kind: "research"`; list them with `attachments(projectId, kind)`. Research attachments return a stable `researchUri` (`workingplane://workspace/<workspaceId>/research/<id>`).
+- `ListResearchReports` / `GetResearch` — 读取旧 Research 报告列表 / 按 id 读取研究报告元数据（兼容 Research 附件；返回稳定 `uri` 与 `bodyUrl`）。
 - `ReadMemoBody` / `ReadReviewBody` — Markdown body by activity `id`.
 
 ### Write
@@ -73,6 +79,9 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `CreateReview(input: { taskId, body, kind: "short" | "detail", rating: 1..5 })`
 - `DeleteActivity(kind: "memo" | "submission" | "review", id)`
 - `CreateArea(name)` / `CreateProject(input: { name, areaId?, description? })`
+- `ListProposals(projectId?)` / `GetProposal(id)` — 读取提案（含稳定 `uri`）
+- `CreateProposal(input: { projectId, title, goal?, status? })` / `UpdateProposal(input: { id, expectedVersion?, title?, goal?, status? })` / `DeleteProposal(id)` — 维护提案；任务归属通过 `UpdateTask(proposalId)` 设置
+- `ListResearchReports` / `GetResearch(id)` — 读取旧 Research 报告 / 研究报告元数据（兼容 Research 附件；含稳定 `uri` 与 `bodyUrl`）
 
 ## 5. Recommended Workflow
 

@@ -1,0 +1,11 @@
+query GetResearch($id: ID!) {
+  researchReport(id: $id) {
+    id
+    title
+    summary
+    file
+    createdAt
+    uri
+    bodyUrl
+  }
+}

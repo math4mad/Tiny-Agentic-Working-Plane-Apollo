@@ -82,6 +82,12 @@ export async function createResearch(input: { title: string; body: string }): Pr
   })
 }
 
+/** 按 id 读取旧 Research 报告元数据。 */
+export async function getResearch(id: string): Promise<ResearchReport | null> {
+  const index = await readIndex()
+  return index.reports.find((item) => item.id === id) ?? null
+}
+
 /** 读取报告正文。 */
 export async function readResearchBody(id: string): Promise<string> {
   const index = await readIndex()

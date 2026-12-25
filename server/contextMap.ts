@@ -5,6 +5,7 @@
  */
 import { join } from 'node:path'
 import { summarizeMarkdown } from '../src/domain/activity'
+import { researchUri } from '../src/domain/research'
 import type { ContextEntry, ContextMap } from '../src/shared/workspaceApi'
 import { activitySnapshot } from './activity'
 import { listAttachments } from './attachments'
@@ -22,10 +23,6 @@ function activityUri(
   id: string,
 ): string {
   return `${taskUri(workspaceId, taskId)}/${kind}/${encodeURIComponent(id)}`
-}
-
-function researchUri(workspaceId: string, id: string): string {
-  return `workingplane://workspace/${encodeURIComponent(workspaceId)}/research/${encodeURIComponent(id)}`
 }
 
 /** 重建上下文地图并落盘。 */

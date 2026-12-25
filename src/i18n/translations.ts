@@ -870,6 +870,21 @@ export const en = {
     'Draft the next implementation plan for the current task card',
   '总结这个任务的进展与阻塞项': 'Summarize progress and blockers for this task',
   '检查相关代码并给出评审建议': 'Inspect related code and give review suggestions',
+
+  // —— Proposals 稳定链接 ——
+  '复制提案链接': 'Copy proposal link',
+  '复制提案链接 {{title}}': 'Copy proposal link {{title}}',
+  '复制页面链接': 'Copy page URL',
+  '复制 Proposal URI': 'Copy proposal URI',
+  '链接中的提案不存在或已被删除':
+    'The proposal in this link does not exist or has been deleted',
+
+  // —— Research 稳定链接 ——
+  '复制报告链接': 'Copy report link',
+  '复制报告链接 {{title}}': 'Copy report link {{title}}',
+  '复制 Research URI': 'Copy research URI',
+  '链接中的研究报告不存在或已被删除':
+    'The research report in this link does not exist or has been deleted',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

@@ -1,0 +1,13 @@
+query GetProposal($id: ID!) {
+  proposal(id: $id) {
+    id
+    projectId
+    title
+    goal
+    status
+    createdAt
+    updatedAt
+    version
+    uri
+  }
+}

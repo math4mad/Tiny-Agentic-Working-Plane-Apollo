@@ -12,6 +12,7 @@ const ATTACHMENT_FIELDS = gql`
     summary
     url
     downloadUrl
+    researchUri
     markdown
     createdAt
     uploadedBy

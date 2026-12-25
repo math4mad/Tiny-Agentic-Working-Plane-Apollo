@@ -349,6 +349,8 @@ export const typeDefs = /* GraphQL */ `
     createdAt: String!
     updatedAt: String!
     version: Int!
+    """稳定 URI：workingplane://workspace/<workspaceId>/proposal/<proposalId>。"""
+    uri: String!
   }
 
   input CreateProposalInput {
@@ -405,6 +407,10 @@ export const typeDefs = /* GraphQL */ `
     summary: String!
     file: String!
     createdAt: String!
+    """稳定 URI：workingplane://workspace/<workspaceId>/research/<researchId>。"""
+    uri: String!
+    """正文读取地址：Research 附件为 /attachments/<id>；旧 Research 报告为 null（用 researchBody(id) 读取）。"""
+    bodyUrl: String
   }
 
   input ResearchCreateInput {
@@ -482,6 +488,8 @@ export const typeDefs = /* GraphQL */ `
     url: String!
     """强制下载地址：/attachments/<id>?download=1。"""
     downloadUrl: String!
+    """当 kind=research 时返回稳定研究 URI：workingplane://workspace/<workspaceId>/research/<id>；其他类型为 null。"""
+    researchUri: String
     """可直接插入 Markdown 文档的片段。"""
     markdown: String!
     createdAt: String!
@@ -729,6 +737,8 @@ export const typeDefs = /* GraphQL */ `
     contextMap: ContextMap!
     """全部研究报告（按时间倒序）。"""
     researchReports: [ResearchReport!]!
+    """按 id 读取研究报告元数据（兼容 Research 附件与旧 Research 报告）；不存在返回 null。"""
+    researchReport(id: ID!): ResearchReport
     """读取研究报告正文。"""
     researchBody(id: ID!): String!
     """Stage 目录中的 Markdown 文档。"""
@@ -743,6 +753,8 @@ export const typeDefs = /* GraphQL */ `
     attachments(projectId: ID, kind: AttachmentKind): [Attachment!]!
     """提案列表；可按 projectId 过滤，按状态优先级与更新时间排序。"""
     proposals(projectId: ID): [Proposal!]!
+    """按 id 读取单个提案；不存在返回 null。"""
+    proposal(id: ID!): Proposal
     """服务端 Agent 角色列表与当前模型配置（不含密钥）。"""
     agentRoles: [AgentRoleInfo!]!
     """Agent 运行记录（token / 耗时 / traceId / 记忆键）；可按 taskId 过滤，默认最近 20 条。"""

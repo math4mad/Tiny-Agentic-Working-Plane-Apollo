@@ -14,6 +14,8 @@ const RESEARCH_FIELDS = gql`
     summary
     file
     createdAt
+    uri
+    bodyUrl
   }
 `
 

@@ -39,6 +39,8 @@ export interface Attachment {
   url: string
   /** 强制下载地址（`?download=1`）。 */
   downloadUrl: string
+  /** 当 kind=research 时的稳定研究 URI（`workingplane://workspace/<workspaceId>/research/<id>`）；其他类型为 null。 */
+  researchUri?: string | null
   /** 可直接插入 Markdown 文档的片段（图片用 `![]()`，其余用 `[]()`）。 */
   markdown: string
   createdAt: string

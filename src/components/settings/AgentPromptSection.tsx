@@ -33,6 +33,8 @@ GraphQL 端点：${typeof window === 'undefined' ? '' : window.location.origin}/
 5. 需要评审 / 记录评审意见时用 CreateReview（rating 1–5，kind: short|detail）；查看任务记录用 GetActivity，读取正文用 ReadMemoBody / ReadReviewBody。
 6. 遇到 FORBIDDEN 且 requiredScope 缺失，请告知 Human 需要补充的 scope；遇到 UNAUTHENTICATED 请让 Human 提供有效的 Agent Token。不要把 Token 泄露到日志或输出中。
 7. 只操作当前 workspace 绑定 Token 可见的数据，不要尝试访问服务器路径或其他工作区。
+8. 聚合提案（Proposal）有稳定 URI：workingplane://workspace/<workspaceId>/proposal/<proposalId>（GraphQL Proposal.uri / MCP GetProposal）；用 ListProposals / GetProposal 读取，CreateProposal / UpdateProposal 维护目标与状态，任务通过 proposalId 归属提案。引用提案时请拷贝完整 URI，不要只写标题。
+9. 研究报告（Research）有稳定 URI：workingplane://workspace/<workspaceId>/research/<researchId>（Research 附件与旧报告通用；GraphQL ResearchReport.uri / Attachment.researchUri / MCP GetResearch）；用 ListAttachments(kind: "research") / ListResearchReports / GetResearch 读取；附件正文取 bodyUrl，旧报告正文用 researchBody(id)。不要用 Research/<文件名> 这类文件路径引用报告。
 
 更多细节见项目 skills/working-plane/SKILL.md。`
 }

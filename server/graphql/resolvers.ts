@@ -40,14 +40,21 @@ import {
 import {
   createProposal,
   deleteProposal,
+  getProposal,
   listProposals,
   updateProposal,
 } from '../proposals'
-import type { ProposalPatch, ProposalStatus } from '../../src/domain/proposal'
+import {
+  proposalUri,
+  type Proposal,
+  type ProposalPatch,
+  type ProposalStatus,
+} from '../../src/domain/proposal'
 import { rebuildContextMap } from '../contextMap'
 import { filterAsyncIterable, publish, subscribe } from '../pubsub'
 import { gitTree, listStage, readReadme, readStage } from '../repo'
-import { createResearch, listResearch, readResearchBody } from '../research'
+import { createResearch, getResearch, listResearch, readResearchBody } from '../research'
+import { researchUri } from '../../src/domain/research'
 import {
   createArea,
   createProject,
@@ -238,6 +245,28 @@ export const resolvers = {
     blockers: (task: Task) =>
       typeof task.blockers === 'number' ? task.blockers : blockersForTask(task),
   },
+  Proposal: {
+    // 稳定 URI 由当前工作区 + 提案 id 推导，不写入 proposals.json 存储。
+    uri: (proposal: Proposal, _args: unknown, context: GraphQLContext) =>
+      proposalUri(context.workspaceId, proposal.id),
+  },
+  ResearchReport: {
+    // 旧 Research 报告 / Research 附件共用同一稳定 URI 形式。
+    uri: (report: { id: string }, _args: unknown, context: GraphQLContext) =>
+      researchUri(context.workspaceId, report.id),
+    bodyUrl: (report: { bodyUrl?: string | null }) => report.bodyUrl ?? null,
+  },
+  Attachment: {
+    // 仅 Research 附件（kind=research）带稳定研究 URI；其他附件为 null。
+    researchUri: (
+      attachment: { id: string; kind: string },
+      _args: unknown,
+      context: GraphQLContext,
+    ) =>
+      attachment.kind === 'research'
+        ? researchUri(context.workspaceId, attachment.id)
+        : null,
+  },
   Query: {
     me: (_parent: unknown, _args: unknown, context: GraphQLContext) => context.user,
     users: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
@@ -308,6 +337,26 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_READ')
       return listResearch()
     },
+    researchReport: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const legacy = await getResearch(args.id)
+      if (legacy !== null) return legacy
+      const researchAttachments = await listAttachments(null, 'research')
+      const attachment = researchAttachments.find((item) => item.id === args.id)
+      if (attachment === undefined) return null
+      return {
+        id: attachment.id,
+        title: attachment.title || attachment.filename,
+        summary: attachment.summary,
+        file: `Attachments/${attachment.id}.bin`,
+        createdAt: attachment.createdAt,
+        bodyUrl: attachment.url,
+      }
+    },
     researchBody: (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
       return readResearchBody(args.id)
@@ -343,6 +392,14 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
       return listProposals(args.projectId ?? null)
+    },
+    proposal: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return getProposal(args.id)
     },
     agentRoles: (
       _parent: unknown,

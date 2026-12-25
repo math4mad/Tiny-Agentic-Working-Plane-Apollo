@@ -9,7 +9,8 @@ import { isViewId } from '@/domain/views'
  *
  * - `/` 重定向到「今天」；
  * - `/$view` 是智能视图，`?task=<id>` 表示详情面板打开的任务；
- * - `/projects/$projectId` 是项目主页，同样支持 `?task=<id>`；
+ * - `/projects/$projectId` 是项目主页，支持 `?task=<id>`、提案深链
+ *   `?tab=proposals&proposal=<id>` 与研究报告深链 `?tab=research&research=<id>`；
  * - 未知视图统一回落到收件箱。
  */
 
@@ -20,6 +21,10 @@ export interface ViewSearch {
   tag?: string
   /** 项目视图的页签：overview / chat / board / list / timeline / stage / git / research / docs。 */
   tab?: string
+  /** 选中的提案 id（稳定提案深链：`?tab=proposals&proposal=<id>`）。 */
+  proposal?: string
+  /** 选中的研究报告 id（稳定 Research 深链：`?tab=research&research=<id>`）。 */
+  research?: string
 }
 
 const rootRoute = createRootRoute({
@@ -56,6 +61,8 @@ const projectRoute = createRoute({
     task: typeof search.task === 'string' ? search.task : undefined,
     tag: typeof search.tag === 'string' ? search.tag : undefined,
     tab: typeof search.tab === 'string' ? search.tab : undefined,
+    proposal: typeof search.proposal === 'string' ? search.proposal : undefined,
+    research: typeof search.research === 'string' ? search.research : undefined,
   }),
   component: ProjectPage,
 })

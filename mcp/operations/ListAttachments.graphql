@@ -10,6 +10,7 @@ query ListAttachments($projectId: ID, $kind: AttachmentKind) {
     summary
     url
     downloadUrl
+    researchUri
     markdown
     createdAt
     uploadedBy

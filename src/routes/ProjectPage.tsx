@@ -302,17 +302,41 @@ export function ProjectPage() {
   const [doneExpanded, setDoneExpanded] = useState(false)
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
   const [proposals, setProposals] = useState<Proposal[]>([])
+  const [proposalsLoaded, setProposalsLoaded] = useState(false)
   const { tabs: visibleTabs, addTab, removeTab, moveTab, reorderTabs } = useProjectTabs(projectId)
 
   const refreshProposals = useCallback((): void => {
     void fetchProposals(projectId)
       .then(setProposals)
       .catch(() => undefined)
+      .finally(() => setProposalsLoaded(true))
   }, [projectId])
 
   useEffect(() => {
+    setProposalsLoaded(false)
     refreshProposals()
   }, [refreshProposals])
+
+  // 提案 / Research 深链：若对应页签被用户隐藏，自动补回以保证链接可打开。
+  useEffect(() => {
+    if (
+      search.proposal !== undefined &&
+      search.proposal.length > 0 &&
+      !visibleTabs.includes('proposals')
+    ) {
+      addTab('proposals')
+    }
+  }, [search.proposal, visibleTabs, addTab])
+
+  useEffect(() => {
+    if (
+      search.research !== undefined &&
+      search.research.length > 0 &&
+      !visibleTabs.includes('research')
+    ) {
+      addTab('research')
+    }
+  }, [search.research, visibleTabs, addTab])
 
   const proposalMap = useMemo(
     () => new Map(proposals.map((proposal) => [proposal.id, proposal])),
@@ -341,16 +365,23 @@ export function ProjectPage() {
   const groups = groupTasksByStatus(activeTasks)
   const selectedTask = search.task ? tasks.find((task) => task.id === search.task) : undefined
   const requestedTab = toTabId(search.tab)
-  const tab: ProjectTabId =
-    requestedTab !== null && visibleTabs.includes(requestedTab)
-      ? requestedTab
-      : (visibleTabs[0] ?? 'overview')
+  const proposalDeepLink =
+    search.proposal !== undefined && search.proposal.length > 0 && visibleTabs.includes('proposals')
+  const researchDeepLink =
+    search.research !== undefined && search.research.length > 0 && visibleTabs.includes('research')
+  const tab: ProjectTabId = proposalDeepLink
+    ? 'proposals'
+    : researchDeepLink
+      ? 'research'
+      : requestedTab !== null && visibleTabs.includes(requestedTab)
+        ? requestedTab
+        : (visibleTabs[0] ?? 'overview')
 
   const openTask = (id: string): void => {
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
-      search: { task: id, tab: search.tab },
+      search: { task: id, tab: proposalDeepLink ? 'proposals' : search.tab },
     })
   }
 
@@ -358,7 +389,31 @@ export function ProjectPage() {
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
-      search: { tab: search.tab },
+      search: { tab: proposalDeepLink ? 'proposals' : search.tab },
+    })
+  }
+
+  const selectProposal = (proposalId: string): void => {
+    void navigate({
+      to: '/projects/$projectId',
+      params: { projectId },
+      search: { tab: 'proposals', proposal: proposalId },
+    })
+  }
+
+  const clearProposalSelection = (): void => {
+    void navigate({
+      to: '/projects/$projectId',
+      params: { projectId },
+      search: { tab: 'proposals' },
+    })
+  }
+
+  const selectResearch = (researchId: string | null): void => {
+    void navigate({
+      to: '/projects/$projectId',
+      params: { projectId },
+      search: researchId === null ? { tab: 'research' } : { tab: 'research', research: researchId },
     })
   }
 
@@ -548,7 +603,11 @@ export function ProjectPage() {
             ) : tab === 'git' ? (
               <GitTreePanel />
             ) : tab === 'research' ? (
-              <ResearchPanel projectId={projectId} />
+              <ResearchPanel
+                projectId={projectId}
+                selectedResearchId={search.research ?? null}
+                onSelectResearch={selectResearch}
+              />
             ) : tab === 'attachments' ? (
               <AttachmentsPanel projectId={projectId} />
             ) : tab === 'calendar' ? (
@@ -559,6 +618,10 @@ export function ProjectPage() {
               <ProposalsPanel
                 projectId={projectId}
                 proposals={proposals}
+                proposalsLoaded={proposalsLoaded}
+                selectedProposalId={search.proposal ?? null}
+                onSelectProposal={selectProposal}
+                onClearProposal={clearProposalSelection}
                 onRefresh={refreshProposals}
                 onOpenTask={openTask}
               />

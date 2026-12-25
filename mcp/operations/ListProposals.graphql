@@ -8,5 +8,6 @@ query ListProposals($projectId: ID) {
     createdAt
     updatedAt
     version
+    uri
   }
 }

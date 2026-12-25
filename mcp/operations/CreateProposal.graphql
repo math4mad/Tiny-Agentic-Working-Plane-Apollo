@@ -8,5 +8,6 @@ mutation CreateProposal($input: CreateProposalInput!) {
     createdAt
     updatedAt
     version
+    uri
   }
 }

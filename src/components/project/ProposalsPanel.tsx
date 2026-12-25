@@ -6,7 +6,7 @@
  * - 新建 / 编辑提案弹层可选择归属任务；删除提案保留任务并解除归属；
  * - 任务归属也可通过任务详情 / 任务表单大弹窗的「所属提案」选择器调整。
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Flag, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,12 +24,22 @@ import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
 import { selectAllTasks } from '@/store/todoSelectors'
+import { selectWorkspaceId } from '@/store/workspaceSelectors'
 import { ProposalDialog, PROPOSAL_STATUS_META } from './ProposalDialog'
+import { ProposalLinkMenu } from './ProposalLinkMenu'
 
 /** Proposals 页签属性。 */
 export interface ProposalsPanelProps {
   projectId: string
   proposals: Proposal[]
+  /** 是否已完成首次提案列表加载（避免深链未命中提示在加载前闪现）。 */
+  proposalsLoaded?: boolean
+  /** 当前 URL 选中的提案 id（`?proposal=<id>`）。 */
+  selectedProposalId?: string | null
+  /** 选中 / 定位某个提案并写入 URL。 */
+  onSelectProposal?: (id: string) => void
+  /** 清除 URL 中的提案选中参数。 */
+  onClearProposal?: () => void
   onRefresh: () => void
   onOpenTask: (id: string) => void
 }
@@ -38,16 +48,22 @@ export interface ProposalsPanelProps {
 export function ProposalsPanel({
   projectId,
   proposals,
+  proposalsLoaded = true,
+  selectedProposalId = null,
+  onSelectProposal,
+  onClearProposal,
   onRefresh,
   onOpenTask,
 }: ProposalsPanelProps) {
   const { t, tText } = useT()
   const dispatch = useAppDispatch()
+  const workspaceId = useAppSelector(selectWorkspaceId)
   const allTasks = useAppSelector(selectAllTasks)
   const projectTasks = useMemo(
     () => allTasks.filter((task) => task.projectId === projectId),
     [allTasks, projectId],
   )
+  const cardRefs = useRef(new Map<string, HTMLElement>())
   const sortedProposals = useMemo(() => sortProposals(proposals), [proposals])
   const tasksByProposal = useMemo(() => {
     const map = new Map<string, Task[]>()
@@ -64,6 +80,20 @@ export function ProposalsPanel({
   const [dialog, setDialog] = useState<{ proposal?: Proposal } | null>(null)
   const [confirm, setConfirm] = useState<Proposal | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // 深链 / 点击选中提案后滚动到对应卡片。
+  useEffect(() => {
+    if (selectedProposalId === null) return
+    const element = cardRefs.current.get(selectedProposalId)
+    if (element !== undefined) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [selectedProposalId, sortedProposals])
+
+  const selectedMissing =
+    proposalsLoaded &&
+    selectedProposalId !== null &&
+    !sortedProposals.some((proposal) => proposal.id === selectedProposalId)
 
   const handleDelete = async (): Promise<void> => {
     if (confirm === null) return
@@ -116,6 +146,17 @@ export function ProposalsPanel({
           </div>
         )}
 
+        {selectedMissing && (
+          <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+            <span className="min-w-0 flex-1">{t('链接中的提案不存在或已被删除')}</span>
+            {onClearProposal !== undefined && (
+              <Button variant="ghost" size="xs" onClick={onClearProposal}>
+                {t('关闭')}
+              </Button>
+            )}
+          </div>
+        )}
+
         {sortedProposals.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border/70 px-4 py-12 text-center">
             <Layers className="size-7 text-muted-foreground/40" />
@@ -134,11 +175,34 @@ export function ProposalsPanel({
               const linkedTasks = tasksByProposal.get(proposal.id) ?? []
               const progress = proposalProgress(linkedTasks)
               const statusMeta = PROPOSAL_STATUS_META[proposal.status]
+              const selected = selectedProposalId === proposal.id
               return (
                 <article
                   key={proposal.id}
                   data-proposal-id={proposal.id}
-                  className="flex min-w-0 flex-col rounded-2xl border border-border/70 bg-card/85 p-4 shadow-xs"
+                  data-proposal-selected={selected ? 'true' : undefined}
+                  aria-current={selected ? 'true' : undefined}
+                  tabIndex={0}
+                  ref={(element) => {
+                    if (element === null) cardRefs.current.delete(proposal.id)
+                    else cardRefs.current.set(proposal.id, element)
+                  }}
+                  onClick={() => onSelectProposal?.(proposal.id)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.target === event.currentTarget &&
+                      (event.key === 'Enter' || event.key === ' ')
+                    ) {
+                      event.preventDefault()
+                      onSelectProposal?.(proposal.id)
+                    }
+                  }}
+                  className={cn(
+                    'flex min-w-0 cursor-pointer flex-col rounded-2xl border bg-card/85 p-4 shadow-xs transition-all focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
+                    selected
+                      ? 'border-primary/55 ring-2 ring-primary/15'
+                      : 'border-border/70 hover:border-border hover:shadow-sm',
+                  )}
                 >
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
@@ -164,11 +228,15 @@ export function ProposalsPanel({
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-0.5">
+                      <ProposalLinkMenu proposal={proposal} workspaceId={workspaceId} />
                       <button
                         type="button"
                         title={t('编辑提案')}
                         aria-label={t('编辑提案 {{title}}', { title: proposal.title })}
-                        onClick={() => setDialog({ proposal })}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setDialog({ proposal })
+                        }}
                         className="flex size-7 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
                       >
                         <Pencil className="size-3.5" />
@@ -177,7 +245,10 @@ export function ProposalsPanel({
                         type="button"
                         title={t('删除提案')}
                         aria-label={t('删除提案 {{title}}', { title: proposal.title })}
-                        onClick={() => setConfirm(proposal)}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setConfirm(proposal)
+                        }}
                         className="flex size-7 items-center justify-center rounded-md text-muted-foreground/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
                       >
                         <Trash2 className="size-3.5" />
@@ -234,7 +305,10 @@ export function ProposalsPanel({
                           <li key={task.id}>
                             <button
                               type="button"
-                              onClick={() => onOpenTask(task.id)}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                onOpenTask(task.id)
+                              }}
                               className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-accent/55"
                             >
                               <span

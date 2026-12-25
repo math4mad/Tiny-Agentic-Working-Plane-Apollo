@@ -1,0 +1,11 @@
+query ListResearchReports {
+  researchReports {
+    id
+    title
+    summary
+    file
+    createdAt
+    uri
+    bodyUrl
+  }
+}

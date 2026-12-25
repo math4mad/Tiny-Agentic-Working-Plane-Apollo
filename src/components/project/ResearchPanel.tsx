@@ -14,10 +14,15 @@ import {
   uploadAttachment,
 } from '@/api/attachments'
 import { fetchResearchBody, fetchResearchReports } from '@/api/workspace'
+import { researchUri } from '@/domain/research'
 import { useT } from '@/i18n'
+import { cn } from '@/lib/utils'
 import type { Attachment } from '@/shared/attachmentApi'
 import type { ResearchReport } from '@/shared/workspaceApi'
+import { useAppSelector } from '@/store/hooks'
+import { selectWorkspaceId } from '@/store/workspaceSelectors'
 import { Hint, PanelShell, PanelToolbar, SortToggle, stamp } from './ProjectPanels'
+import { ResearchLinkMenu } from './ResearchLinkMenu'
 
 /** 列表项：上传的 research 附件或旧 Research 报告。 */
 interface ResearchItem {
@@ -68,20 +73,45 @@ function mergeResearchItems(
 /** Research 页签属性。 */
 export interface ResearchPanelProps {
   projectId: string
+  /** 当前 URL 选中的研究报告 id（`?research=<id>`）。 */
+  selectedResearchId?: string | null
+  /** 选中 / 打开某份报告（写入 URL）；传 null 表示关闭。 */
+  onSelectResearch?: (id: string | null) => void
 }
 
 /** Research：项目 research 附件 + 旧 `.agentworkingplane/Research` 兼容。 */
-export function ResearchPanel({ projectId }: ResearchPanelProps) {
+export function ResearchPanel({
+  projectId,
+  selectedResearchId,
+  onSelectResearch,
+}: ResearchPanelProps) {
   const { t } = useT()
+  const workspaceId = useAppSelector(selectWorkspaceId)
   const [items, setItems] = useState<ResearchItem[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [reading, setReading] = useState<ResearchItem | null>(null)
+  const [localReadingId, setLocalReadingId] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<ResearchItem | null>(null)
   const [query, setQuery] = useState('')
   const [descending, setDescending] = useState(true)
   const inputRef = useRef<HTMLInputElement | null>(null)
+
+  const activeReadingId =
+    selectedResearchId !== undefined ? selectedResearchId : localReadingId
+  const setActiveReadingId = (id: string | null): void => {
+    if (onSelectResearch !== undefined) onSelectResearch(id)
+    else setLocalReadingId(id)
+  }
+  const reading =
+    activeReadingId === null
+      ? null
+      : (items.find((item) => item.id === activeReadingId) ?? null)
+  const selectedMissing =
+    !loading &&
+    activeReadingId !== null &&
+    activeReadingId.length > 0 &&
+    !items.some((item) => item.id === activeReadingId)
 
   const load = useCallback((): void => {
     setLoading(true)
@@ -140,7 +170,7 @@ export function ResearchPanel({ projectId }: ResearchPanelProps) {
     try {
       await removeAttachment(target.id)
       setItems((current) => current.filter((item) => item.key !== target.key))
-      if (reading?.key === target.key) setReading(null)
+      if (reading?.key === target.key) setActiveReadingId(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('删除研究报告失败'))
     }
@@ -199,6 +229,15 @@ export function ResearchPanel({ projectId }: ResearchPanelProps) {
         </p>
       )}
 
+      {selectedMissing && (
+        <div className="mx-2 mb-2 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+          <span className="min-w-0 flex-1">{t('链接中的研究报告不存在或已被删除')}</span>
+          <Button variant="ghost" size="xs" onClick={() => setActiveReadingId(null)}>
+            {t('关闭')}
+          </Button>
+        </div>
+      )}
+
       {loading ? (
         <Hint>{t('正在读取研究报告…')}</Hint>
       ) : items.length === 0 ? (
@@ -209,58 +248,72 @@ export function ResearchPanel({ projectId }: ResearchPanelProps) {
         <Hint>{t('没有匹配「{{query}}」的研究报告。', { query: query.trim() })}</Hint>
       ) : (
         <ul className="flex flex-col divide-y divide-border/60">
-          {filtered.map((report) => (
-            <li
-              key={report.key}
-              className="group flex items-start gap-1 rounded-lg transition-colors hover:bg-accent/55"
-            >
-              <button
-                type="button"
-                onClick={() => setReading(report)}
-                className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-2 py-2.5 text-left"
+          {filtered.map((report) => {
+            const selected = activeReadingId === report.id
+            return (
+              <li
+                key={report.key}
+                data-research-id={report.id}
+                data-research-selected={selected ? 'true' : undefined}
+                className={cn(
+                  'group flex items-start gap-1 rounded-lg transition-colors hover:bg-accent/55',
+                  selected && 'bg-primary/6 ring-1 ring-primary/25',
+                )}
               >
-                <FileText className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/60" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium">{report.title}</p>
-                  <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-5 text-muted-foreground">
-                    {report.summary}
-                  </p>
-                </div>
-                <div className="mt-0.5 flex shrink-0 flex-col items-end gap-0.5">
-                  <span className="max-w-44 truncate font-mono text-[9.5px] text-muted-foreground/60">
-                    {report.name}
-                  </span>
-                  <span className="text-[9.5px] tabular-nums text-muted-foreground/50">
-                    {stamp(report.updatedAt)}
-                  </span>
-                </div>
-              </button>
-              {report.source === 'attachment' && (
                 <button
                   type="button"
-                  title={t('删除研究报告')}
-                  aria-label={t('删除研究报告 {{title}}', { title: report.title })}
-                  onClick={() => setConfirm(report)}
-                  className="mt-2 mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground/40 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => setActiveReadingId(report.id)}
+                  className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-2 py-2.5 text-left"
                 >
-                  <Trash2 className="size-3.5" />
+                  <FileText className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/60" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium">{report.title}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-5 text-muted-foreground">
+                      {report.summary}
+                    </p>
+                  </div>
+                  <div className="mt-0.5 flex shrink-0 flex-col items-end gap-0.5">
+                    <span className="max-w-44 truncate font-mono text-[9.5px] text-muted-foreground/60">
+                      {report.name}
+                    </span>
+                    <span className="text-[9.5px] tabular-nums text-muted-foreground/50">
+                      {stamp(report.updatedAt)}
+                    </span>
+                  </div>
                 </button>
-              )}
-            </li>
-          ))}
+                <ResearchLinkMenu
+                  research={{ id: report.id, title: report.title }}
+                  projectId={projectId}
+                  workspaceId={workspaceId}
+                  className="mt-2"
+                />
+                {report.source === 'attachment' && (
+                  <button
+                    type="button"
+                    title={t('删除研究报告')}
+                    aria-label={t('删除研究报告 {{title}}', { title: report.title })}
+                    onClick={() => setConfirm(report)}
+                    className="mt-2 mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground/40 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
 
       {reading !== null && (
         <BodyDialog
           title={reading.title}
-          uri={`Research/${reading.name}`}
+          uri={researchUri(workspaceId, reading.id)}
           load={() =>
             reading.source === 'attachment' && reading.url !== null
               ? fetchAttachmentText(reading.url)
               : fetchResearchBody(reading.id)
           }
-          onClose={() => setReading(null)}
+          onClose={() => setActiveReadingId(null)}
         />
       )}
 

@@ -121,3 +121,29 @@ export function sortProposals(proposals: readonly Proposal[]): Proposal[] {
       b.updatedAt.localeCompare(a.updatedAt),
   )
 }
+
+/** 解析后的 Proposal URI。 */
+export interface ParsedProposalUri {
+  workspaceId: string
+  proposalId: string
+}
+
+const PROPOSAL_URI_PATTERN = /^workingplane:\/\/workspace\/([^/?#]+)\/proposal\/([^/?#]+)$/
+
+/**
+ * 生成 Proposal 的稳定 URI：`workingplane://workspace/<workspaceId>/proposal/<proposalId>`。
+ * 与 Task URI 同一协议与工作区段，便于 Human / Agent 之间互相引用与解析。
+ */
+export function proposalUri(workspaceId: string, proposalId: string): string {
+  return `workingplane://workspace/${encodeURIComponent(workspaceId)}/proposal/${encodeURIComponent(proposalId)}`
+}
+
+/** 解析 Proposal URI；非法格式返回 null。 */
+export function parseProposalUri(uri: string): ParsedProposalUri | null {
+  const match = PROPOSAL_URI_PATTERN.exec(uri.trim())
+  if (match === null) return null
+  return {
+    workspaceId: decodeURIComponent(match[1]),
+    proposalId: decodeURIComponent(match[2]),
+  }
+}

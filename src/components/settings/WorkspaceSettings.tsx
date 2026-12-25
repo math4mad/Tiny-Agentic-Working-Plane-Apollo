@@ -16,6 +16,7 @@ import { fetchWorkspaceOrg } from '@/api/workspaceOrg'
 import type { Attachment } from '@/shared/attachmentApi'
 import type { ContextKind, ContextMap, ResearchReport, WorkspaceInfo } from '@/shared/workspaceApi'
 import type { Project } from '@/domain/workspace'
+import { researchUri as buildResearchUri } from '@/domain/research'
 import { useT } from '@/i18n'
 import { SettingsSection } from './SettingsShared'
 import { WorkspacesSection } from './WorkspacesSection'
@@ -132,10 +133,9 @@ export function WorkspaceSettings() {
       : context.entries.filter((entry) => entry.kind === filter)
   }, [context, filter])
 
-  const researchUri = (report: ResearchListItem): string =>
-    info === null
-      ? `Research/${report.name}`
-      : `workingplane://workspace/${encodeURIComponent(info.workspaceId)}/research/${encodeURIComponent(report.id)}`
+  // 统一使用稳定 Research URI（不再使用 `Research/<文件名>` 这类易失效文件路径）。
+  const researchItemUri = (report: ResearchListItem): string =>
+    buildResearchUri(info?.workspaceId ?? '', report.id)
 
   return (
     <div className="space-y-6">
@@ -258,7 +258,7 @@ export function WorkspaceSettings() {
                       {report.summary}
                     </p>
                   </button>
-                  <CopyUri uri={researchUri(report)} />
+                  <CopyUri uri={researchItemUri(report)} />
                 </li>
               ))}
             </ul>
@@ -277,7 +277,7 @@ export function WorkspaceSettings() {
       {reading !== null && (
         <BodyDialog
           title={reading.title}
-          uri={researchUri(reading)}
+          uri={researchItemUri(reading)}
           load={() =>
             reading.source === 'attachment' && reading.url !== null
               ? fetchAttachmentText(reading.url)

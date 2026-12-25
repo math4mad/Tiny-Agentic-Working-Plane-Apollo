@@ -33,6 +33,10 @@ export interface ResearchReport {
   summary: string
   file: string
   createdAt: string
+  /** 稳定 URI：workingplane://workspace/<workspaceId>/research/<researchId>（GraphQL 计算字段）。 */
+  uri?: string
+  /** 正文读取地址：Research 附件为 /attachments/<id>；旧 Research 报告为 null（用 researchBody 读取）。 */
+  bodyUrl?: string | null
 }
 
 /** 上下文条目类型。 */
