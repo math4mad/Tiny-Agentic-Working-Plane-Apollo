@@ -1,5 +1,313 @@
 [
   {
+    "id": "2415688a-9c58-4b72-9184-fdb98731e60c",
+    "title": "chat 还是有问题",
+    "notes": "## 问题描述\n\n![SCR-20261225-oiwz.png](/attachments/b93a001d-9848-4d85-b76f-c31cb8ddd8f7)\n## 复现步骤\n1. \n2. \n\n## 期望结果\n\n\n## 实际结果",
+    "bucket": "inbox",
+    "status": "completed",
+    "priority": "high",
+    "projectId": "project-working-plane",
+    "proposalId": null,
+    "dueDate": null,
+    "tags": [
+      "Fix-Bug"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-25T08:19:04.972Z",
+    "completedAt": "2026-12-25T08:44:56.811Z",
+    "team": [],
+    "assigneeId": null,
+    "reporterId": "95f3777c-f3aa-436d-9365-24b0a2789f89",
+    "version": 2,
+    "updatedAt": "2026-12-25T08:44:56.811Z",
+    "claimedBy": null,
+    "claimedAt": null,
+    "blockedBy": [],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
+    "id": "68279a03-4d6b-42e4-8933-80bc458ee82e",
+    "title": "根据 服务端 Agent Runtime：Mastra 接入与多角色协作（Research 落地）实施chat View",
+    "notes": "## 背景与目标\n参照 Tiny-Agentic-Working-Plane.  app 已打开 \n![chat-view.png](/attachments/a5445f93-2293-4074-92b5-0224929f3e43)\n## 功能描述\n实现web 内chat  与agent的交互\n\n## 验收标准\n\n- \n-",
+    "bucket": "inbox",
+    "status": "completed",
+    "priority": "medium",
+    "projectId": "project-working-plane",
+    "proposalId": null,
+    "dueDate": null,
+    "tags": [
+      "Feature"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-25T07:11:20.838Z",
+    "completedAt": "2026-12-25T08:45:02.033Z",
+    "team": [],
+    "assigneeId": null,
+    "reporterId": "95f3777c-f3aa-436d-9365-24b0a2789f89",
+    "version": 3,
+    "updatedAt": "2026-12-25T08:45:02.033Z",
+    "claimedBy": null,
+    "claimedAt": null,
+    "blockedBy": [],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
+    "id": "f69b76e0-a4b8-4ee5-bf04-8b4cff8c94ac",
+    "title": "Step D：记忆持久化 + 跨重启恢复 + 可观测",
+    "notes": "## 背景\n按报告建议完成 Agent 记忆与长时运行能力，并评估多实例演进。\n\n## 范围\n- Memory：Mastra Memory + 本地存储适配器（如 `@mastra/libsql`），线程键 `workspaceId / taskId / role`（必要时 agentSessionId），绑定服务端身份；\n- 上下文策略：消息历史 + working memory；跨任务长期记忆先按工作区隔离；\n- 跨重启：会话/线程可恢复，Agent 重入时能接着上次上下文；\n- 观测：记录 traces / token 用量 / 耗时（Mastra observability），关键事件写回 Apollo；\n- 多实例评估：是否迁移到 Postgres / Redis（对应既有 Step 9 Redis PubSub 演进）。\n\n## 验收标准\n- `pnpm typecheck` / `pnpm build` 通过；\n- 集成脚本：同一任务二次调用能召回上次上下文，服务重启后仍可恢复；不同任务/工作区/角色记忆互不串扰；\n- 可查看一次运行的 trace / token / 耗时；\n- 评估记录：存储选型、清理/保留策略、多实例迁移建议。",
+    "bucket": "today",
+    "status": "completed",
+    "priority": "medium",
+    "projectId": "project-working-plane",
+    "proposalId": "0c43da2c-609d-49a8-b565-5f1939c9d6a6",
+    "dueDate": null,
+    "tags": [
+      "Feature",
+      "Agent",
+      "Memory"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-25T06:27:04.894Z",
+    "completedAt": "2026-12-25T07:08:36.277Z",
+    "team": [
+      {
+        "role": "plan",
+        "assignee": "agent-planner",
+        "kind": "agent",
+        "modelId": null
+      },
+      {
+        "role": "worker",
+        "assignee": "agent-worker",
+        "kind": "agent",
+        "modelId": null
+      },
+      {
+        "role": "reviewer",
+        "assignee": "agent-reviewer",
+        "kind": "agent",
+        "modelId": null
+      }
+    ],
+    "assigneeId": null,
+    "reporterId": null,
+    "version": 4,
+    "updatedAt": "2026-12-25T07:08:36.277Z",
+    "claimedBy": "560316f9-d3c0-4428-8aa2-b9b97cf3aed6",
+    "claimedAt": "2026-12-25T07:04:17.553Z",
+    "blockedBy": [
+      "f22d6c3f-c26b-403c-b65a-5876e5e93863"
+    ],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
+    "id": "f22d6c3f-c26b-403c-b65a-5876e5e93863",
+    "title": "Step C：多角色 Team 模板 + MCP 对外服务",
+    "notes": "## 背景\n把 Step A/B 的角色能力产品化：按任务 Team 配置解析角色，并经 MCP 对外服务，保持多用户隔离。\n\n## 范围\n- 角色模板：plan / coding / test / reviewer / research，映射现有 `Task.team`（role / assignee / kind / modelId）与默认模型覆盖；\n- 流程串联：plan → coding → test → reviewer 可在 Task 上逐角色触发并写回 Memo / Submission / Review；\n- MCP：用 Mastra `MCPServer` 暴露「按角色调用 Agent」工具（`ask_plan_agent` 等，Streamable HTTP），或作为内网 MCP 由现有 Apollo MCP Server 代理；所有写操作走 Apollo mutation 并继承 scope / 乐观锁 / actor；\n- 多用户：服务端从登录会话或 Agent Token 解析 workspaceId / userId / scopes，禁止客户端伪造作用域。\n\n## 验收标准\n- `pnpm typecheck` / `pnpm build` 通过；\n- 端到端：带 Team 的任务依次跑通 plan → coding → test → reviewer 并留下对应活动记录；\n- MCP 客户端（Streamable HTTP）能列出并调用角色 Agent 工具，越权 scope 被拒绝；\n- 多用户/多工作区隔离验证通过。",
+    "bucket": "today",
+    "status": "completed",
+    "priority": "medium",
+    "projectId": "project-working-plane",
+    "proposalId": "0c43da2c-609d-49a8-b565-5f1939c9d6a6",
+    "dueDate": null,
+    "tags": [
+      "Feature",
+      "Agent",
+      "MCP"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-25T06:27:04.892Z",
+    "completedAt": "2026-12-25T06:58:32.600Z",
+    "team": [
+      {
+        "role": "plan",
+        "assignee": "agent-planner",
+        "kind": "agent",
+        "modelId": null
+      },
+      {
+        "role": "worker",
+        "assignee": "agent-worker",
+        "kind": "agent",
+        "modelId": null
+      },
+      {
+        "role": "reviewer",
+        "assignee": "agent-reviewer",
+        "kind": "agent",
+        "modelId": null
+      }
+    ],
+    "assigneeId": null,
+    "reporterId": null,
+    "version": 4,
+    "updatedAt": "2026-12-25T06:58:32.600Z",
+    "claimedBy": "15312053-a43f-43cd-8c97-fe2bf58db452",
+    "claimedAt": "2026-12-25T06:47:35.149Z",
+    "blockedBy": [
+      "2dfa68d1-b325-49b6-b5f4-d904aaa57696"
+    ],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
+    "id": "2dfa68d1-b325-49b6-b5f4-d904aaa57696",
+    "title": "Step B：工作区工具 + 本地 CLI 转发（coding / test 角色）",
+    "notes": "## 背景\n在 Step A 的 Agent Runtime 上接入工作区限域工具与本地 CLI 转发，支撑 coding / test 角色。\n\n## 范围\n- 工作区工具：文件读写/搜索、受控 exec（cwd 锁定在工作区根目录，路径逃逸校验），任务/上下文/协作记录工具（复用现有 Apollo 领域函数或 GraphQL）；\n- `dispatchCliAgent` 工具：服务端 spawn 白名单 CLI（先支持 pi：`pi --mode rpc` 或 `--mode json`，cwd=工作区根目录），流式事件映射为 Memo / Submission / 订阅事件；\n- 安全：超时、取消（AbortSignal / kill）、最大并发、环境变量隔离、高风险操作审批（参考 docs/backlog-resident-pi-agent.md 的 piGate 思路）；\n- 角色：`coding`（产出代码改动 + Submission hash/note）、`test`（运行测试并输出报告）。\n\n## 验收标准\n- `pnpm typecheck` / `pnpm build` 通过；\n- 集成脚本：coding 角色能在指定工作区目录内完成任务并生成 Submission；越界路径/越界 cwd 被拒绝；\n- `dispatchCliAgent` 经 `pi --mode rpc` 或等价方式跑通一次真实任务，超时/取消生效；\n- 评估记录：安全边界、沙箱/容器化建议、CLI 版本与参数兼容性。",
+    "bucket": "today",
+    "status": "completed",
+    "priority": "high",
+    "projectId": "project-working-plane",
+    "proposalId": "0c43da2c-609d-49a8-b565-5f1939c9d6a6",
+    "dueDate": null,
+    "tags": [
+      "Feature",
+      "Agent",
+      "CLI"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-25T06:27:04.889Z",
+    "completedAt": "2026-12-25T06:47:35.146Z",
+    "team": [
+      {
+        "role": "plan",
+        "assignee": "agent-planner",
+        "kind": "agent",
+        "modelId": null
+      },
+      {
+        "role": "worker",
+        "assignee": "agent-worker",
+        "kind": "agent",
+        "modelId": null
+      },
+      {
+        "role": "reviewer",
+        "assignee": "agent-reviewer",
+        "kind": "agent",
+        "modelId": null
+      }
+    ],
+    "assigneeId": null,
+    "reporterId": null,
+    "version": 4,
+    "updatedAt": "2026-12-25T06:47:35.146Z",
+    "claimedBy": "8f228754-8e0e-4691-9e0d-d1efcb49f8f0",
+    "claimedAt": "2026-12-25T06:44:38.754Z",
+    "blockedBy": [
+      "3c2c103f-d7e3-41ae-8163-73ff7b310b95"
+    ],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
+    "id": "3c2c103f-d7e3-41ae-8163-73ff7b310b95",
+    "title": "Step A：Mastra 服务端 Agent Runtime 接入 + plan 单角色 PoC",
+    "notes": "## 背景\nResearch 报告（attachment bc343ce6-d58e-4356-9cb1-292a1eeb8689，即 docs/research-typescript-ai-agent-frameworks.md）推荐路线 A：Node 服务端接入 Mastra 作为 Agent Runtime，浏览器只做 Apollo/WebSocket 前端。本卡为 Phase 1 PoC。\n\n## 范围\n- 引入 `@mastra/core`、`@mastra/memory`（必要时 `@mastra/mcp`），新增 `server/agent/*` 服务端模块；\n- 定义角色模板注册表（先实现 `plan` 角色）：system prompt、模型 `provider/model`、工具白名单、输出结构；\n- 模型配置集中化：服务端环境变量 / 配置文件一处配置，密钥不进入浏览器；\n- 上下文装配：读取 Task（notes / team / version）+ ContextMap + Research 附件，拼装 plan 输入；\n- 触发入口：通过 Apollo 上下文调用 plan Agent（先提供可测试的 GraphQL mutation 或服务端脚本入口），生成计划并写入 Memo（必要时更新 task notes）；\n- 验证流式事件（或分步事件）能映射到现有订阅/可观测输出。\n\n## 验收标准\n- `pnpm typecheck` 与 `pnpm build` 通过；\n- Node 端集成脚本：对真实任务运行 plan 角色 → 生成 Memo → 可通过 GraphQL 读回，actor 为 agent；\n- 模型配置仅在一处声明（role → provider/model + API key 环境变量/密钥文件）；\n- 浏览器端无任何模型密钥或 CLI/fs 权限；\n- 记录 PoC 评估：Mastra 与现有 Apollo/tsx/esbuild 构建链的兼容性、是否同进程挂载或旁路进程、风险与终止条件。\n\n## 不做\n- 不接本地 CLI 转发、不做多角色、不接 MCP Server（留给后续卡片）。",
+    "bucket": "today",
+    "status": "completed",
+    "priority": "high",
+    "projectId": "project-working-plane",
+    "proposalId": "0c43da2c-609d-49a8-b565-5f1939c9d6a6",
+    "dueDate": null,
+    "tags": [
+      "Feature",
+      "Agent",
+      "Mastra",
+      "PoC"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-25T06:27:04.886Z",
+    "completedAt": "2026-12-25T06:44:38.750Z",
+    "team": [
+      {
+        "role": "plan",
+        "assignee": "agent-planner",
+        "kind": "agent",
+        "modelId": null
+      },
+      {
+        "role": "worker",
+        "assignee": "agent-worker",
+        "kind": "agent",
+        "modelId": null
+      },
+      {
+        "role": "reviewer",
+        "assignee": "agent-reviewer",
+        "kind": "agent",
+        "modelId": null
+      }
+    ],
+    "assigneeId": null,
+    "reporterId": null,
+    "version": 4,
+    "updatedAt": "2026-12-25T06:44:38.750Z",
+    "claimedBy": "d2c284ed-aec1-4da5-b62f-e87cbe49ef7e",
+    "claimedAt": "2026-12-25T06:36:19.506Z",
+    "blockedBy": [],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
+    "id": "ce71d36d-3795-442d-9f87-27db61528edd",
+    "title": "Typescript  AI  Agent  Framework Research",
+    "notes": "# 比较一下几个Agent框架的优缺点\n\n## 目的:  调研是否有直接在web端实例化Agent的框架\n\n## 要求\n\n1. 定义各个类型的Agent,例如test, coding , plan等等任务类型。  \n2. 只处理工作区内的事物， 包括负责转发task 给本地的cli agent\n3. 可以通过 MCP或者其他形式提供对外服务。  \n4. 模型配置简单\n\n## 比较框架\n\n>实例化Agent，提供上下文，记忆持久化\n\n1. Pi Agent 的Agent实例 <https://hochej.github.io/pi-mono/libraries/agent/>\n2. Eve  <https://vercel.com/eve>\n3. Strands   <https://strandsagents.com/docs/user-guide/build-with-ai/>\n4. https://mastra.ai\n5. https://fast.io/resources/best-ai-agent-frameworks-for-typescript-2026/\n6. https://voltagent.dev\n\n\n结果写入Research 文档集合中\n",
+    "bucket": "today",
+    "status": "completed",
+    "priority": "medium",
+    "projectId": "project-working-plane",
+    "proposalId": null,
+    "dueDate": null,
+    "tags": [
+      "Research"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-25T06:07:34.235Z",
+    "completedAt": "2026-12-25T06:31:33.281Z",
+    "team": [],
+    "assigneeId": null,
+    "reporterId": "95f3777c-f3aa-436d-9365-24b0a2789f89",
+    "version": 5,
+    "updatedAt": "2026-12-25T06:31:33.281Z",
+    "claimedBy": "02835964-0430-4d30-8407-0dcdc3d03bea",
+    "claimedAt": "2026-12-25T06:13:50.962Z",
+    "blockedBy": [],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
+    "id": "28af03fe-6e02-49a6-85d6-97db91744d50",
+    "title": "Proposals 选项创建",
+    "notes": "## 背景与目标\n多个聚合任务的构建\n在[Proposals：把复杂任务聚合成总卡片](https://math4mad.github.io/Tiny-Todo/workflow.html) 中有介绍，样式可参照\n\n## 功能描述\n1  在Proposals中展示聚合形式\n2， Board 中的任务，如果属同一个Proposals，应该有包络框，但是不要太明显\n## 验收标准\n尝试性任务， 需要多轮迭代\n- \n-",
+    "bucket": "inbox",
+    "status": "completed",
+    "priority": "medium",
+    "projectId": "project-working-plane",
+    "dueDate": null,
+    "tags": [
+      "Feature",
+      "Proposals"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-25T03:30:04.339Z",
+    "completedAt": "2026-12-25T03:36:10.173Z",
+    "team": [],
+    "assigneeId": null,
+    "reporterId": "95f3777c-f3aa-436d-9365-24b0a2789f89",
+    "version": 3,
+    "updatedAt": "2026-12-25T03:36:10.173Z",
+    "claimedBy": "27a04362-df32-4ed4-b56a-aeda87fc2ff1",
+    "claimedAt": "2026-12-25T03:31:10.039Z",
+    "blockedBy": [],
+    "visibility": "workspace",
+    "visibleUserIds": [],
+    "proposalId": null
+  },
+  {
     "id": "f79c3a2e-3d6b-477f-93e4-f9e94eeb00af",
     "title": "分离创建任务功能",
     "notes": "参照 Jira 的表单 选项， 将添加任务项独立出来\n![SCR-20261225-jahl.png](/attachments/263714ac-d380-4366-9388-007e146df14c)\n\n![SCR-20261225-izjf.png](/attachments/b935941d-acad-4e6f-96eb-d0b507c34a46)\n\n我们现在暂时有的工作流有三条， 目前实现了单个任务的，\n后续会实现Proposals,和 Matt Pocock 的 六步法。 \n\n现在的添加任务有点拥挤。 独立出来改为添加任务，依照\nJira的模式， 可以提供各种不同样式的模板。  \n\n我们的表单即是编辑也是显示， 现在的流程远比Jira完整。 \n\n打开模板的样式参照\n![SCR-20261225-jqsn.png](/attachments/5fbdf4c0-5283-464c-b1a8-1266dd111fce)  实现第一版，改为大的弹窗显示和编辑\n\n标题， 宏信息，任务描述， 备忘， 提交信息， 样式展示snapshot,  评论， 时间轴  分块排列\n\n创建分支完成， 迭代完成再合并入主分支\n\n\n",
@@ -24,7 +332,8 @@
     "claimedAt": "2026-12-25T02:52:57.983Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   },
   {
     "id": "9fe75693-8850-4496-9da2-a7834f57bf13",
@@ -51,7 +360,8 @@
     "claimedAt": "2026-12-25T02:15:14.228Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   },
   {
     "id": "f2953071-4799-4627-8a41-b2efa15bdfa2",
@@ -79,7 +389,8 @@
     "claimedAt": "2026-12-25T01:58:11.800Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   },
   {
     "id": "a720f66a-9b96-41f7-a4a6-08593bfa6252",
@@ -107,7 +418,8 @@
     "claimedAt": "2026-12-25T00:53:00.603Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   },
   {
     "id": "1c44fa8f-826d-45b7-a98b-b90b7461f473",
@@ -134,7 +446,8 @@
     "claimedAt": "2026-12-25T00:41:28.401Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   },
   {
     "id": "edc1c927-cbda-45ba-a466-8c7bc770169a",
@@ -160,7 +473,8 @@
     "claimedAt": "2026-12-25T00:24:30.066Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   },
   {
     "id": "1a270fdc-71ef-42e7-b543-17a3be6e7c44",
@@ -187,7 +501,8 @@
     "claimedAt": "2026-12-25T00:17:23.111Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   },
   {
     "id": "31301649-8247-4be6-bb14-1ffc7d80dc71",
@@ -214,7 +529,8 @@
     "claimedAt": "2026-12-25T00:13:22.397Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   },
   {
     "id": "3027fe0f-fe75-4f38-bdab-22ee26dc3a11",
@@ -241,7 +557,8 @@
     "claimedAt": "2026-12-24T23:50:03.754Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   },
   {
     "id": "7de6846a-60d0-4e01-8341-9057efae69c0",
@@ -267,6 +584,7 @@
     "claimedAt": "2026-12-24T23:33:21.956Z",
     "blockedBy": [],
     "visibility": "workspace",
-    "visibleUserIds": []
+    "visibleUserIds": [],
+    "proposalId": null
   }
 ]

@@ -1,0 +1,25 @@
+query AgentRuns($taskId: ID, $limit: Int) {
+  agentRuns(taskId: $taskId, limit: $limit) {
+    runId
+    taskId
+    role
+    actorName
+    model
+    status
+    startedAt
+    endedAt
+    durationMs
+    inputTokens
+    outputTokens
+    totalTokens
+    traceId
+    spanId
+    resourceId
+    threadId
+    changedFiles
+    error
+    memoId
+    submissionId
+    reviewId
+  }
+}

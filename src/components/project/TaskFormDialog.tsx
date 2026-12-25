@@ -8,7 +8,7 @@
  * - 编辑模式：复用 TaskActivityPanel（备忘 / 提交信息 / 评论 / 时间轴）
  * - 样式展示 Snapshot：实时任务卡片预览（标题 / 元信息 / 标签 / 描述）
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CalendarDays, Flag, MessageCircle, Send, Sparkles, StickyNote } from 'lucide-react'
 import { TaskActivityPanel } from '@/components/activity/TaskActivityPanel'
 import { MarkdownEditor } from '@/components/MarkdownEditor'
@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { addMemo, addSubmission } from '@/api/activity'
+import { fetchProposals } from '@/api/proposals'
 import { createTask, updateTask } from '@/api/tasks'
 import { useT } from '@/i18n'
 import { formatDueDate } from '@/domain/date'
@@ -25,6 +26,7 @@ import {
   DEFAULT_HUMAN,
   type Actor,
 } from '@/domain/activity'
+import type { Proposal } from '@/domain/proposal'
 import type { TaskTemplate } from '@/domain/taskTemplates'
 import type { Task, TaskBucket, TaskPriority, TaskStatus } from '@/domain/task'
 import { parseTags } from '@/domain/validation'
@@ -70,6 +72,8 @@ export function TaskFormDialog({
   const [projectId, setProjectId] = useState(
     task?.projectId ?? defaultProjectId ?? projects[0]?.id ?? '',
   )
+  const [proposalId, setProposalId] = useState(task?.proposalId ?? '')
+  const [proposals, setProposals] = useState<Proposal[]>([])
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? 'open')
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? template?.defaultPriority ?? 'medium',
@@ -87,6 +91,18 @@ export function TaskFormDialog({
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    void fetchProposals(projectId === '' ? undefined : projectId)
+      .then((items) => {
+        if (alive) setProposals(items)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [projectId])
 
   const parsedTags = parseTags(tagsText)
   const project = projects.find((item) => item.id === projectId)
@@ -109,6 +125,7 @@ export function TaskFormDialog({
           title: nextTitle,
           notes,
           projectId: projectId === '' ? null : projectId,
+          proposalId: proposalId === '' ? null : proposalId,
           status,
           priority,
           bucket,
@@ -125,6 +142,7 @@ export function TaskFormDialog({
         title: nextTitle,
         notes,
         projectId: projectId === '' ? null : projectId,
+        proposalId: proposalId === '' ? null : proposalId,
         bucket,
         priority,
         dueDate: effectiveDueDate,
@@ -242,6 +260,22 @@ export function TaskFormDialog({
                 {projects.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[10.5px] text-muted-foreground">
+              {t('所属提案')}
+              <select
+                value={proposalId}
+                onChange={(event) => setProposalId(event.target.value)}
+                className={selectClass}
+                aria-label={t('所属提案')}
+              >
+                <option value="">{t('无提案')}</option>
+                {proposals.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title}
                   </option>
                 ))}
               </select>

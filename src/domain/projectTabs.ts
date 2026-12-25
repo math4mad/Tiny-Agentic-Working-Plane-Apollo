@@ -7,8 +7,10 @@
 export const PROJECT_TAB_IDS = [
   'overview',
   'board',
+  'chat',
   'calendar',
   'forms',
+  'proposals',
   'attachments',
   'list',
   'pending',
@@ -26,8 +28,10 @@ export type ProjectTabId = (typeof PROJECT_TAB_IDS)[number]
 export const DEFAULT_PROJECT_TABS: readonly ProjectTabId[] = [
   'overview',
   'board',
+  'chat',
   'calendar',
   'forms',
+  'proposals',
   'attachments',
 ]
 

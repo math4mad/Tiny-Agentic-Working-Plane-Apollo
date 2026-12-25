@@ -1,7 +1,197 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T02:17:28.434Z",
+  "generatedAt": "2026-12-25T08:27:03.957Z",
   "entries": [
+    {
+      "id": "task:2415688a-9c58-4b72-9184-fdb98731e60c",
+      "kind": "task-note",
+      "taskId": "2415688a-9c58-4b72-9184-fdb98731e60c",
+      "title": "chat 还是有问题",
+      "summary": "问题描述 复现步骤 1. 2. 期望结果 实际结果",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/2415688a-9c58-4b72-9184-fdb98731e60c",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T08:19:04.972Z"
+    },
+    {
+      "id": "task:68279a03-4d6b-42e4-8933-80bc458ee82e",
+      "kind": "task-note",
+      "taskId": "68279a03-4d6b-42e4-8933-80bc458ee82e",
+      "title": "根据 服务端 Agent Runtime：Mastra 接入与多角色协作（Research 落地）实施chat View",
+      "summary": "背景与目标 参照 Tiny Agentic Working Plane. app 已打开 功能描述 实现web 内chat 与agent的交互 验收标准",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/68279a03-4d6b-42e4-8933-80bc458ee82e",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T07:11:20.838Z"
+    },
+    {
+      "id": "memo:011a9c25-dbf2-4752-9012-227f0e5ce66a",
+      "kind": "memo",
+      "taskId": "f69b76e0-a4b8-4ee5-bf04-8b4cff8c94ac",
+      "title": "实现与评估备忘录：Step D —— 记忆持久化 + 跨重启恢复 + 可观测",
+      "summary": "Step D 实现与评估备忘录：记忆持久化 + 跨重启恢复 + 可观测 对应任务： f69b76e0 a4b8 4ee5 bf04 8b4cff8c94ac （…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/f69b76e0-a4b8-4ee5-bf04-8b4cff8c94ac/memo/011a9c25-dbf2-4752-9012-227f0e5ce66a",
+      "path": "Memo/011a9c25-dbf2-4752-9012-227f0e5ce66a.md",
+      "updatedAt": "2026-12-25T07:04:17.556Z"
+    },
+    {
+      "id": "memo:de3bb45c-162b-4946-9fa0-25e774cfcd04",
+      "kind": "memo",
+      "taskId": "f22d6c3f-c26b-403c-b65a-5876e5e93863",
+      "title": "实现与评估备忘录：Step C —— 多角色 Team 模板 + MCP 对外服务",
+      "summary": "Step C 实现与评估备忘录：多角色 Team 模板 + MCP 对外服务 对应任务： f22d6c3f c26b 403c b65a 5876e5e9386…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/f22d6c3f-c26b-403c-b65a-5876e5e93863/memo/de3bb45c-162b-4946-9fa0-25e774cfcd04",
+      "path": "Memo/de3bb45c-162b-4946-9fa0-25e774cfcd04.md",
+      "updatedAt": "2026-12-25T06:54:24.076Z"
+    },
+    {
+      "id": "memo:abc2f81e-1dfa-4008-b059-a078d2532ca1",
+      "kind": "memo",
+      "taskId": "2dfa68d1-b325-49b6-b5f4-d904aaa57696",
+      "title": "实现与评估备忘录：Step B —— 工作区工具 + 本地 CLI 转发（coding / test 角色）",
+      "summary": "Step B 实现与评估备忘录：工作区工具 + 本地 CLI 转发（coding / test 角色） 对应任务： 2dfa68d1 b325 49b6 b5f…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/2dfa68d1-b325-49b6-b5f4-d904aaa57696/memo/abc2f81e-1dfa-4008-b059-a078d2532ca1",
+      "path": "Memo/abc2f81e-1dfa-4008-b059-a078d2532ca1.md",
+      "updatedAt": "2026-12-25T06:44:38.756Z"
+    },
+    {
+      "id": "memo:d759bc9d-2012-45e8-bf79-e37c1734fbe0",
+      "kind": "memo",
+      "taskId": "3c2c103f-d7e3-41ae-8163-73ff7b310b95",
+      "title": "实现与评估备忘录：Step A —— Mastra 服务端 Agent Runtime 接入 + plan 单角色 PoC",
+      "summary": "Step A 实现与评估备忘录：Mastra 服务端 Agent Runtime + plan 单角色 PoC 对应任务： 3c2c103f d7e3 41ae…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/3c2c103f-d7e3-41ae-8163-73ff7b310b95/memo/d759bc9d-2012-45e8-bf79-e37c1734fbe0",
+      "path": "Memo/d759bc9d-2012-45e8-bf79-e37c1734fbe0.md",
+      "updatedAt": "2026-12-25T06:36:19.513Z"
+    },
+    {
+      "id": "memo:e5e8f97e-781e-48cc-bb66-bd69fa3c775d",
+      "kind": "memo",
+      "taskId": "2dfa68d1-b325-49b6-b5f4-d904aaa57696",
+      "title": "计划：Step B：工作区工具 + 本地 CLI 转发（coding / test 角色）（plan-agent）",
+      "summary": "目标与范围 目标 ：在 Step A 已提供的服务端 Agent Runtime 上，为 coding / test 角色接入工作区限域工具与本地 CLI 转发…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/2dfa68d1-b325-49b6-b5f4-d904aaa57696/memo/e5e8f97e-781e-48cc-bb66-bd69fa3c775d",
+      "path": "Memo/e5e8f97e-781e-48cc-bb66-bd69fa3c775d.md",
+      "updatedAt": "2026-12-25T06:34:11.712Z"
+    },
+    {
+      "id": "task:f69b76e0-a4b8-4ee5-bf04-8b4cff8c94ac",
+      "kind": "task-note",
+      "taskId": "f69b76e0-a4b8-4ee5-bf04-8b4cff8c94ac",
+      "title": "Step D：记忆持久化 + 跨重启恢复 + 可观测",
+      "summary": "背景 按报告建议完成 Agent 记忆与长时运行能力，并评估多实例演进。 范围 Memory：Mastra Memory + 本地存储适配器（如 @mastra/libsql ），线程键 worksp…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/f69b76e0-a4b8-4ee5-bf04-8b4cff8c94ac",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T06:27:04.894Z"
+    },
+    {
+      "id": "task:f22d6c3f-c26b-403c-b65a-5876e5e93863",
+      "kind": "task-note",
+      "taskId": "f22d6c3f-c26b-403c-b65a-5876e5e93863",
+      "title": "Step C：多角色 Team 模板 + MCP 对外服务",
+      "summary": "背景 把 Step A/B 的角色能力产品化：按任务 Team 配置解析角色，并经 MCP 对外服务，保持多用户隔离。 范围 角色模板：plan / coding / test / reviewer …",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/f22d6c3f-c26b-403c-b65a-5876e5e93863",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T06:27:04.892Z"
+    },
+    {
+      "id": "task:2dfa68d1-b325-49b6-b5f4-d904aaa57696",
+      "kind": "task-note",
+      "taskId": "2dfa68d1-b325-49b6-b5f4-d904aaa57696",
+      "title": "Step B：工作区工具 + 本地 CLI 转发（coding / test 角色）",
+      "summary": "背景 在 Step A 的 Agent Runtime 上接入工作区限域工具与本地 CLI 转发，支撑 coding / test 角色。 范围 工作区工具：文件读写/搜索、受控 exec（cwd 锁…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/2dfa68d1-b325-49b6-b5f4-d904aaa57696",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T06:27:04.889Z"
+    },
+    {
+      "id": "task:3c2c103f-d7e3-41ae-8163-73ff7b310b95",
+      "kind": "task-note",
+      "taskId": "3c2c103f-d7e3-41ae-8163-73ff7b310b95",
+      "title": "Step A：Mastra 服务端 Agent Runtime 接入 + plan 单角色 PoC",
+      "summary": "背景 Research 报告（attachment bc343ce6 d58e 4356 9cb1 292a1eeb8689，即 docs/research typescript ai agent f…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/3c2c103f-d7e3-41ae-8163-73ff7b310b95",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T06:27:04.886Z"
+    },
+    {
+      "id": "memo:7c4687f2-5da4-4ca5-bce8-18396b33a8ca",
+      "kind": "memo",
+      "taskId": "ce71d36d-3795-442d-9f87-27db61528edd",
+      "title": "调研报告：TypeScript AI Agent Framework 比较与 Web 端实例化可行性",
+      "summary": "调研结论：TypeScript AI Agent Framework（2026 12 25） 完整报告已作为 Research 附件上传（kind=resear…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/ce71d36d-3795-442d-9f87-27db61528edd/memo/7c4687f2-5da4-4ca5-bce8-18396b33a8ca",
+      "path": "Memo/7c4687f2-5da4-4ca5-bce8-18396b33a8ca.md",
+      "updatedAt": "2026-12-25T06:13:50.979Z"
+    },
+    {
+      "id": "research:bc343ce6-d58e-4356-9cb1-292a1eeb8689",
+      "kind": "research",
+      "taskId": null,
+      "title": "TypeScript AI Agent Framework 调研报告",
+      "summary": "TypeScript AI Agent Framework 调研报告 日期：2026 12 25 对应任务： ce71d36d 3795 442d 9f87 27db61528edd （Typescr…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/research/bc343ce6-d58e-4356-9cb1-292a1eeb8689",
+      "path": "Attachments/bc343ce6-d58e-4356-9cb1-292a1eeb8689.bin",
+      "updatedAt": "2026-12-25T06:13:50.975Z"
+    },
+    {
+      "id": "task:ce71d36d-3795-442d-9f87-27db61528edd",
+      "kind": "task-note",
+      "taskId": "ce71d36d-3795-442d-9f87-27db61528edd",
+      "title": "Typescript  AI  Agent  Framework Research",
+      "summary": "比较一下几个Agent框架的优缺点 目的: 调研是否有直接在web端实例化Agent的框架 要求 1. 定义各个类型的Agent,例如test, coding , plan等等任务类型。 2. 只处理…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/ce71d36d-3795-442d-9f87-27db61528edd",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T06:07:34.235Z"
+    },
+    {
+      "id": "memo:ef8d2388-9711-48b3-a2e4-f27fd9452ed8",
+      "kind": "memo",
+      "taskId": "28af03fe-6e02-49a6-85d6-97db91744d50",
+      "title": "实现备忘录：Proposals 提案聚合第一版（总卡片 + Board 轻量包络框）",
+      "summary": "Proposals 提案聚合第一版：总卡片 + Board 包络框 目标 参照 Tiny Todo Workflow「Proposals：把复杂任务聚合成总卡片…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/28af03fe-6e02-49a6-85d6-97db91744d50/memo/ef8d2388-9711-48b3-a2e4-f27fd9452ed8",
+      "path": "Memo/ef8d2388-9711-48b3-a2e4-f27fd9452ed8.md",
+      "updatedAt": "2026-12-25T03:36:09.874Z"
+    },
+    {
+      "id": "task:28af03fe-6e02-49a6-85d6-97db91744d50",
+      "kind": "task-note",
+      "taskId": "28af03fe-6e02-49a6-85d6-97db91744d50",
+      "title": "Proposals 选项创建",
+      "summary": "背景与目标 多个聚合任务的构建 在Proposals：把复杂任务聚合成总卡片 中有介绍，样式可参照 功能描述 1 在Proposals中展示聚合形式 2， Board 中的任务，如果属同一个Propo…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/28af03fe-6e02-49a6-85d6-97db91744d50",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T03:30:04.339Z"
+    },
+    {
+      "id": "memo:8d23bafa-473a-46b3-bf18-e8a66b9096a7",
+      "kind": "memo",
+      "taskId": "f79c3a2e-3d6b-477f-93e4-f9e94eeb00af",
+      "title": "实现备忘录：分离创建任务功能（Forms 模板 + 大弹窗任务表单）",
+      "summary": "分离创建任务功能：Forms 表单模板 + 大弹窗任务表单（第一版） 目标 参照 Jira Forms 将添加任务从内联快速输入中独立出来，提供不同模板（空白表…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/f79c3a2e-3d6b-477f-93e4-f9e94eeb00af/memo/8d23bafa-473a-46b3-bf18-e8a66b9096a7",
+      "path": "Memo/8d23bafa-473a-46b3-bf18-e8a66b9096a7.md",
+      "updatedAt": "2026-12-25T03:01:35.807Z"
+    },
+    {
+      "id": "task:f79c3a2e-3d6b-477f-93e4-f9e94eeb00af",
+      "kind": "task-note",
+      "taskId": "f79c3a2e-3d6b-477f-93e4-f9e94eeb00af",
+      "title": "分离创建任务功能",
+      "summary": "参照 Jira 的表单 选项， 将添加任务项独立出来 我们现在暂时有的工作流有三条， 目前实现了单个任务的， 后续会实现Proposals,和 Matt Pocock 的 六步法。 现在的添加任务有点…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/f79c3a2e-3d6b-477f-93e4-f9e94eeb00af",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T02:39:31.086Z"
+    },
+    {
+      "id": "memo:799d440e-a486-44af-97fe-4a3ca97cf706",
+      "kind": "memo",
+      "taskId": "9fe75693-8850-4496-9da2-a7834f57bf13",
+      "title": "实现备忘录：Overview 重构（Jira 风格仪表盘 + 可编辑概览文字 + README 纳入总览）",
+      "summary": "Overview 重构：实现说明与验证 目标 参照 Jira 项目摘要截图重构项目 Overview；原有 README 成为总览的一部分；新增可容纳文字 se…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/9fe75693-8850-4496-9da2-a7834f57bf13/memo/799d440e-a486-44af-97fe-4a3ca97cf706",
+      "path": "Memo/799d440e-a486-44af-97fe-4a3ca97cf706.md",
+      "updatedAt": "2026-12-25T02:21:03.467Z"
+    },
     {
       "id": "memo:32e3a531-87f8-4597-a77a-6ce59d623a25",
       "kind": "memo",

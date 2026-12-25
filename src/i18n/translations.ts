@@ -782,6 +782,94 @@ export const en = {
     'Start a design or code review with a clear scope and focus.',
   '提出变更内容、影响评估与回滚方案。':
     'Propose change details, impact assessment and a rollback plan.',
+
+  // —— Proposals 提案 ——
+  'Proposals 提案': 'Proposals',
+  '把复杂任务聚合成总卡片，实时聚合进度':
+    'Aggregate complex tasks into a summary card with live progress',
+  '提案': 'Proposal',
+  '所属提案': 'Proposal',
+  '无提案': 'No proposal',
+  '归属到提案': 'Assign to proposal',
+  '新建提案': 'New proposal',
+  '编辑提案': 'Edit proposal',
+  '编辑提案 {{title}}': 'Edit proposal {{title}}',
+  '删除提案': 'Delete proposal',
+  '删除提案 {{title}}': 'Delete proposal {{title}}',
+  '删除提案失败': 'Failed to delete proposal',
+  '创建提案': 'Create proposal',
+  '提案标题': 'Proposal title',
+  '例如：Proposals 聚合卡片迭代': 'e.g. Proposals aggregation cards iteration',
+  '请输入提案标题': 'Please enter a proposal title',
+  '提案目标': 'Proposal goal',
+  '一句话说清这个提案要达成的中心目标…':
+    'Describe the central goal of this proposal in one sentence…',
+  '提案状态': 'Proposal status',
+  '包含的任务': 'Included tasks',
+  '当前项目还没有任务。可先创建提案，稍后在任务表单或详情中关联。':
+    'No tasks in this project yet. Create the proposal first and link tasks later in the task form or detail.',
+  '选择任务 {{title}}': 'Select task {{title}}',
+  '其他提案': 'Other proposal',
+  '把多个任务聚合成一张总卡片，完成度由名下任务实时推导':
+    'Aggregate multiple tasks into a summary card; progress is derived from its tasks in real time',
+  '一个任务只能归属一张提案；已勾选 {{n}} 个任务':
+    'A task belongs to one proposal only; {{n}} task(s) selected',
+  '把复杂任务聚合成一张总卡片：完成度、当前任务与状态分布由名下任务实时推导。':
+    'Aggregate complex tasks into a summary card: progress, current tasks and status breakdown are derived live from its tasks.',
+  '还没有提案': 'No proposals yet',
+  '创建提案把多个任务聚合成总卡片；也可以先在任务表单或任务详情中选择所属提案。':
+    'Create a proposal to aggregate multiple tasks into a summary card; you can also assign tasks later in the task form or detail.',
+  '暂无目标说明': 'No goal description',
+  '已完成 {{done}} / {{total}}': 'Done {{done}} / {{total}}',
+  '还没有任务归属此提案。点击编辑提案勾选任务，或在任务表单 / 详情中选择所属提案。':
+    'No tasks belong to this proposal yet. Edit the proposal to select tasks, or choose the proposal in the task form / detail.',
+  '任务本身会保留，只是解除与提案的归属关系':
+    'Tasks are kept; only their proposal assignment is removed',
+  '确定删除提案「{{title}}」？名下任务会保留并解除归属。':
+    'Delete proposal “{{title}}”? Its tasks remain and are unassigned.',
+  '长期计划': 'Long-term backlog',
+  '草拟中': 'Drafting',
+  '已归档': 'Archived',
+
+  // —— Chat 页：服务端 Agent Runtime（Mastra） ——
+  '与服务端 Agent 围绕项目任务对话': 'Chat with the server-side Agent about project tasks',
+  'Agent 角色': 'Agent role',
+  'Team 流水线': 'Team pipeline',
+  '按任务 Team 配置或默认 plan → coding → test → reviewer 依次运行':
+    'Run sequentially by the task Team config, or default plan → coding → test → reviewer',
+  '无法读取 Agent 角色，请刷新重试': 'Failed to load Agent roles; refresh to retry',
+  '正在加载 Agent 角色…': 'Loading Agent roles…',
+  '读取 Agent 角色失败：{{error}}': 'Failed to load Agent roles: {{error}}',
+  '暂无可用角色': 'No roles available',
+  '请先关联任务卡，再输入消息': 'Attach a task card first, then type a message',
+  '请先关联任务卡（从右侧拖入，或点击任务卡上的 +）':
+    'Attach a task card first (drag it from the right, or click + on a card)',
+  '输入消息，或把任务卡拖到此处…': 'Type a message or drop a task card here…',
+  '给 {{role}} 发消息': 'Message {{role}}',
+  'Enter 发送 · Shift+Enter 换行 · 结果写回任务协作记录':
+    'Enter to send · Shift+Enter for newline · results are written back to task activity',
+  '请基于关联的任务卡开始处理。': 'Please start working on the attached task cards.',
+  '从右侧拖入或添加任务卡，选择 Agent 角色后发送消息；服务端 Mastra Agent 会读取任务上下文并把结果写回任务协作记录。':
+    'Drag in or add a task card from the right and pick an Agent role, then send a message; the server-side Mastra Agent reads task context and writes results back to task activity.',
+  '服务端 Agent 会自动读取任务上下文、协作记录、上下文地图与 Research 文档':
+    'The server-side Agent automatically reads task context, activity, context map and Research docs',
+  '正在读取历史运行记录…': 'Loading run history…',
+  '{{n}} 张关联任务卡': '{{n}} attached task card(s)',
+  '历史': 'History',
+  '运行失败': 'Run failed',
+  '已取消': 'Cancelled',
+  '改动文件：{{files}}': 'Changed files: {{files}}',
+  '提案：{{title}}': 'Proposal: {{title}}',
+  '提案目标：{{goal}}': 'Proposal goal: {{goal}}',
+  '暂无提案目标': 'No proposal goal',
+  'Team：{{value}}': 'Team: {{value}}',
+  '暂无备注；可在任务详情中补充上下文与验收标准。':
+    'No notes yet; add context and acceptance criteria in task details.',
+  '已添加到对话': 'Added to chat',
+  '为当前任务卡制定下一步实施计划':
+    'Draft the next implementation plan for the current task card',
+  '总结这个任务的进展与阻塞项': 'Summarize progress and blockers for this task',
+  '检查相关代码并给出评审建议': 'Inspect related code and give review suggestions',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

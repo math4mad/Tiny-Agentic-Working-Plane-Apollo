@@ -1,0 +1,311 @@
+/**
+ * Proposals 提案页签：把复杂任务聚合成总卡片。
+ *
+ * - 展示提案标题、目标、状态与实时聚合进度（已完成 / 全部任务 + 进度条 + 状态分布）；
+ * - 每张提案卡片列出名下任务（实时来自 Redux 任务表），点击打开任务详情；
+ * - 新建 / 编辑提案弹层可选择归属任务；删除提案保留任务并解除归属；
+ * - 任务归属也可通过任务详情 / 任务表单大弹窗的「所属提案」选择器调整。
+ */
+import { useMemo, useState } from 'react'
+import { Flag, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Modal } from '@/components/ui/modal'
+import { deleteProposal } from '@/api/proposals'
+import { useT } from '@/i18n'
+import {
+  proposalProgress,
+  sortProposals,
+  type Proposal,
+} from '@/domain/proposal'
+import { sortTasks, type Task } from '@/domain/task'
+import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
+import { cn } from '@/lib/utils'
+import { useAppDispatch, useAppSelector } from '@/store/hooks'
+import { todoActions } from '@/store/todoSlice'
+import { selectAllTasks } from '@/store/todoSelectors'
+import { ProposalDialog, PROPOSAL_STATUS_META } from './ProposalDialog'
+
+/** Proposals 页签属性。 */
+export interface ProposalsPanelProps {
+  projectId: string
+  proposals: Proposal[]
+  onRefresh: () => void
+  onOpenTask: (id: string) => void
+}
+
+/** Proposals 页签。 */
+export function ProposalsPanel({
+  projectId,
+  proposals,
+  onRefresh,
+  onOpenTask,
+}: ProposalsPanelProps) {
+  const { t, tText } = useT()
+  const dispatch = useAppDispatch()
+  const allTasks = useAppSelector(selectAllTasks)
+  const projectTasks = useMemo(
+    () => allTasks.filter((task) => task.projectId === projectId),
+    [allTasks, projectId],
+  )
+  const sortedProposals = useMemo(() => sortProposals(proposals), [proposals])
+  const tasksByProposal = useMemo(() => {
+    const map = new Map<string, Task[]>()
+    for (const task of projectTasks) {
+      if (task.proposalId === null) continue
+      const list = map.get(task.proposalId)
+      if (list) list.push(task)
+      else map.set(task.proposalId, [task])
+    }
+    for (const [id, list] of map) map.set(id, sortTasks(list))
+    return map
+  }, [projectTasks])
+
+  const [dialog, setDialog] = useState<{ proposal?: Proposal } | null>(null)
+  const [confirm, setConfirm] = useState<Proposal | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const handleDelete = async (): Promise<void> => {
+    if (confirm === null) return
+    const target = confirm
+    setConfirm(null)
+    setError(null)
+    try {
+      await deleteProposal(target.id)
+      // 删除提案会解除名下任务的 proposalId：重新拉取任务与提案以同步界面。
+      dispatch(todoActions.loadRequested())
+      onRefresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('删除提案失败'))
+    }
+  }
+
+  return (
+    <section className="mt-2 min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em]">
+              <Layers className="size-5 text-primary/80" />
+              {t('Proposals 提案')}
+              <span className="text-[12px] font-normal text-muted-foreground tabular-nums">
+                {sortedProposals.length}
+              </span>
+            </h2>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+              {t('把复杂任务聚合成一张总卡片：完成度、当前任务与状态分布由名下任务实时推导。')}
+            </p>
+          </div>
+          <Button size="sm" className="h-8 gap-1" onClick={() => setDialog({})}>
+            <Plus className="size-3.5" />
+            {t('新建提案')}
+          </Button>
+        </div>
+
+        {error !== null && (
+          <div className="flex items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-1.5 text-xs text-destructive">
+            <span className="min-w-0 flex-1 truncate">{error}</span>
+            <Button
+              variant="ghost"
+              size="xs"
+              className="text-destructive"
+              onClick={() => setError(null)}
+            >
+              {t('关闭')}
+            </Button>
+          </div>
+        )}
+
+        {sortedProposals.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border/70 px-4 py-12 text-center">
+            <Layers className="size-7 text-muted-foreground/40" />
+            <p className="text-[13px] font-medium">{t('还没有提案')}</p>
+            <p className="max-w-96 text-[11.5px] leading-5 text-muted-foreground">
+              {t('创建提案把多个任务聚合成总卡片；也可以先在任务表单或任务详情中选择所属提案。')}
+            </p>
+            <Button size="sm" variant="outline" className="mt-1" onClick={() => setDialog({})}>
+              <Plus className="size-3.5" />
+              {t('新建提案')}
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+            {sortedProposals.map((proposal) => {
+              const linkedTasks = tasksByProposal.get(proposal.id) ?? []
+              const progress = proposalProgress(linkedTasks)
+              const statusMeta = PROPOSAL_STATUS_META[proposal.status]
+              return (
+                <article
+                  key={proposal.id}
+                  data-proposal-id={proposal.id}
+                  className="flex min-w-0 flex-col rounded-2xl border border-border/70 bg-card/85 p-4 shadow-xs"
+                >
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="min-w-0 truncate text-[14px] font-semibold">
+                          {proposal.title}
+                        </h3>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            'h-4.5 shrink-0 rounded-md px-1.5 text-[10px] font-normal',
+                            statusMeta.badgeClass,
+                          )}
+                        >
+                          {tText(statusMeta.label)}
+                        </Badge>
+                        <span className="shrink-0 text-[10px] text-muted-foreground/60">
+                          v{proposal.version}
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-[12px] leading-5 text-muted-foreground">
+                        {proposal.goal.trim().length > 0 ? proposal.goal : t('暂无目标说明')}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        title={t('编辑提案')}
+                        aria-label={t('编辑提案 {{title}}', { title: proposal.title })}
+                        onClick={() => setDialog({ proposal })}
+                        className="flex size-7 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title={t('删除提案')}
+                        aria-label={t('删除提案 {{title}}', { title: proposal.title })}
+                        onClick={() => setConfirm(proposal)}
+                        className="flex size-7 items-center justify-center rounded-md text-muted-foreground/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 聚合进度 */}
+                  <div className="mt-3 rounded-xl border border-border/60 bg-background/45 p-2.5">
+                    <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                      <span className="text-muted-foreground">
+                        {t('已完成 {{done}} / {{total}}', {
+                          done: progress.done,
+                          total: progress.total,
+                        })}
+                      </span>
+                      <span className="font-semibold tabular-nums">{progress.percent}%</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted/80">
+                      <div
+                        className="h-full rounded-full bg-primary transition-all"
+                        style={{ width: `${progress.percent}%` }}
+                      />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
+                      <span>
+                        {tText(STATUS_META.open.label)} {progress.todo}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {tText(STATUS_META.in_progress.label)} {progress.inProgress}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {tText(STATUS_META.review.label)} {progress.review}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {tText(STATUS_META.completed.label)} {progress.done}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 名下任务（实时列表） */}
+                  {linkedTasks.length === 0 ? (
+                    <p className="mt-3 rounded-xl border border-dashed border-border/60 px-3 py-4 text-center text-[11px] leading-5 text-muted-foreground">
+                      {t('还没有任务归属此提案。点击编辑提案勾选任务，或在任务表单 / 详情中选择所属提案。')}
+                    </p>
+                  ) : (
+                    <ul className="mt-3 flex flex-col gap-1">
+                      {linkedTasks.map((task) => {
+                        const priority = PRIORITY_META[task.priority]
+                        return (
+                          <li key={task.id}>
+                            <button
+                              type="button"
+                              onClick={() => onOpenTask(task.id)}
+                              className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-accent/55"
+                            >
+                              <span
+                                className={cn(
+                                  'size-1.5 shrink-0 rounded-full',
+                                  STATUS_META[task.status].dotClass,
+                                )}
+                              />
+                              <Flag
+                                className="size-3 shrink-0"
+                                style={{ color: priority.color, fill: priority.color }}
+                              />
+                              <span
+                                className={cn(
+                                  'min-w-0 flex-1 truncate',
+                                  task.status === 'completed' &&
+                                    'text-muted-foreground line-through decoration-1',
+                                )}
+                              >
+                                {task.title}
+                              </span>
+                              <span className="shrink-0 text-[10px] text-muted-foreground">
+                                {tText(STATUS_META[task.status].label)}
+                              </span>
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {dialog !== null && (
+        <ProposalDialog
+          key={dialog.proposal?.id ?? 'new'}
+          projectId={projectId}
+          proposal={dialog.proposal}
+          tasks={projectTasks}
+          onClose={() => setDialog(null)}
+          onSaved={onRefresh}
+        />
+      )}
+
+      {confirm !== null && (
+        <Modal
+          title={t('删除提案')}
+          subtitle={t('任务本身会保留，只是解除与提案的归属关系')}
+          onClose={() => setConfirm(null)}
+          footer={
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>
+                {t('取消')}
+              </Button>
+              <Button variant="destructive" size="sm" onClick={() => void handleDelete()}>
+                {t('删除')}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-[12.5px]">
+            {t('确定删除提案「{{title}}」？名下任务会保留并解除归属。', {
+              title: confirm.title,
+            })}
+          </p>
+        </Modal>
+      )}
+    </section>
+  )
+}

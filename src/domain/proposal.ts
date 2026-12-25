@@ -1,0 +1,123 @@
+/**
+ * Proposals（提案）：把复杂任务聚合成一张总卡片。
+ *
+ * - Proposal 只保存 title / goal / status 等聚合元数据；
+ * - 任务通过 `Task.proposalId` 归属到一张 Proposal（一个任务只归属一张提案）；
+ * - 完成度 / 任务状态分布由名下任务实时推导，不在 Proposal 里重复保存计数。
+ */
+import type { Task } from './task'
+
+/** 提案状态（与 Tiny-Todo workflow 的 proposal 状态对齐）。 */
+export type ProposalStatus = 'backlog' | 'drafting' | 'active' | 'done' | 'archived'
+
+/** 全部提案状态。 */
+export const PROPOSAL_STATUSES = ['backlog', 'drafting', 'active', 'done', 'archived'] as const
+
+/** 提案总卡片。 */
+export interface Proposal {
+  id: string
+  projectId: string
+  title: string
+  goal: string
+  status: ProposalStatus
+  createdAt: string
+  updatedAt: string
+  version: number
+}
+
+/** 新建提案入参。 */
+export interface ProposalDraft {
+  projectId: string
+  title: string
+  goal?: string
+  status?: ProposalStatus
+}
+
+/** 更新提案入参。 */
+export interface ProposalPatch {
+  title?: string
+  goal?: string
+  status?: ProposalStatus
+}
+
+/** 提案聚合进度（由名下任务实时推导）。 */
+export interface ProposalProgress {
+  total: number
+  todo: number
+  inProgress: number
+  review: number
+  done: number
+  /** 0–100 整数百分比；没有任务时为 0。 */
+  percent: number
+}
+
+/** 计算某提案下任务的聚合进度。 */
+export function proposalProgress(tasks: readonly Task[]): ProposalProgress {
+  let todo = 0
+  let inProgress = 0
+  let review = 0
+  let done = 0
+  for (const task of tasks) {
+    if (task.status === 'open' || task.bucket === 'pending') todo += 1
+    else if (task.status === 'in_progress') inProgress += 1
+    else if (task.status === 'review') review += 1
+    else if (task.status === 'completed') done += 1
+  }
+  const total = tasks.length
+  return {
+    total,
+    todo,
+    inProgress,
+    review,
+    done,
+    percent: total === 0 ? 0 : Math.round((done / total) * 100),
+  }
+}
+
+/** 看板列内的任务分组：同一 Proposal 的任务聚合为一个包络组；普通任务单独成项。 */
+export interface BoardTaskGroup {
+  proposalId: string | null
+  tasks: Task[]
+}
+
+/**
+ * 按输入顺序把一列任务分组：有 proposalId 的任务归入同一包络组（保持首次出现顺序），
+ * 不属于任何提案的任务各自单独成组（proposalId 为 null）。
+ */
+export function groupBoardTasks(tasks: readonly Task[]): BoardTaskGroup[] {
+  const groups: BoardTaskGroup[] = []
+  const byProposal = new Map<string, BoardTaskGroup>()
+  for (const task of tasks) {
+    if (task.proposalId === null || task.proposalId.length === 0) {
+      groups.push({ proposalId: null, tasks: [task] })
+      continue
+    }
+    const existing = byProposal.get(task.proposalId)
+    if (existing !== undefined) {
+      existing.tasks.push(task)
+    } else {
+      const group: BoardTaskGroup = { proposalId: task.proposalId, tasks: [task] }
+      byProposal.set(task.proposalId, group)
+      groups.push(group)
+    }
+  }
+  return groups
+}
+
+/** 提案状态展示顺序：进行中 → 草拟 → 长期计划 → 已完成 → 已归档。 */
+const STATUS_ORDER: Record<ProposalStatus, number> = {
+  active: 0,
+  drafting: 1,
+  backlog: 2,
+  done: 3,
+  archived: 4,
+}
+
+/** 列出提案时的排序：状态优先，其次按更新时间倒序。 */
+export function sortProposals(proposals: readonly Proposal[]): Proposal[] {
+  return [...proposals].sort(
+    (a, b) =>
+      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+      b.updatedAt.localeCompare(a.updatedAt),
+  )
+}

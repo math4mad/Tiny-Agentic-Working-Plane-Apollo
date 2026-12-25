@@ -1,0 +1,12 @@
+query ListProposals($projectId: ID) {
+  proposals(projectId: $projectId) {
+    id
+    projectId
+    title
+    goal
+    status
+    createdAt
+    updatedAt
+    version
+  }
+}

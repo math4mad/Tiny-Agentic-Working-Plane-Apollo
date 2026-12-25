@@ -1,0 +1,9 @@
+query AgentRoles {
+  agentRoles {
+    role
+    name
+    description
+    model
+    tools
+  }
+}

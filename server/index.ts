@@ -10,6 +10,8 @@ import processRequest from 'graphql-upload/processRequest.mjs'
 import { useServer } from 'graphql-ws/use/ws'
 import { WebSocketServer } from 'ws'
 import { MAX_ATTACHMENT_SIZE } from '../src/shared/attachmentApi'
+import { handleAgentMcpRequest } from './agent/mcp'
+import { getModelConfigSummary, initModelConfig } from './agent/modelConfig'
 import {
   buildProjectAttachmentsExport,
   getAttachmentFile,
@@ -58,6 +60,7 @@ const MIME_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 }
 
+await initModelConfig()
 await initStorage()
 await initWorkspaceRegistry()
 await initPubSub()
@@ -346,6 +349,10 @@ async function handleHttpRequest(req: IncomingMessage, res: ServerResponse): Pro
     res.end(JSON.stringify({ status: 'ok', pubsub: getPubSubKind() }))
     return
   }
+  if (url.pathname === '/agent-mcp') {
+    await handleAgentMcpRequest(req, res, url)
+    return
+  }
   const attachmentMatch = /^\/attachments\/([^/]+)$/.exec(url.pathname)
   if (attachmentMatch !== null) {
     await handleAttachmentDownload(req, res, url, attachmentMatch[1])
@@ -472,6 +479,7 @@ await new Promise<void>((resolve) => {
 })
 
 const paths = workspacePaths()
+console.log(`Model config: ${getModelConfigSummary().detail}`)
 console.log(`Working Plane GraphQL server ready at http://${HOST}:${port}/graphql`)
 console.log(`Working Plane Subscriptions ready at ws://${HOST}:${port}/graphql`)
 console.log(`Realtime PubSub: ${getPubSubKind()}`)

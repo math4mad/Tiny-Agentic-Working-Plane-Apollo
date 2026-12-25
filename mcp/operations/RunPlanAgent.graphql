@@ -1,0 +1,23 @@
+mutation RunPlanAgent($input: RunPlanAgentInput!) {
+  runPlanAgent(input: $input) {
+    runId
+    taskId
+    role
+    model
+    text
+    durationMs
+    inputTokens
+    outputTokens
+    memo {
+      id
+      title
+      summary
+      actor {
+        kind
+        name
+        modelId
+      }
+      createdAt
+    }
+  }
+}

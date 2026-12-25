@@ -1,0 +1,12 @@
+mutation CreateProposal($input: CreateProposalInput!) {
+  createProposal(input: $input) {
+    id
+    projectId
+    title
+    goal
+    status
+    createdAt
+    updatedAt
+    version
+  }
+}

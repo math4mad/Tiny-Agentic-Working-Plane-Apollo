@@ -1,0 +1,3 @@
+mutation CancelAgentRun($runId: ID!) {
+  cancelAgentRun(runId: $runId)
+}

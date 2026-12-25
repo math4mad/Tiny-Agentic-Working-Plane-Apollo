@@ -4,7 +4,7 @@
  * 视觉上是一张「纸」：标题区、字段列表、备注与页脚工具条，
  * 对应 Things 打开待办后展开的样式。
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@apollo/client/react'
 import {
   CalendarDays,
@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react'
 import { ME_QUERY, USERS_QUERY } from '@/apollo/authGraphql'
+import { fetchProposals } from '@/api/proposals'
 import { claimTask, releaseTask } from '@/api/tasks'
 import { TaskActivityPanel } from '@/components/activity/TaskActivityPanel'
 import { TaskNotesField } from '@/components/task-detail/TaskNotesField'
@@ -48,6 +49,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useT } from '@/i18n'
+import type { Proposal } from '@/domain/proposal'
 import type { Task, TaskBucket, TaskPatch, TaskStatus } from '@/domain/task'
 import { VIEW_META } from '@/domain/views'
 import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
@@ -91,6 +93,7 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
   const [notes, setNotes] = useState(task.notes)
   const [error, setError] = useState<string | null>(null)
   const [claimBusy, setClaimBusy] = useState(false)
+  const [proposals, setProposals] = useState<Proposal[]>([])
   const dispatch = useAppDispatch()
   const projects = useAppSelector(selectProjects)
   const workspaceId = useAppSelector(selectWorkspaceId)
@@ -109,6 +112,20 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
   const claimer = users.find((candidate) => candidate.id === task.claimedBy) ?? null
   const claimedByMe = me !== null && task.claimedBy === me.id
   const visibleUserIds = task.visibleUserIds ?? []
+  const currentProposal =
+    proposals.find((candidate) => candidate.id === task.proposalId) ?? null
+
+  useEffect(() => {
+    let alive = true
+    void fetchProposals(task.projectId ?? undefined)
+      .then((items) => {
+        if (alive) setProposals(items)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [task.projectId])
 
   const update = (patch: TaskPatch): void => {
     dispatch(todoActions.updateRequested({ id: task.id, patch }))
@@ -301,6 +318,36 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
                     {BUCKETS.map((bucket) => (
                       <DropdownMenuRadioItem key={bucket} value={bucket}>
                         {tText(VIEW_META[bucket].label)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={Layers}>{t('所属提案')}</FieldLabel>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className={triggerClass}>
+                    <span className="truncate">
+                      {currentProposal?.title ?? t('无提案')}
+                    </span>
+                    <ChevronDown className="size-3.5 shrink-0 text-muted-foreground/60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel>{t('归属到提案')}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={task.proposalId ?? 'none'}
+                    onValueChange={(value) =>
+                      update({ proposalId: value === 'none' ? null : value })
+                    }
+                  >
+                    <DropdownMenuRadioItem value="none">{t('无提案')}</DropdownMenuRadioItem>
+                    {proposals.map((proposal) => (
+                      <DropdownMenuRadioItem key={proposal.id} value={proposal.id}>
+                        {proposal.title}
                       </DropdownMenuRadioItem>
                     ))}
                   </DropdownMenuRadioGroup>

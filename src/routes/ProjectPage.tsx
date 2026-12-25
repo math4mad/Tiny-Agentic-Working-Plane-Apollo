@@ -1,13 +1,14 @@
 /**
  * 项目主页：摘要指标 + 可配置页签（默认 Overview 与 Board，其余通过 + 手动添加）。
  */
-import { useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowLeft,
   CalendarDays,
   Flag,
+  Layers,
   Link2,
   MoreHorizontal,
   Pin,
@@ -23,7 +24,9 @@ import { TaskFormDialog } from '@/components/project/TaskFormDialog'
 import { ArchivePanel, PendingPanel } from '@/components/project/ProjectCollections'
 import { ProjectListPanel } from '@/components/project/ProjectListPanel'
 import { OverviewPanel } from '@/components/project/OverviewPanel'
+import { ProjectChatPanel } from '@/components/project/ProjectChatPanel'
 import { ProjectTabBar } from '@/components/project/ProjectTabBar'
+import { ProposalsPanel } from '@/components/project/ProposalsPanel'
 import { TimelinePanel } from '@/components/project/ProjectPanels'
 import { ResearchPanel } from '@/components/project/ResearchPanel'
 import { StagePanel } from '@/components/project/StagePanel'
@@ -38,8 +41,14 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useT } from '@/i18n'
+import { fetchProposals } from '@/api/proposals'
 import { formatDueDate } from '@/domain/date'
 import { isProjectTabId, type ProjectTabId } from '@/domain/projectTabs'
+import {
+  groupBoardTasks,
+  proposalProgress,
+  type Proposal,
+} from '@/domain/proposal'
 import { tagMeta } from '@/domain/tags'
 import { isOverdue, type Task, type TaskStatus } from '@/domain/task'
 import { groupTasksByStatus, summarizeProject, tasksForProject } from '@/domain/workspace'
@@ -292,7 +301,23 @@ export function ProjectPage() {
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null)
   const [doneExpanded, setDoneExpanded] = useState(false)
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
+  const [proposals, setProposals] = useState<Proposal[]>([])
   const { tabs: visibleTabs, addTab, removeTab, moveTab, reorderTabs } = useProjectTabs(projectId)
+
+  const refreshProposals = useCallback((): void => {
+    void fetchProposals(projectId)
+      .then(setProposals)
+      .catch(() => undefined)
+  }, [projectId])
+
+  useEffect(() => {
+    refreshProposals()
+  }, [refreshProposals])
+
+  const proposalMap = useMemo(
+    () => new Map(proposals.map((proposal) => [proposal.id, proposal])),
+    [proposals],
+  )
 
   if (!project) {
     return (
@@ -508,6 +533,14 @@ export function ProjectPage() {
           >
             {tab === 'overview' ? (
               <OverviewPanel project={project} onSwitchTab={switchTab} onOpenTask={openTask} />
+            ) : tab === 'chat' ? (
+              <ProjectChatPanel
+                project={project}
+                areaName={area?.name ?? ''}
+                tasks={projectTasks}
+                proposals={proposals}
+                onSwitchBoard={() => switchTab('board')}
+              />
             ) : tab === 'timeline' ? (
               <TimelinePanel />
             ) : tab === 'stage' ? (
@@ -522,6 +555,13 @@ export function ProjectPage() {
               <CalendarPanel projectId={projectId} onOpen={openTask} />
             ) : tab === 'forms' ? (
               <FormsPanel projectId={projectId} onOpenTask={openTask} />
+            ) : tab === 'proposals' ? (
+              <ProposalsPanel
+                projectId={projectId}
+                proposals={proposals}
+                onRefresh={refreshProposals}
+                onOpenTask={openTask}
+              />
             ) : tab === 'archive' ? (
               <ArchivePanel tasks={projectTasks} onOpen={openTask} />
             ) : tab === 'pending' ? (
@@ -587,18 +627,60 @@ export function ProjectPage() {
                             </button>
                           )}
                           <AnimatePresence initial={false}>
-                            {cards.map((task) => (
-                              <KanbanCard
-                                key={task.id}
-                                task={task}
-                                dragging={draggingId === task.id}
-                                onOpen={openTask}
-                                onMove={moveTask}
-                                onToggle={toggleTask}
-                                onDragStart={startDrag}
-                                onDragEnd={endDrag}
-                              />
-                            ))}
+                            {groupBoardTasks(cards).map((group) => {
+                              if (group.proposalId === null) {
+                                const task = group.tasks[0]
+                                return (
+                                  <KanbanCard
+                                    key={task.id}
+                                    task={task}
+                                    dragging={draggingId === task.id}
+                                    onOpen={openTask}
+                                    onMove={moveTask}
+                                    onToggle={toggleTask}
+                                    onDragStart={startDrag}
+                                    onDragEnd={endDrag}
+                                  />
+                                )
+                              }
+                              const proposal = proposalMap.get(group.proposalId)
+                              const progress = proposalProgress(
+                                projectTasks.filter(
+                                  (task) => task.proposalId === group.proposalId,
+                                ),
+                              )
+                              return (
+                                <div
+                                  key={`proposal:${group.proposalId}`}
+                                  data-proposal-group={group.proposalId}
+                                  className="rounded-xl border border-dashed border-border/45 bg-muted/10 p-1"
+                                >
+                                  <div className="flex items-center gap-1 px-1 pb-1 text-[10px] text-muted-foreground/75">
+                                    <Layers className="size-2.5 shrink-0 opacity-70" />
+                                    <span className="min-w-0 flex-1 truncate font-medium">
+                                      {proposal?.title ?? t('提案')}
+                                    </span>
+                                    <span className="shrink-0 tabular-nums">
+                                      {progress.done}/{progress.total}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-col gap-1.5">
+                                    {group.tasks.map((task) => (
+                                      <KanbanCard
+                                        key={task.id}
+                                        task={task}
+                                        dragging={draggingId === task.id}
+                                        onOpen={openTask}
+                                        onMove={moveTask}
+                                        onToggle={toggleTask}
+                                        onDragStart={startDrag}
+                                        onDragEnd={endDrag}
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
+                              )
+                            })}
                           </AnimatePresence>
                           {columnTasks.length === 0 && (
                             <p className="px-1.5 py-8 text-center text-[11px] text-muted-foreground/55">
@@ -637,6 +719,7 @@ export function ProjectPage() {
         tab === 'board' ||
         tab === 'calendar' ||
         tab === 'forms' ||
+        tab === 'proposals' ||
         tab === 'list' ||
         tab === 'archive' ||
         tab === 'pending') &&

@@ -59,6 +59,8 @@ export const typeDefs = /* GraphQL */ `
     status: TaskStatus!
     priority: TaskPriority!
     projectId: String
+    """归属的 Proposal（聚合总卡片）id；不属于任何提案为 null。"""
+    proposalId: ID
     dueDate: String
     tags: [String!]!
     pinned: Boolean!
@@ -161,6 +163,8 @@ export const typeDefs = /* GraphQL */ `
     bucket: TaskBucket
     priority: TaskPriority
     projectId: String
+    """归属的 Proposal id（可选）。"""
+    proposalId: ID
     dueDate: String
     tags: [String!]
     pinned: Boolean
@@ -180,6 +184,8 @@ export const typeDefs = /* GraphQL */ `
     status: TaskStatus
     priority: TaskPriority
     projectId: String
+    """归属的 Proposal id；传 null 可解除归属。"""
+    proposalId: ID
     dueDate: String
     tags: [String!]
     pinned: Boolean
@@ -320,6 +326,45 @@ export const typeDefs = /* GraphQL */ `
     name: String!
     areaId: ID
     description: String
+  }
+
+  # —— Proposals（把复杂任务聚合成总卡片） ——
+
+  """提案状态。"""
+  enum ProposalStatus {
+    backlog
+    drafting
+    active
+    done
+    archived
+  }
+
+  """提案总卡片：只保存目标与状态，完成度由名下任务实时推导。"""
+  type Proposal {
+    id: ID!
+    projectId: ID!
+    title: String!
+    goal: String!
+    status: ProposalStatus!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input CreateProposalInput {
+    projectId: ID!
+    title: String!
+    goal: String
+    status: ProposalStatus
+  }
+
+  input UpdateProposalInput {
+    id: ID!
+    title: String
+    goal: String
+    status: ProposalStatus
+    """乐观锁期望版本；不一致时拒绝更新。"""
+    expectedVersion: Int
   }
 
   """当前工作区的组织信息（名称 + Area + Project），按工作区数据目录隔离并共享给成员。"""
@@ -494,7 +539,154 @@ export const typeDefs = /* GraphQL */ `
     activity: TaskActivity!
   }
 
+  # —— 服务端 Agent（Mastra Runtime） ——
+
+  """服务端 Agent 角色（来自 server/agent/config.ts 的集中配置，不含密钥）。"""
+  type AgentRoleInfo {
+    role: String!
+    name: String!
+    description: String!
+    model: String!
+    tools: [String!]!
+  }
+
+  """发起 plan Agent 的入参。"""
+  input RunPlanAgentInput {
+    taskId: ID!
+    """可选：在任务上下文之外追加的补充指令。"""
+    extraInstructions: String
+  }
+
+  """按角色发起 Agent 运行的入参。"""
+  input RunAgentInput {
+    taskId: ID!
+    """角色：plan / coding / test / reviewer / research。"""
+    role: String!
+    """可选：在任务上下文之外追加的补充指令。"""
+    extraInstructions: String
+  }
+
+  """多角色 Team 流程串联的入参。"""
+  input RunTeamPipelineInput {
+    taskId: ID!
+    """可选：显式指定角色顺序；省略时按 Task.team 或默认 plan→coding→test→reviewer。"""
+    roles: [String!]
+    """可选：追加到每个角色运行的补充指令。"""
+    extraInstructions: String
+  }
+
+  """一次 Agent 运行的结果。"""
+  type AgentRunResult {
+    runId: ID!
+    taskId: ID!
+    role: String!
+    """实际使用的模型（Task.team.modelId 覆盖或默认模型）。"""
+    model: String!
+    text: String!
+    durationMs: Int!
+    inputTokens: Int
+    outputTokens: Int
+    """plan / coding / test / research 输出 Memo；reviewer 为 null。"""
+    memo: Memo
+    """coding 角色写入文件后自动生成的 Submission；其余为 null。"""
+    submission: Submission
+    """reviewer 角色生成的详细评审；其余为 null。"""
+    review: Review
+    """本次运行通过 write_file 写入的工作区相对路径。"""
+    changedFiles: [String!]!
+  }
+
+  """多角色 Team 流程串联的结果。"""
+  type TeamPipelineResult {
+    taskId: ID!
+    roles: [String!]!
+    runs: [AgentRunResult!]!
+  }
+
+  """Agent 运行事件类型。"""
+  enum AgentRunEventType {
+    started
+    delta
+    completed
+    failed
+    cancelled
+  }
+
+  """Agent 运行记录状态。"""
+  enum AgentRunStatus {
+    running
+    completed
+    failed
+    cancelled
+  }
+
+  """一次 Agent 运行的可观测记录（持久化到工作区 agent-runs.json，跨重启保留）。"""
+  type AgentRunRecord {
+    runId: ID!
+    taskId: ID!
+    workspaceId: String!
+    role: String!
+    actorName: String!
+    model: String!
+    status: AgentRunStatus!
+    startedAt: String!
+    endedAt: String
+    durationMs: Int
+    inputTokens: Int
+    outputTokens: Int
+    totalTokens: Int
+    """Mastra Observability trace id（span 树存储在 mastra.db）。"""
+    traceId: String
+    spanId: String
+    """记忆资源：workspace:<workspaceId>。"""
+    resourceId: String!
+    """记忆线程：workspace:<id>/task:<id>/role:<role>。"""
+    threadId: String!
+    changedFiles: [String!]!
+    error: String
+    memoId: ID
+    submissionId: ID
+    reviewId: ID
+  }
+
+  """Mastra Observability trace 中的单个 span 摘要。"""
+  type AgentTraceSpan {
+    spanId: ID!
+    parentSpanId: ID
+    name: String!
+    spanType: String!
+    startedAt: String!
+    endedAt: String
+    durationMs: Int
+    model: String
+    provider: String
+  }
+
+  """一次运行的 trace（来自 Mastra Observability / libsql span 存储）。"""
+  type AgentRunTrace {
+    runId: ID!
+    traceId: String
+    spans: [AgentTraceSpan!]!
+  }
+
+  """Agent 流式运行事件（经现有 GraphQL Subscription 通道推送）。"""
+  type AgentRunEvent {
+    runId: ID!
+    taskId: ID!
+    role: String!
+    type: AgentRunEventType!
+    model: String!
+    delta: String
+    error: String
+    inputTokens: Int
+    outputTokens: Int
+    durationMs: Int
+    createdAt: String!
+  }
+
   type Subscription {
+    """Agent 运行流式事件；只接收指定任务的事件（需 TASKS_READ 且任务可见）。"""
+    agentRunEvent(taskId: ID!): AgentRunEvent!
     """任务创建 / 更新 / 删除 / 认领 / 释放事件（需登录）。"""
     taskChanged: TaskChange!
     """任务状态变化钩子：订阅 todo->doing 等状态迁移；可按项目 / from / to / reason 过滤。"""
@@ -549,6 +741,14 @@ export const typeDefs = /* GraphQL */ `
     readme: ReadmeResult!
     """项目附件列表；projectId / kind 为空时不过滤（按上传时间倒序）。"""
     attachments(projectId: ID, kind: AttachmentKind): [Attachment!]!
+    """提案列表；可按 projectId 过滤，按状态优先级与更新时间排序。"""
+    proposals(projectId: ID): [Proposal!]!
+    """服务端 Agent 角色列表与当前模型配置（不含密钥）。"""
+    agentRoles: [AgentRoleInfo!]!
+    """Agent 运行记录（token / 耗时 / traceId / 记忆键）；可按 taskId 过滤，默认最近 20 条。"""
+    agentRuns(taskId: ID, limit: Int): [AgentRunRecord!]!
+    """读取一次运行的 Mastra Observability trace（span 树）；运行不存在返回 null。"""
+    agentRunTrace(runId: ID!): AgentRunTrace
   }
 
   type Mutation {
@@ -592,11 +792,25 @@ export const typeDefs = /* GraphQL */ `
     createProject(input: CreateProjectInput!): Project!
     """更新项目 Overview 概览文字（Markdown，≤20000 字符）。"""
     updateProjectOverview(projectId: ID!, overview: String!): Project!
+    """新建提案（聚合多张任务卡的总卡片）。"""
+    createProposal(input: CreateProposalInput!): Proposal!
+    """更新提案标题 / 目标 / 状态。"""
+    updateProposal(input: UpdateProposalInput!): Proposal!
+    """删除提案；名下任务保留并解除 proposalId 归属。"""
+    deleteProposal(id: ID!): Boolean!
     """新建研究报告。"""
     createResearch(input: ResearchCreateInput!): ResearchReport!
     """上传项目附件（GraphQL multipart request，文件字段 Upload）；kind=stage/research 仅接受 .md 文档。"""
     uploadAttachment(projectId: ID!, file: Upload!, kind: AttachmentKind = general): Attachment!
     """删除项目附件并清理磁盘文件。"""
     deleteAttachment(id: ID!): Boolean!
+    """运行 plan 角色 Agent：读取任务上下文 / 协作记录 / Research，生成计划并写入 Memo。"""
+    runPlanAgent(input: RunPlanAgentInput!): AgentRunResult!
+    """按角色运行服务端 Agent（plan / coding / test / reviewer / research），写入结果并返回。"""
+    runAgent(input: RunAgentInput!): AgentRunResult!
+    """按 Team 配置依次串联运行多个角色（默认 plan → coding → test → reviewer）。"""
+    runTeamPipeline(input: RunTeamPipelineInput!): TeamPipelineResult!
+    """取消一次运行中的 Agent（AbortSignal），成功返回 true。"""
+    cancelAgentRun(runId: ID!): Boolean!
   }
 `

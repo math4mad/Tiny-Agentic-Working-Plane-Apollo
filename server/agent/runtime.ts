@@ -1,0 +1,484 @@
+/**
+ * 服务端 Agent Runtime（Mastra）：进程内直接运行 Agent loop，不依赖浏览器。
+ *
+ * - plan / research：无工具或只读工具，读取上下文 → 流式生成 → 写入 Memo。
+ * - coding：工作区限域工具 + 本地 CLI 转发；写入的文件自动汇总生成 Submission。
+ * - test：只读工具 + 受控 run_command / dispatch_cli_agent → 测试报告 Memo。
+ * - reviewer：只读审查 → 解析「评分：X/5」 → 写入 Review（detail）。
+ * - Task.team 映射：assignee 覆盖 actor.name、modelId 覆盖模型（见 team.ts）。
+ * - Memory（Step D）：libSQL 存储的消息历史 + thread 级 working memory，线程键 workspaceId/taskId/role。
+ * - Observability（Step D）：Mastra Observability span 持久化到 libsql；每次运行另写 agent-runs.json 记录
+ *   （token / 耗时 / traceId / 记忆键 / 产出 id），可通过 GraphQL agentRuns / agentRunTrace 查看。
+ * - 支持 runId 取消（cancelAgentRun → AbortSignal → 工具子进程 kill）。
+ *
+ * 模型密钥由 Mastra 模型路由从服务端环境变量读取；本模块不向客户端暴露任何密钥。
+ */
+import { createHash, randomUUID } from 'node:crypto'
+import { Agent } from '@mastra/core/agent'
+import type { Memo, Review, Submission } from '../../src/domain/activity'
+import { createMemo, createReview, createSubmission } from '../activity'
+import { getDataDir, workspaceInfo } from '../storage'
+import { getTask } from '../tasks'
+import type { AgentRole, AgentRoleDefinition } from './config'
+import { buildAgentContext, type AgentContextStats } from './context'
+import { emitAgentRunEvent } from './events'
+import { agentMemoryKeys, getWorkspaceMastra } from './mastraRuntime'
+import {
+  finishAgentRun,
+  getAgentRunRecord,
+  listAgentRunRecords,
+  startAgentRun,
+  type AgentRunRecord,
+  type AgentRunStatus,
+} from './runs'
+import { resolveAgentForTask } from './team'
+import { createAgentTools } from './tools'
+
+export interface RunAgentInput {
+  taskId: string
+  role: AgentRole
+  extraInstructions?: string | null
+}
+
+export interface RunPlanAgentInput {
+  taskId: string
+  extraInstructions?: string | null
+}
+
+export interface AgentRunResult {
+  runId: string
+  taskId: string
+  role: string
+  model: string
+  text: string
+  durationMs: number
+  inputTokens: number | null
+  outputTokens: number | null
+  /** plan / coding / test / research 输出 Memo；reviewer 为 null。 */
+  memo: Memo | null
+  /** coding 角色写入文件后自动生成的 Submission；其余情况为 null。 */
+  submission: Submission | null
+  /** reviewer 角色生成的详细评审；其余情况为 null。 */
+  review: Review | null
+  /** 本次运行通过 write_file 写入的工作区相对路径。 */
+  changedFiles: string[]
+  context: AgentContextStats
+}
+
+/** 各角色追加在上下文末尾的任务指令。 */
+const TASK_DIRECTIVES: Record<AgentRole, string> = {
+  plan: '请基于以上上下文输出一份可执行计划（Markdown），只输出计划正文，不要重复上下文原文。',
+  coding:
+    '请基于以上上下文完成代码改动：使用提供的工具读取 / 写入工作区文件（路径相对工作区根目录），需要时执行受控命令或转发本地 CLI Agent。完成后用中文输出变更总结、验证结果与遗留问题。',
+  test: '请基于以上上下文验证相关代码：使用提供的工具读取文件并执行必要的测试命令（或转发本地 CLI Agent），用中文输出测试报告（测试范围、执行记录、结果、问题与建议）。',
+  reviewer:
+    '请基于以上上下文审查当前任务交付物：用只读工具检查相关文件，第一行输出「评分：X/5」，随后按「审查范围 / 发现 / 结论」输出评审。',
+  research:
+    '请基于以上上下文与只读工具完成调研，按「调研问题 / 结论 / 证据与来源 / 建议 / 待验证事项」输出调研报告。',
+}
+
+interface ActiveRun {
+  controller: AbortController
+  taskId: string
+}
+
+const activeRuns = new Map<string, ActiveRun>()
+
+/** 查询运行中的任务 id（用于取消前做可见性校验）。 */
+export function getAgentRunTaskId(runId: string): string | null {
+  return activeRuns.get(runId)?.taskId ?? null
+}
+
+/** 取消一次运行中的 Agent（AbortSignal；工具子进程会被 kill）。 */
+export function requestCancelAgentRun(runId: string): boolean {
+  const run = activeRuns.get(runId)
+  if (!run) return false
+  run.controller.abort()
+  return true
+}
+
+/** 从 reviewer 输出首行解析「评分：X/5」；无法解析时回退 3 分。 */
+export function parseReviewRating(text: string): number {
+  const match = /(?:评分|rating)\s*[：:]\s*\**\s*([1-5])\s*(?:\/\s*5)?/i.exec(text)
+  if (!match) return 3
+  return Math.min(5, Math.max(1, Number.parseInt(match[1], 10)))
+}
+
+/** 运行指定角色的 Agent：装配上下文 → 工具循环 + 流式生成 → 写回 Memo / Submission / Review → 记录运行轨迹。 */
+export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
+  const task = await getTask(input.taskId)
+  if (task === null) throw new Error('任务不存在或无权访问')
+
+  const role = resolveAgentForTask(task, input.role)
+  const { workspaceId } = await workspaceInfo()
+  const { resourceId, threadId } = agentMemoryKeys(workspaceId, task.id, role.role)
+  const runId = randomUUID()
+  const startedAtMs = Date.now()
+  const startedAt = new Date(startedAtMs).toISOString()
+  const controller = new AbortController()
+  activeRuns.set(runId, { controller, taskId: task.id })
+
+  let text = ''
+  let inputTokens: number | null = null
+  let outputTokens: number | null = null
+  let traceId: string | null = null
+  let spanId: string | null = null
+  let agentKey: string | null = null
+  let workspaceMastra: ReturnType<typeof getWorkspaceMastra> | null = null
+  const changedFiles = new Map<string, string>()
+
+  await startAgentRun({
+    runId,
+    taskId: task.id,
+    workspaceId,
+    role: role.role,
+    actorName: role.actorName,
+    model: role.model,
+    status: 'running',
+    startedAt,
+    endedAt: null,
+    durationMs: null,
+    inputTokens: null,
+    outputTokens: null,
+    totalTokens: null,
+    traceId: null,
+    spanId: null,
+    resourceId,
+    threadId,
+    changedFiles: [],
+    error: null,
+    memoId: null,
+    submissionId: null,
+    reviewId: null,
+  })
+
+  await emitAgentRunEvent({
+    runId,
+    taskId: task.id,
+    role: role.role,
+    type: 'started',
+    model: role.model,
+  })
+
+  try {
+    const context = await buildAgentContext(task, {
+      extraInstructions: input.extraInstructions,
+      taskDirective: TASK_DIRECTIVES[role.role],
+    })
+
+    const allTools = createAgentTools({
+      taskId: task.id,
+      taskTitle: task.title,
+      runId,
+      signal: controller.signal,
+      onFileWrite: (relativePath, content) => {
+        changedFiles.set(relativePath, content)
+      },
+    })
+    const selectedTools: Record<string, (typeof allTools)[keyof typeof allTools]> = {}
+    for (const name of role.tools) {
+      const tool = allTools[name as keyof typeof allTools]
+      if (tool !== undefined) selectedTools[name] = tool
+    }
+
+    workspaceMastra = getWorkspaceMastra(getDataDir())
+    const agent = new Agent({
+      id: role.name,
+      name: role.actorName,
+      instructions: role.instructions,
+      model: role.model,
+      memory: workspaceMastra.memory,
+      tools: Object.keys(selectedTools).length > 0 ? selectedTools : undefined,
+    })
+    // 每次运行的 Agent 闭包绑定本次任务的工具 / 信号；注册到工作区 Mastra 实例以共享 storage / memory / observability。
+    agentKey = `${role.role}:${runId}`
+    workspaceMastra.mastra.addAgent(agent, agentKey)
+    const runtimeAgent = workspaceMastra.mastra.getAgent(agentKey)
+
+    const stream = await runtimeAgent.stream(context.prompt, {
+      abortSignal: controller.signal,
+      memory: { resource: resourceId, thread: threadId },
+      maxSteps: role.maxSteps,
+    })
+    traceId = typeof stream.traceId === 'string' ? stream.traceId : null
+    spanId = typeof stream.spanId === 'string' ? stream.spanId : null
+
+    // 把模型的小块 token 合并成约 100 字符的 delta 再发布，避免每条订阅消息只有几个字符。
+    let pendingDelta = ''
+    const flushDelta = async (): Promise<void> => {
+      if (pendingDelta.length === 0) return
+      const delta = pendingDelta
+      pendingDelta = ''
+      await emitAgentRunEvent({
+        runId,
+        taskId: task.id,
+        role: role.role,
+        type: 'delta',
+        model: role.model,
+        delta,
+        durationMs: Date.now() - startedAtMs,
+      })
+    }
+
+    for await (const chunk of stream.textStream) {
+      if (controller.signal.aborted) throw new Error('Agent 运行已取消')
+      if (typeof chunk !== 'string' || chunk.length === 0) continue
+      text += chunk
+      pendingDelta += chunk
+      if (pendingDelta.length >= 100) await flushDelta()
+    }
+    await flushDelta()
+
+    if (controller.signal.aborted) throw new Error('Agent 运行已取消')
+
+    const usage = await stream.usage
+    inputTokens = typeof usage?.inputTokens === 'number' ? usage.inputTokens : null
+    outputTokens = typeof usage?.outputTokens === 'number' ? usage.outputTokens : null
+
+    // 模型在工具循环中耗尽步数（只输出 tool-call / reasoning，没有正文）时，
+    // 禁用工具并发起一次「收尾生成」，只使用当前任务的上下文（不重放记忆历史），
+    // 避免 reviewer / research 等只读角色返回「未返回任何内容」。
+    if (text.trim().length === 0) {
+      console.warn(
+        `[agent] ${role.role} ${runId.slice(0, 8)} returned empty text after tool loop (maxSteps=${role.maxSteps}); retrying with toolChoice=none`,
+      )
+      const fallbackPrompt = [
+        context.prompt,
+        '',
+        '【收尾指令】上一轮工具调用已达到步数上限，且没有输出任何正文。',
+        '请不要再调用任何工具，直接基于以上任务上下文与已提供的协作记录输出完整的最终结果。',
+        TASK_DIRECTIVES[role.role],
+      ].join('\n')
+      const fallbackStream = await runtimeAgent.stream(fallbackPrompt, {
+        abortSignal: controller.signal,
+        maxSteps: 1,
+        toolChoice: 'none',
+      })
+      for await (const chunk of fallbackStream.textStream) {
+        if (controller.signal.aborted) throw new Error('Agent 运行已取消')
+        if (typeof chunk !== 'string' || chunk.length === 0) continue
+        text += chunk
+        pendingDelta += chunk
+        if (pendingDelta.length >= 100) await flushDelta()
+      }
+      await flushDelta()
+      if (controller.signal.aborted) throw new Error('Agent 运行已取消')
+      const fallbackUsage = await fallbackStream.usage
+      if (typeof fallbackUsage?.inputTokens === 'number') {
+        inputTokens = (inputTokens ?? 0) + fallbackUsage.inputTokens
+      }
+      if (typeof fallbackUsage?.outputTokens === 'number') {
+        outputTokens = (outputTokens ?? 0) + fallbackUsage.outputTokens
+      }
+    }
+
+    const totalTokens =
+      inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null
+
+    const body = text.trim()
+    if (body.length === 0) throw new Error(`${role.role} Agent 未返回任何内容`)
+
+    const agentActor = { kind: 'agent' as const, name: role.actorName, modelId: role.model }
+    let memo: Memo | null = null
+    let review: Review | null = null
+    let submission: Submission | null = null
+
+    if (role.outputKind === 'review') {
+      review = await createReview({
+        taskId: task.id,
+        body,
+        kind: 'detail',
+        rating: parseReviewRating(body),
+        actor: agentActor,
+      })
+    } else {
+      memo = await createMemo({
+        taskId: task.id,
+        title: `${role.titlePrefix}${task.title}（${role.actorName}）`,
+        body,
+        actor: agentActor,
+      })
+    }
+
+    const sortedChanges = [...changedFiles.entries()].sort(([a], [b]) => a.localeCompare(b))
+    if (role.role === 'coding' && sortedChanges.length > 0) {
+      const combined = sortedChanges.map(([path, content]) => `--- ${path}\n${content}`).join('\n')
+      const digest = createHash('sha256').update(combined).digest('hex')
+      const fileList = sortedChanges.map(([path]) => path).join(', ')
+      submission = await createSubmission({
+        taskId: task.id,
+        hash: `sha256:${digest}`,
+        machine: `server-agent / ${role.actorName} / workspace ${workspaceId}`,
+        note: `由 ${role.actorName} 修改 ${sortedChanges.length} 个文件：${fileList}\n\n${body.slice(0, 1000)}`,
+        actor: agentActor,
+      })
+    }
+    const durationMs = Date.now() - startedAtMs
+    const endedAt = new Date().toISOString()
+
+    await finishAgentRun(runId, {
+      status: 'completed',
+      endedAt,
+      durationMs,
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      traceId,
+      spanId,
+      changedFiles: sortedChanges.map(([path]) => path),
+      error: null,
+      memoId: memo?.id ?? null,
+      submissionId: submission?.id ?? null,
+      reviewId: review?.id ?? null,
+    })
+    // 让 Mastra Observability 的 span 批次立即落库（失败不影响运行结果）。
+    try {
+      await workspaceMastra.mastra.observability.flush()
+    } catch {
+      // ignore
+    }
+
+    await emitAgentRunEvent({
+      runId,
+      taskId: task.id,
+      role: role.role,
+      type: 'completed',
+      model: role.model,
+      inputTokens,
+      outputTokens,
+      durationMs,
+    })
+
+    return {
+      runId,
+      taskId: task.id,
+      role: role.role,
+      model: role.model,
+      text: body,
+      durationMs,
+      inputTokens,
+      outputTokens,
+      memo,
+      submission,
+      review,
+      changedFiles: sortedChanges.map(([path]) => path),
+      context: context.stats,
+    }
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    const aborted = controller.signal.aborted || /abort|cancel|取消/i.test(message)
+    const status: AgentRunStatus = aborted ? 'cancelled' : 'failed'
+    const durationMs = Date.now() - startedAtMs
+    try {
+      await finishAgentRun(runId, {
+        status,
+        endedAt: new Date().toISOString(),
+        durationMs,
+        inputTokens,
+        outputTokens,
+        totalTokens:
+          inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null,
+        traceId,
+        spanId,
+        changedFiles: [...changedFiles.keys()].sort(),
+        error: message,
+        memoId: null,
+        submissionId: null,
+        reviewId: null,
+      })
+      if (workspaceMastra !== null) await workspaceMastra.mastra.observability.flush()
+    } catch {
+      // 记录失败不覆盖原始异常
+    }
+    await emitAgentRunEvent({
+      runId,
+      taskId: task.id,
+      role: role.role,
+      type: aborted ? 'cancelled' : 'failed',
+      model: role.model,
+      error: aborted ? message || '已取消' : message,
+      inputTokens,
+      outputTokens,
+      durationMs,
+    })
+    if (aborted) throw new Error('Agent 运行已取消')
+    throw cause
+  } finally {
+    if (workspaceMastra !== null && agentKey !== null) {
+      try {
+        workspaceMastra.mastra.removeAgent(agentKey)
+      } catch {
+        // ignore
+      }
+    }
+    activeRuns.delete(runId)
+  }
+}
+
+/** 兼容 Step A 的 plan 角色入口。 */
+export async function runPlanAgent(input: RunPlanAgentInput): Promise<AgentRunResult> {
+  return runAgent({ taskId: input.taskId, role: 'plan', extraInstructions: input.extraInstructions })
+}
+
+/** 一条 trace 中的 span 摘要。 */
+export interface AgentTraceSpanInfo {
+  spanId: string
+  parentSpanId: string | null
+  name: string
+  spanType: string
+  startedAt: string
+  endedAt: string | null
+  durationMs: number | null
+  model: string | null
+  provider: string | null
+}
+
+/** 查询一次运行的 Mastra Observability trace（span 树）。 */
+export async function getAgentRunTrace(runId: string): Promise<{
+  runId: string
+  traceId: string | null
+  spans: AgentTraceSpanInfo[]
+} | null> {
+  const record = await getAgentRunRecord(runId)
+  if (record === null) return null
+  if (record.traceId === null) return { runId, traceId: null, spans: [] }
+  const workspaceMastra = getWorkspaceMastra(getDataDir())
+  try {
+    await workspaceMastra.mastra.observability.flush()
+  } catch {
+    // ignore flush errors
+  }
+  const store = await workspaceMastra.storage.getStore('observability')
+  if (!store) return { runId, traceId: record.traceId, spans: [] }
+  const trace = await store.getTrace({ traceId: record.traceId })
+  const toIso = (value: unknown): string | null => {
+    if (value instanceof Date) return value.toISOString()
+    if (typeof value === 'string' && value.length > 0) return value
+    return null
+  }
+  const spans: AgentTraceSpanInfo[] = (trace?.spans ?? []).map((raw) => {
+    const span = raw as unknown as Record<string, unknown>
+    const started = toIso(span.startedAt) ?? record.startedAt
+    const ended = toIso(span.endedAt)
+    const rawDuration = span.durationMs
+    let durationMs: number | null = typeof rawDuration === 'number' ? rawDuration : null
+    if (durationMs === null && span.startedAt instanceof Date && span.endedAt instanceof Date) {
+      durationMs = span.endedAt.getTime() - span.startedAt.getTime()
+    }
+    return {
+      spanId: typeof span.spanId === 'string' ? span.spanId : '',
+      parentSpanId: typeof span.parentSpanId === 'string' ? span.parentSpanId : null,
+      name: typeof span.name === 'string' ? span.name : '',
+      spanType: typeof span.spanType === 'string' ? span.spanType : '',
+      startedAt: started,
+      endedAt: ended,
+      durationMs,
+      model: typeof span.model === 'string' ? span.model : null,
+      provider: typeof span.provider === 'string' ? span.provider : null,
+    }
+  })
+  return { runId, traceId: record.traceId, spans }
+}
+
+export { listAgentRunRecords, type AgentRunRecord }
+export type { AgentRole, AgentRoleDefinition }

@@ -1,0 +1,49 @@
+mutation RunAgent($input: RunAgentInput!) {
+  runAgent(input: $input) {
+    runId
+    taskId
+    role
+    model
+    text
+    durationMs
+    inputTokens
+    outputTokens
+    changedFiles
+    memo {
+      id
+      title
+      summary
+      actor {
+        kind
+        name
+        modelId
+      }
+      createdAt
+    }
+    submission {
+      id
+      hash
+      machine
+      note
+      actor {
+        kind
+        name
+        modelId
+      }
+      createdAt
+    }
+    review {
+      id
+      taskId
+      rating
+      kind
+      summary
+      actor {
+        kind
+        name
+        modelId
+      }
+      createdAt
+    }
+  }
+}

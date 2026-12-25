@@ -153,6 +153,104 @@
       "createdAt": "2026-12-25T03:01:35.807Z",
       "updatedAt": "2026-12-25T03:01:35.807Z",
       "file": "Memo/8d23bafa-473a-46b3-bf18-e8a66b9096a7.md"
+    },
+    {
+      "id": "ef8d2388-9711-48b3-a2e4-f27fd9452ed8",
+      "taskId": "28af03fe-6e02-49a6-85d6-97db91744d50",
+      "title": "实现备忘录：Proposals 提案聚合第一版（总卡片 + Board 轻量包络框）",
+      "summary": "Proposals 提案聚合第一版：总卡片 + Board 包络框 目标 参照 Tiny Todo Workflow「Proposals：把复杂任务聚合成总卡片…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T03:36:09.874Z",
+      "updatedAt": "2026-12-25T03:36:09.874Z",
+      "file": "Memo/ef8d2388-9711-48b3-a2e4-f27fd9452ed8.md"
+    },
+    {
+      "id": "7c4687f2-5da4-4ca5-bce8-18396b33a8ca",
+      "taskId": "ce71d36d-3795-442d-9f87-27db61528edd",
+      "title": "调研报告：TypeScript AI Agent Framework 比较与 Web 端实例化可行性",
+      "summary": "调研结论：TypeScript AI Agent Framework（2026 12 25） 完整报告已作为 Research 附件上传（kind=resear…",
+      "actor": {
+        "kind": "agent",
+        "name": "research-agent",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T06:13:50.979Z",
+      "updatedAt": "2026-12-25T06:13:50.979Z",
+      "file": "Memo/7c4687f2-5da4-4ca5-bce8-18396b33a8ca.md"
+    },
+    {
+      "id": "e5e8f97e-781e-48cc-bb66-bd69fa3c775d",
+      "taskId": "2dfa68d1-b325-49b6-b5f4-d904aaa57696",
+      "title": "计划：Step B：工作区工具 + 本地 CLI 转发（coding / test 角色）（plan-agent）",
+      "summary": "目标与范围 目标 ：在 Step A 已提供的服务端 Agent Runtime 上，为 coding / test 角色接入工作区限域工具与本地 CLI 转发…",
+      "actor": {
+        "kind": "agent",
+        "name": "plan-agent",
+        "modelId": "deepseek/deepseek-flash"
+      },
+      "createdAt": "2026-12-25T06:34:11.712Z",
+      "updatedAt": "2026-12-25T06:34:11.712Z",
+      "file": "Memo/e5e8f97e-781e-48cc-bb66-bd69fa3c775d.md"
+    },
+    {
+      "id": "d759bc9d-2012-45e8-bf79-e37c1734fbe0",
+      "taskId": "3c2c103f-d7e3-41ae-8163-73ff7b310b95",
+      "title": "实现与评估备忘录：Step A —— Mastra 服务端 Agent Runtime 接入 + plan 单角色 PoC",
+      "summary": "Step A 实现与评估备忘录：Mastra 服务端 Agent Runtime + plan 单角色 PoC 对应任务： 3c2c103f d7e3 41ae…",
+      "actor": {
+        "kind": "agent",
+        "name": "mastra-worker",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "createdAt": "2026-12-25T06:36:19.513Z",
+      "updatedAt": "2026-12-25T06:36:19.513Z",
+      "file": "Memo/d759bc9d-2012-45e8-bf79-e37c1734fbe0.md"
+    },
+    {
+      "id": "abc2f81e-1dfa-4008-b059-a078d2532ca1",
+      "taskId": "2dfa68d1-b325-49b6-b5f4-d904aaa57696",
+      "title": "实现与评估备忘录：Step B —— 工作区工具 + 本地 CLI 转发（coding / test 角色）",
+      "summary": "Step B 实现与评估备忘录：工作区工具 + 本地 CLI 转发（coding / test 角色） 对应任务： 2dfa68d1 b325 49b6 b5f…",
+      "actor": {
+        "kind": "agent",
+        "name": "mastra-worker",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "createdAt": "2026-12-25T06:44:38.756Z",
+      "updatedAt": "2026-12-25T06:44:38.756Z",
+      "file": "Memo/abc2f81e-1dfa-4008-b059-a078d2532ca1.md"
+    },
+    {
+      "id": "de3bb45c-162b-4946-9fa0-25e774cfcd04",
+      "taskId": "f22d6c3f-c26b-403c-b65a-5876e5e93863",
+      "title": "实现与评估备忘录：Step C —— 多角色 Team 模板 + MCP 对外服务",
+      "summary": "Step C 实现与评估备忘录：多角色 Team 模板 + MCP 对外服务 对应任务： f22d6c3f c26b 403c b65a 5876e5e9386…",
+      "actor": {
+        "kind": "agent",
+        "name": "mastra-worker",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "createdAt": "2026-12-25T06:54:24.076Z",
+      "updatedAt": "2026-12-25T06:54:24.076Z",
+      "file": "Memo/de3bb45c-162b-4946-9fa0-25e774cfcd04.md"
+    },
+    {
+      "id": "011a9c25-dbf2-4752-9012-227f0e5ce66a",
+      "taskId": "f69b76e0-a4b8-4ee5-bf04-8b4cff8c94ac",
+      "title": "实现与评估备忘录：Step D —— 记忆持久化 + 跨重启恢复 + 可观测",
+      "summary": "Step D 实现与评估备忘录：记忆持久化 + 跨重启恢复 + 可观测 对应任务： f69b76e0 a4b8 4ee5 bf04 8b4cff8c94ac （…",
+      "actor": {
+        "kind": "agent",
+        "name": "mastra-worker",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "createdAt": "2026-12-25T07:04:17.556Z",
+      "updatedAt": "2026-12-25T07:04:17.556Z",
+      "file": "Memo/011a9c25-dbf2-4752-9012-227f0e5ce66a.md"
     }
   ],
   "submissions": [
@@ -298,6 +396,84 @@
       "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
       "note": "分离创建任务功能第一版：新增 Forms 表单页签（6 个 Jira 风格模板按钮 + 紫色模板卡片 + 最近任务）；新增 TaskFormDialog 大弹窗（标题/宏信息/任务描述/初始备忘/初始提交信息/样式展示 Snapshot；编辑模式内嵌 Memo/提交/评论/时间轴）；创建任务可带初始 Memo/Submission；Board/List 内联添加改为入口跳转 Forms，项目头部与 TaskDetail 均可打开；typecheck/build 通过，Playwright 端到端全通过且无 console 错误。hash 为 11 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step21-forms-task-creation.md。",
       "createdAt": "2026-12-25T03:01:35.913Z"
+    },
+    {
+      "id": "548c93ae-149e-4e53-910d-44a0407b61cc",
+      "taskId": "28af03fe-6e02-49a6-85d6-97db91744d50",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:1bdec9e6708f4dff91cee1b12ce04f32dc53683616285634ff1f99c2e466d8dc",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Proposals 第一版：新增 Proposal 领域/存储/GraphQL/MCP（proposalId 归属、CRUD、乐观锁、删除保留任务并解除归属）；Proposals 页签聚合总卡片（实时进度条/状态分布/任务列表/新建编辑弹窗勾选任务）；TaskDetail 与 TaskFormDialog 增加所属提案选择；Board 按 proposalId 以轻量虚线包络框分组并显示提案名与 done/total，任务变更实时驱动聚合进度。typecheck/build 通过，Playwright 端到端（创建/编辑/实时进度/Board 包络/TaskDetail 与表单归属/删除）全通过且无 console 错误。hash 为 32 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step22-proposals-aggregation.md。",
+      "createdAt": "2026-12-25T03:36:09.969Z"
+    },
+    {
+      "id": "26921335-f4e1-491b-894b-15da4c00410f",
+      "taskId": "ce71d36d-3795-442d-9f87-27db61528edd",
+      "actor": {
+        "kind": "agent",
+        "name": "research-agent",
+        "modelId": null
+      },
+      "hash": "sha256:9e1a35f33058df1363cc066fe031b0f5c6728a6ddd05283c3611840aee12a9a4",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "完成 TypeScript AI Agent Framework 调研：对比 Pi Agent / Eve / Strands / Mastra / VoltAgent 及 fast.io 2026 TS 框架榜单文章，逐项评估 R1 角色类型、R2 工作区与本地 CLI 转发、R3 MCP/对外服务、R4 模型配置、R5 上下文/记忆持久化与「浏览器内直接实例化 Agent」可行性。结论：浏览器内实例化仅 Pi Web UI / Vercel AI SDK 技术上可行但不适合多用户 B/S；推荐服务端 Agent Runtime（Mastra 首选、VoltAgent 次选、Pi SDK 轻量备选）+ 现有 Apollo 控制面/MCP 入口。完整报告已作为 Research 附件（kind=research，id=bc343ce6-d58e-4356-9cb1-292a1eeb8689，标题：TypeScript AI Agent Framework 调研报告）写入 project-working-plane。报告源文件 docs/research-typescript-ai-agent-frameworks.md，hash 为该文件 sha256。",
+      "createdAt": "2026-12-25T06:13:50.983Z"
+    },
+    {
+      "id": "a3d78744-f2fd-464c-9501-4a5350a895d0",
+      "taskId": "3c2c103f-d7e3-41ae-8163-73ff7b310b95",
+      "actor": {
+        "kind": "agent",
+        "name": "mastra-worker",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:9b011dbf8f6c1db303815f60a56676c63c25c6e4389eb62dcb77452357e5506b",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Step A PoC 完成：@mastra/core@1.91.0 接入 Node 服务端（同进程，无需旁路），新增 server/agent/{config,context,events,runtime}.ts；GraphQL 新增 agentRoles / runPlanAgent / agentRunEvent（Scope + 任务可见性 + workspaceId/taskId 过滤）；模型配置单一声明（plan → deepseek/deepseek-flash），密钥仅服务端环境变量，前端产物无泄露；esbuild banner createRequire 冲突已修复；mcp/schema.graphql 已同步。验证：typecheck/build 通过；built bundle e2e 通过（只读 Token 被拒、真实任务生成 Memo actor=agent、memoBody 一致、WS 61 事件且 delta 拼接一致）；独立无 node_modules 目录部署模拟通过；tsx dev 启动通过。详见 Memo 与 docs/step23-mastra-plan-poc.md。hash 为 10 个改动/新增文件拼接 sha256。",
+      "createdAt": "2026-12-25T06:36:19.517Z"
+    },
+    {
+      "id": "cd969721-c191-484d-a34f-6735de43df9d",
+      "taskId": "2dfa68d1-b325-49b6-b5f4-d904aaa57696",
+      "actor": {
+        "kind": "agent",
+        "name": "mastra-worker",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:2ec0fe64ac984086b55d82c74a8d0c12b6f144806e48d0b92d8f37f5959d6072",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Step B 完成：新增 server/agent/{approval,workspace,tools}.ts 与角色扩展（plan/coding/test）；工作区限域文件工具、受控命令（白名单/无 shell/最小 env/超时/AbortSignal）、dispatch_cli_agent（pi --mode rpc 子进程，事件映射 cli:pi 订阅 + CLI Memo）、write_file 自动生成 Submission、cancelAgentRun 取消；安全边界（路径/符号链接/受保护目录拒绝、审批默认拒绝）验证通过。typecheck/build 通过；直接测试 25 项 PASS；built bundle e2e 通过（coding 写文件→Memo+Submission、test→测试报告 Memo、CLI 转发 pong、取消事件 started→cancelled）；临时任务与脚本清理完成，无残留 pi 进程。hash 为 11 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step24-workspace-tools-cli-forwarding.md。",
+      "createdAt": "2026-12-25T06:44:38.760Z"
+    },
+    {
+      "id": "4b4a4363-7dac-4033-bac0-87fe770596d8",
+      "taskId": "f22d6c3f-c26b-403c-b65a-5876e5e93863",
+      "actor": {
+        "kind": "agent",
+        "name": "mastra-worker",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:b28afd5dd8d14868f2afa08942e2c2a777b8a3cb58d923a90d910e74c719d1db",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Step C 完成：角色补齐 plan/coding/test/reviewer/research；新增 team.ts（Task.team → actor/model 映射，modelId 自动补 provider）与 pipeline.ts（runTeamPipeline 顺序执行并写回 Memo/Submission/Review）；reviewer 生成 Review（detail/rating）；新增 @mastra/mcp@2.13.2 MCPServer 挂载 /agent-mcp（5 个角色工具 + run_team_pipeline，Bearer Agent Token/Cookie 鉴权、Scope 校验、canViewTask、工作区隔离）；GraphQL 与 Apollo MCP schema/operations 同步。typecheck/build 通过；e2e 通过：Team 流水线 4 角色顺序通过（team-planner/team-coder/team-tester/team-reviewer actors、metrics.mjs + Submission + Review rating=5、WS 事件一致）；MCP 401/工具列表/只读 Token FORBIDDEN/全权限 ask_plan_agent 成功写 Memo；跨工作区 GraphQL+MCP 拒绝；临时任务/脚本清理完成。hash 为 17 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step25-team-templates-mcp.md。",
+      "createdAt": "2026-12-25T06:54:24.082Z"
+    },
+    {
+      "id": "094779f9-dc80-487b-9edc-0a9983058b95",
+      "taskId": "f69b76e0-a4b8-4ee5-bf04-8b4cff8c94ac",
+      "actor": {
+        "kind": "agent",
+        "name": "mastra-worker",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:ef048c65615f2f6a24cf6ee5230d3654d6e79ab6cd3d359106107392fc41f08d",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Step D 完成：接入 @mastra/memory@1.45.0 + @mastra/libsql@1.35.1 + @mastra/observability@1.25.3 + @libsql/client@0.18.0；新增 mastraRuntime.ts（按工作区 dataDir 的 mastra.db，lastMessages 8 + thread 级 working memory，resource/thread 记忆键）、runs.ts（agent-runs.json 最近 200 条运行记录）、runtime.ts（memory/traceId/usage/maxSteps/flush/getAgentRunTrace）、GraphQL agentRuns / agentRunTrace（任务可见性 + 工作区隔离）；research/coding 等角色 maxSteps；Dockerfile 复制 node_modules；mcp schema 与 AgentRuns/AgentRunTrace 操作同步。typecheck/build 通过；e2e 通过：同任务+角色重启后召回暗号 ALPHA-731，不同任务/角色/工作区不串扰，agentRuns 记录与 agentRunTrace 21 spans 可查；临时任务/测试 DB 清理完成。hash 为 13 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step26-memory-observability.md。",
+      "createdAt": "2026-12-25T07:04:17.560Z"
     }
   ],
   "reviews": [
@@ -315,6 +491,21 @@
       "createdAt": "2026-12-25T00:09:09.056Z",
       "body": "很好",
       "file": null
+    },
+    {
+      "id": "c043bf5a-df7d-4c32-9762-7e01222ebb46",
+      "taskId": "68279a03-4d6b-42e4-8933-80bc458ee82e",
+      "actor": {
+        "kind": "agent",
+        "name": "reviewer-agent",
+        "modelId": "opencode-go/deepseek-v4.1-flash"
+      },
+      "rating": 3,
+      "kind": "detail",
+      "summary": "评分：3/5 审查范围 依据的上下文 ：任务卡 68279a03 （仅含一句「参照 Tiny Agentic Working Plane，实现 Web 内 ch…",
+      "createdAt": "2026-12-25T08:27:32.959Z",
+      "body": null,
+      "file": "Review/c043bf5a-df7d-4c32-9762-7e01222ebb46.md"
     }
   ]
 }

@@ -1,0 +1,43 @@
+mutation RunTeamPipeline($input: RunTeamPipelineInput!) {
+  runTeamPipeline(input: $input) {
+    taskId
+    roles
+    runs {
+      runId
+      taskId
+      role
+      model
+      text
+      durationMs
+      changedFiles
+      memo {
+        id
+        title
+        actor {
+          kind
+          name
+          modelId
+        }
+      }
+      submission {
+        id
+        hash
+        actor {
+          kind
+          name
+          modelId
+        }
+      }
+      review {
+        id
+        rating
+        kind
+        actor {
+          kind
+          name
+          modelId
+        }
+      }
+    }
+  }
+}

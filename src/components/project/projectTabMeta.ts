@@ -7,8 +7,10 @@ import {
   Clock3,
   FileText,
   GitCommitHorizontal,
+  Layers,
   LayoutDashboard,
   List,
+  MessageSquare,
   Paperclip,
   ScrollText,
   SquareKanban,
@@ -39,6 +41,12 @@ export const PROJECT_TAB_DEFS: ReadonlyArray<ProjectTabDef> = [
     icon: SquareKanban,
   },
   {
+    id: 'chat',
+    label: 'Chat 对话',
+    hint: '与服务端 Agent 围绕项目任务对话',
+    icon: MessageSquare,
+  },
+  {
     id: 'calendar',
     label: 'Calendar 日历',
     hint: '按月查看任务到期日，拖拽安排日期',
@@ -49,6 +57,12 @@ export const PROJECT_TAB_DEFS: ReadonlyArray<ProjectTabDef> = [
     label: 'Forms 表单',
     hint: '按模板添加任务，大弹窗创建 / 编辑任务表单',
     icon: FileText,
+  },
+  {
+    id: 'proposals',
+    label: 'Proposals 提案',
+    hint: '把复杂任务聚合成总卡片，实时聚合进度',
+    icon: Layers,
   },
   {
     id: 'attachments',

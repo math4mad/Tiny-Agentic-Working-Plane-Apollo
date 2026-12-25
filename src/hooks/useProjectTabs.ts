@@ -66,6 +66,8 @@ export function loadProjectTabs(projectId: string): ProjectTabId[] {
   let tabs = migrateTabOnce(projectId, stored, 'attachments')
   tabs = migrateTabOnce(projectId, tabs, 'calendar')
   tabs = migrateTabOnce(projectId, tabs, 'forms')
+  tabs = migrateTabOnce(projectId, tabs, 'proposals')
+  tabs = migrateTabOnce(projectId, tabs, 'chat')
   return tabs
 }
 

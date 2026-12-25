@@ -20,6 +20,8 @@ RUN addgroup -S app && adduser -S -h /home/app -G app app \
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
 COPY --from=build /app/package.json ./package.json
+# Step D：Agent Memory / Observability 使用 @libsql/client（含原生 sqlite 绑定），运行时需要 node_modules。
+COPY --from=build /app/node_modules ./node_modules
 USER app
 EXPOSE 4000
 VOLUME ["/data", "/home/app/.agentworking-plane"]

@@ -1,0 +1,17 @@
+query AgentRunTrace($runId: ID!) {
+  agentRunTrace(runId: $runId) {
+    runId
+    traceId
+    spans {
+      spanId
+      parentSpanId
+      name
+      spanType
+      startedAt
+      endedAt
+      durationMs
+      model
+      provider
+    }
+  }
+}

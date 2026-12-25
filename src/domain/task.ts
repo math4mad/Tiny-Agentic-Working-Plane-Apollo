@@ -44,6 +44,8 @@ export interface Task {
   status: TaskStatus
   priority: TaskPriority
   projectId: string | null
+  /** 归属的 Proposal（聚合总卡片）id；不属于任何提案为 null。 */
+  proposalId: string | null
   dueDate: IsoDate | null
   tags: string[]
   /** 是否置顶：置顶任务排在同一状态分组的最前，参照 Tiny-Todo 的 Pin to top。 */
@@ -81,6 +83,7 @@ export interface TaskDraft {
   bucket?: TaskBucket
   priority?: TaskPriority
   projectId?: string | null
+  proposalId?: string | null
   dueDate?: IsoDate | null
   tags?: string[]
   pinned?: boolean
@@ -100,6 +103,7 @@ export interface TaskPatch {
   status?: TaskStatus
   priority?: TaskPriority
   projectId?: string | null
+  proposalId?: string | null
   dueDate?: IsoDate | null
   tags?: string[]
   pinned?: boolean
@@ -122,6 +126,10 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
     status: 'open',
     priority: draft.priority ?? 'medium',
     projectId: draft.projectId ?? null,
+    proposalId:
+      typeof draft.proposalId === 'string' && draft.proposalId.length > 0
+        ? draft.proposalId
+        : null,
     // Pending 暂缓任务不安排日期：统一在领域层归一化，外部 API / MCP 写入同样生效。
     dueDate: bucket === 'pending' ? null : (draft.dueDate ?? null),
     tags: draft.tags ?? [],
@@ -159,6 +167,12 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
     updatedAt: now.toISOString(),
   }
   if (team !== undefined) next.team = normalizeTeam(team)
+  if (patch.proposalId !== undefined) {
+    next.proposalId =
+      typeof patch.proposalId === 'string' && patch.proposalId.length > 0
+        ? patch.proposalId
+        : null
+  }
   if (patch.blockedBy !== undefined) {
     next.blockedBy = [...new Set(patch.blockedBy.filter((dep) => typeof dep === 'string' && dep.length > 0 && dep !== task.id))]
   }
@@ -229,6 +243,10 @@ export function normalizeTask(task: Task): Task {
       ? task.priority
       : 'medium',
     projectId: typeof task.projectId === 'string' ? task.projectId : null,
+    proposalId:
+      typeof task.proposalId === 'string' && task.proposalId.length > 0
+        ? task.proposalId
+        : null,
     pinned: task.pinned === true,
     team: normalizeTeam(task.team),
     assigneeId: typeof task.assigneeId === 'string' ? task.assigneeId : null,

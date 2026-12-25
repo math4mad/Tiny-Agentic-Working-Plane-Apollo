@@ -37,6 +37,13 @@ import {
   saveAttachment,
   type UploadedFile,
 } from '../attachments'
+import {
+  createProposal,
+  deleteProposal,
+  listProposals,
+  updateProposal,
+} from '../proposals'
+import type { ProposalPatch, ProposalStatus } from '../../src/domain/proposal'
 import { rebuildContextMap } from '../contextMap'
 import { filterAsyncIterable, publish, subscribe } from '../pubsub'
 import { gitTree, listStage, readReadme, readStage } from '../repo'
@@ -71,6 +78,18 @@ import {
   type TaskStatusChangePayload,
 } from '../taskHooks'
 import { canViewTask } from '../taskAccess'
+import { isAgentRole, listAgentRoleInfos, type AgentRole } from '../agent/config'
+import { AGENT_RUN_EVENT, type AgentRunEventPayload } from '../agent/events'
+import { runTeamPipeline } from '../agent/pipeline'
+import {
+  getAgentRunTaskId,
+  getAgentRunTrace,
+  listAgentRunRecords,
+  requestCancelAgentRun,
+  runAgent,
+  runPlanAgent,
+} from '../agent/runtime'
+import { getAgentRunRecord } from '../agent/runs'
 
 /** GraphQL resolver 的最小参数类型。 */
 interface TasksArgs {
@@ -316,6 +335,59 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
       return listAttachments(args.projectId ?? null, args.kind ?? null)
+    },
+    proposals: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listProposals(args.projectId ?? null)
+    },
+    agentRoles: (
+      _parent: unknown,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return listAgentRoleInfos()
+    },
+    agentRuns: async (
+      _parent: unknown,
+      args: { taskId?: string | null; limit?: number | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      if (args.taskId !== undefined && args.taskId !== null) {
+        await requireVisibleTask(args.taskId, context)
+        return listAgentRunRecords(args.taskId, args.limit ?? 20)
+      }
+      const records = await listAgentRunRecords(null, 100)
+      // 未指定任务时按任务可见性过滤（避免私有任务的运行记录泄露）
+      const visibility = new Map<string, boolean>()
+      const result = []
+      for (const record of records) {
+        let visible = visibility.get(record.taskId)
+        if (visible === undefined) {
+          const task = await getTask(record.taskId)
+          visible = task !== null && canViewTask(task, context)
+          visibility.set(record.taskId, visible)
+        }
+        if (visible) result.push(record)
+        if (result.length >= Math.min(Math.max(Math.trunc(args.limit ?? 20), 1), 100)) break
+      }
+      return result
+    },
+    agentRunTrace: async (
+      _parent: unknown,
+      args: { runId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const record = await getAgentRunRecord(args.runId)
+      if (record === null) return null
+      await requireVisibleTask(record.taskId, context)
+      return getAgentRunTrace(args.runId)
     },
   },
   Mutation: {
@@ -571,6 +643,39 @@ export const resolvers = {
       await publishWorkspaceOrgChange()
       return project
     },
+    createProposal: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          title: string
+          goal?: string | null
+          status?: ProposalStatus | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      return createProposal(args.input)
+    },
+    updateProposal: async (
+      _parent: unknown,
+      args: { input: ProposalPatch & { id: string; expectedVersion?: number | null } },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      return updateProposal(id, patch, { expectedVersion: expectedVersion ?? undefined })
+    },
+    deleteProposal: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      await deleteProposal(args.id)
+      return true
+    },
     createResearch: (
       _parent: unknown,
       args: { input: { title: string; body: string } },
@@ -606,8 +711,133 @@ export const resolvers = {
       await deleteAttachment(args.id)
       return true
     },
+    runPlanAgent: async (
+      _parent: unknown,
+      args: { input: { taskId: string; extraInstructions?: string | null } },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      requirePrincipal(context, 'ACTIVITY_WRITE')
+      const task = await requireVisibleTask(args.input.taskId, context)
+      const result = await runPlanAgent({
+        taskId: task.id,
+        extraInstructions: args.input.extraInstructions ?? null,
+      })
+      if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
+      return result
+    },
+    runAgent: async (
+      _parent: unknown,
+      args: { input: { taskId: string; role: string; extraInstructions?: string | null } },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      requirePrincipal(context, 'ACTIVITY_WRITE')
+      const task = await requireVisibleTask(args.input.taskId, context)
+      const role = args.input.role.trim().toLowerCase()
+      if (!isAgentRole(role)) {
+        throw new GraphQLError(`未知 Agent 角色：${role}（可用：plan / coding / test / reviewer / research）`, {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      const result = await runAgent({
+        taskId: task.id,
+        role,
+        extraInstructions: args.input.extraInstructions ?? null,
+      })
+      if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
+      if (result.submission !== null) {
+        await publishActivityChange('SUBMISSION_CREATED', task.id)
+      }
+      if (result.review !== null) await publishActivityChange('REVIEW_CREATED', task.id)
+      return result
+    },
+    runTeamPipeline: async (
+      _parent: unknown,
+      args: {
+        input: { taskId: string; roles?: string[] | null; extraInstructions?: string | null }
+      },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      requirePrincipal(context, 'ACTIVITY_WRITE')
+      const task = await requireVisibleTask(args.input.taskId, context)
+      let roles: AgentRole[] | undefined
+      if (args.input.roles !== undefined && args.input.roles !== null && args.input.roles.length > 0) {
+        const parsed: AgentRole[] = []
+        for (const raw of args.input.roles) {
+          const role = raw.trim().toLowerCase()
+          if (!isAgentRole(role)) {
+            throw new GraphQLError(
+              `未知 Agent 角色：${role}（可用：plan / coding / test / reviewer / research）`,
+              { extensions: { code: 'BAD_USER_INPUT' } },
+            )
+          }
+          parsed.push(role)
+        }
+        roles = parsed
+      }
+      const result = await runTeamPipeline({
+        taskId: task.id,
+        roles,
+        extraInstructions: args.input.extraInstructions ?? null,
+      })
+      if (result.runs.some((run) => run.memo !== null)) {
+        await publishActivityChange('MEMO_CREATED', task.id)
+      }
+      if (result.runs.some((run) => run.submission !== null)) {
+        await publishActivityChange('SUBMISSION_CREATED', task.id)
+      }
+      if (result.runs.some((run) => run.review !== null)) {
+        await publishActivityChange('REVIEW_CREATED', task.id)
+      }
+      return result
+    },
+    cancelAgentRun: async (
+      _parent: unknown,
+      args: { runId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      const taskId = getAgentRunTaskId(args.runId)
+      if (taskId === null) return false
+      await requireVisibleTask(taskId, context)
+      return requestCancelAgentRun(args.runId)
+    },
   },
   Subscription: {
+    agentRunEvent: {
+      subscribe: async (
+        _parent: unknown,
+        args: { taskId: string },
+        context: GraphQLContext,
+      ) => {
+        requirePrincipal(context, 'TASKS_READ')
+        await requireVisibleTask(args.taskId, context)
+        const taskId = args.taskId
+        const source = subscribe<AgentRunEventPayload>(AGENT_RUN_EVENT)
+        return filterAsyncIterable(
+          source,
+          (payload) =>
+            payload.workspaceId === context.workspaceId &&
+            payload.taskId === taskId &&
+            (context.user !== null || context.agent !== null),
+        )
+      },
+      resolve: (payload: AgentRunEventPayload) => ({
+        runId: payload.runId,
+        taskId: payload.taskId,
+        role: payload.role,
+        type: payload.type,
+        model: payload.model,
+        delta: payload.delta,
+        error: payload.error,
+        inputTokens: payload.inputTokens,
+        outputTokens: payload.outputTokens,
+        durationMs: payload.durationMs,
+        createdAt: payload.createdAt,
+      }),
+    },
     taskChanged: {
       subscribe: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
         requirePrincipal(context, 'TASKS_READ')

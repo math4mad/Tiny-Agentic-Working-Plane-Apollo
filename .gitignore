@@ -2,6 +2,14 @@ node_modules
 dist
 docs/api
 *.local
+# 本机模型 API Key 配置（不要提交到仓库）
+model-config.txt
+model-config.local.txt
 .DS_Store
 dist-server
 workspaces
+
+# 服务端 Agent 运行时状态（本地 SQLite / 运行记录，不随仓库提交）
+.agentworkingplane/mastra.db
+.agentworkingplane/mastra.db-*
+.agentworkingplane/agent-runs.json

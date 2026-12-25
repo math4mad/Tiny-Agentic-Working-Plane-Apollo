@@ -142,6 +142,45 @@
       "kind": "general",
       "title": "SCR-20261225-jqsn.png",
       "summary": ""
+    },
+    {
+      "id": "bc343ce6-d58e-4356-9cb1-292a1eeb8689",
+      "projectId": "project-working-plane",
+      "filename": "typescript-ai-agent-frameworks-research.md",
+      "mimeType": "text/markdown",
+      "size": 45021,
+      "uploadedBy": "research-agent",
+      "createdAt": "2026-12-25T06:13:50.975Z",
+      "storageName": "bc343ce6-d58e-4356-9cb1-292a1eeb8689.bin",
+      "kind": "research",
+      "title": "TypeScript AI Agent Framework 调研报告",
+      "summary": "TypeScript AI Agent Framework 调研报告 日期：2026 12 25 对应任务： ce71d36d 3795 442d 9f87 27db61528edd （Typescr…"
+    },
+    {
+      "id": "a5445f93-2293-4074-92b5-0224929f3e43",
+      "projectId": "project-working-plane",
+      "filename": "chat-view.png",
+      "mimeType": "image/png",
+      "size": 1307913,
+      "uploadedBy": "math4mad",
+      "createdAt": "2026-12-25T07:09:06.395Z",
+      "storageName": "a5445f93-2293-4074-92b5-0224929f3e43.bin",
+      "kind": "general",
+      "title": "chat-view.png",
+      "summary": ""
+    },
+    {
+      "id": "b93a001d-9848-4d85-b76f-c31cb8ddd8f7",
+      "projectId": "project-working-plane",
+      "filename": "SCR-20261225-oiwz.png",
+      "mimeType": "image/png",
+      "size": 388058,
+      "uploadedBy": "math4mad",
+      "createdAt": "2026-12-25T08:18:19.161Z",
+      "storageName": "b93a001d-9848-4d85-b76f-c31cb8ddd8f7.bin",
+      "kind": "general",
+      "title": "SCR-20261225-oiwz.png",
+      "summary": ""
     }
   ]
 }

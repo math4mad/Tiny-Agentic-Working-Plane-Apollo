@@ -6,6 +6,7 @@ mutation SubmitTaskForReview($id: ID!, $expectedVersion: Int) {
     status
     priority
     projectId
+    proposalId
     dueDate
     tags
     pinned

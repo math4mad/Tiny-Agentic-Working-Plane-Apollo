@@ -54,6 +54,8 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `ClaimTask` / `ReleaseTask` | Mutation | 认领 / 释放任务（30 分钟超时自动释放；认领 open 任务自动进入 in_progress，触发 todo->doing 钩子） |
 | `SubmitTaskForReview` | Mutation | Agent 完成工作后将任务置为 `review` 等待人工评审（in_progress -> review，触发 doing->review 钩子） |
 | `UpdateProjectOverview` | Mutation | 更新项目 Overview 概览文字（Markdown） |
+| `ListProposals` | Query | 列出提案（可按 `projectId` 过滤） |
+| `CreateProposal` / `UpdateProposal` / `DeleteProposal` | Mutation | 新建 / 更新 / 删除提案（删除时保留任务并解除归属） |
 | `DeleteTask` | Mutation | 删除任务并联动清理协作记录 |
 | `CreateMemo` | Mutation | 添加备忘录 |
 | `CreateSubmission` | Mutation | 记录提交（hash / machine / note） |
