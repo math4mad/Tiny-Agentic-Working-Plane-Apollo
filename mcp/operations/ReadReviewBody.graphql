@@ -1,0 +1,3 @@
+query ReadReviewBody($id: ID!) {
+  reviewBody(id: $id)
+}

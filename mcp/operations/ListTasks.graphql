@@ -1,0 +1,30 @@
+query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {
+  tasks(status: $status, bucket: $bucket, view: $view) {
+    id
+    title
+    notes
+    bucket
+    status
+    priority
+    projectId
+    dueDate
+    tags
+    pinned
+    createdAt
+    completedAt
+    assigneeId
+    reporterId
+    version
+    updatedAt
+    claimedBy
+    claimedAt
+    blockedBy
+    blockers
+    team {
+      role
+      assignee
+      kind
+      modelId
+    }
+  }
+}

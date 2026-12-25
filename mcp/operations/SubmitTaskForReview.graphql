@@ -1,0 +1,26 @@
+mutation SubmitTaskForReview($id: ID!, $expectedVersion: Int) {
+  updateTask(input: { id: $id, expectedVersion: $expectedVersion, status: review }) {
+    id
+    title
+    bucket
+    status
+    priority
+    projectId
+    dueDate
+    tags
+    pinned
+    completedAt
+    assigneeId
+    reporterId
+    version
+    updatedAt
+    claimedBy
+    claimedAt
+    team {
+      role
+      assignee
+      kind
+      modelId
+    }
+  }
+}

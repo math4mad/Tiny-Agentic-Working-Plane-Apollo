@@ -1,0 +1,17 @@
+query ListAttachments($projectId: ID, $kind: AttachmentKind) {
+  attachments(projectId: $projectId, kind: $kind) {
+    id
+    projectId
+    filename
+    mimeType
+    size
+    kind
+    title
+    summary
+    url
+    downloadUrl
+    markdown
+    createdAt
+    uploadedBy
+  }
+}

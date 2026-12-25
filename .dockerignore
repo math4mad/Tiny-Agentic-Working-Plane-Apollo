@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-server
+workspaces
+.agentworkingplane
+.git
+.DS_Store
+*.log
+docs/api
+.screenshots
+.build
+@

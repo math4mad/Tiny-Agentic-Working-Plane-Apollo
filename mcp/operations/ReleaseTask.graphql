@@ -1,0 +1,10 @@
+mutation ReleaseTask($id: ID!) {
+  releaseTask(id: $id) {
+    id
+    title
+    claimedBy
+    claimedAt
+    version
+    updatedAt
+  }
+}

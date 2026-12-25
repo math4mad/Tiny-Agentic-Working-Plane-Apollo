@@ -1,0 +1,320 @@
+{
+  "memos": [
+    {
+      "id": "c0c39c6b-b711-4712-aa3e-d20840c5c3a4",
+      "taskId": "7de6846a-60d0-4e01-8341-9057efae69c0",
+      "title": "调查备忘录：Apollo Client/Server 网页上传附件可行性与方案",
+      "summary": "调查结论：Apollo Client + Apollo Server 对网页上传附件的支持 一句话结论 不支持“开箱即用”，但完全可行。 Apollo Clie…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-24T23:35:41.585Z",
+      "updatedAt": "2026-12-24T23:35:41.585Z",
+      "file": "Memo/c0c39c6b-b711-4712-aa3e-d20840c5c3a4.md"
+    },
+    {
+      "id": "3c0ba657-b7a9-4b7b-848d-5fb6e8ecad45",
+      "taskId": "3027fe0f-fe75-4f38-bdab-22ee26dc3a11",
+      "title": "实现备忘录：项目附件上传 / 浏览 / 插入文档 / 导出（方案 A）",
+      "summary": "添加上传附件功能：实现说明与验证证据 需求与方案 按调查任务结论采用 方案 A ：GraphQL multipart request spec + apollo…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T00:06:46.477Z",
+      "updatedAt": "2026-12-25T00:06:46.477Z",
+      "file": "Memo/3c0ba657-b7a9-4b7b-848d-5fb6e8ecad45.md"
+    },
+    {
+      "id": "790e3579-387d-47cb-bb20-b328c25774c8",
+      "taskId": "31301649-8247-4be6-bb14-1ffc7d80dc71",
+      "title": "实现备忘录：认领自动 todo->doing + 任务状态变化钩子（订阅 / React Hook / 进程内 Hook / Webhook）",
+      "summary": "认领任务自动进入进行中 + task todo doing 状态变化钩子：实现说明与验证 目标 Agent 认领任务时，任务自动从待办（ open ，todo）…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T00:15:39.652Z",
+      "updatedAt": "2026-12-25T00:15:39.652Z",
+      "file": "Memo/790e3579-387d-47cb-bb20-b328c25774c8.md"
+    },
+    {
+      "id": "177d8130-7d6f-4eba-a584-a6f7e328d8ba",
+      "taskId": "1a270fdc-71ef-42e7-b543-17a3be6e7c44",
+      "title": "实现备忘录：看板 Review 列 + Agent doing->review 钩子与 SubmitTaskForReview",
+      "summary": "看板新增 Review 列 + Agent 完成 doing review 钩子：实现说明与验证 目标 项目看板增加一列 Review（待评审） ，形成 待办 …",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T00:18:48.892Z",
+      "updatedAt": "2026-12-25T00:18:48.892Z",
+      "file": "Memo/177d8130-7d6f-4eba-a584-a6f7e328d8ba.md"
+    },
+    {
+      "id": "a2a74a89-592f-4aed-ab04-83cd6b63b203",
+      "taskId": "edc1c927-cbda-45ba-a466-8c7bc770169a",
+      "title": "实现备忘录：Board 列宽 / 列间距 / Task card 换行样式微调",
+      "summary": "Board 样式小幅调整：实现说明与验证 需求 1. Board 中每列宽度稍缩小； 2. 列间 margin 稍微缩减； 3. Task card 内容换行做…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T00:25:00.823Z",
+      "updatedAt": "2026-12-25T00:25:00.823Z",
+      "file": "Memo/a2a74a89-592f-4aed-ab04-83cd6b63b203.md"
+    },
+    {
+      "id": "5ddb859f-f6b6-407d-beb2-dfd5e34802af",
+      "taskId": "1c44fa8f-826d-45b7-a98b-b90b7461f473",
+      "title": "调研备忘录：Stage 页签改为读取附件列表的可行性（推荐附件加 kind=stage）",
+      "summary": "调研结论：Board 中 Stage 页签改为读取附件列表是否可行 结论 可行，推荐方案 A：给项目附件增加 kind （ general stage ）分类，…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T00:42:26.363Z",
+      "updatedAt": "2026-12-25T00:42:26.363Z",
+      "file": "Memo/5ddb859f-f6b6-407d-beb2-dfd5e34802af.md"
+    },
+    {
+      "id": "5cb1fce0-bb1b-44c9-befd-4ed1284b3453",
+      "taskId": "a720f66a-9b96-41f7-a4a6-08593bfa6252",
+      "title": "实现备忘录：Stage / Research 附件化（kind=stage/research）+ step17 报告写入 Research",
+      "summary": "Stage / Research 附件化实施（方案 A）：实现说明与验证 目标 按 step17 调研方案 A，将 Stage 与 Research 改为使用项…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T01:00:21.672Z",
+      "updatedAt": "2026-12-25T01:00:21.672Z",
+      "file": "Memo/5cb1fce0-bb1b-44c9-befd-4ed1284b3453.md"
+    },
+    {
+      "id": "83a61508-f6b4-44c7-9755-3c0532846e7e",
+      "taskId": "a720f66a-9b96-41f7-a4a6-08593bfa6252",
+      "title": "问题修复记录：Board 拖拽 / 状态修改失败（缓存 version 冲突 + WS 重连）",
+      "summary": "问题修复记录：任务完成后 Board 拖拽 / 修改状态失败（缓存 version 过期冲突） 现象 用户反馈任务 实施Stage,Research （a720…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T01:14:01.455Z",
+      "updatedAt": "2026-12-25T01:14:01.455Z",
+      "file": "Memo/83a61508-f6b4-44c7-9755-3c0532846e7e.md"
+    },
+    {
+      "id": "32e3a531-87f8-4597-a77a-6ce59d623a25",
+      "taskId": "f2953071-4799-4627-8a41-b2efa15bdfa2",
+      "title": "实现备忘录：项目日历视图（月历网格 + 未安排面板 + 拖拽排期）",
+      "summary": "创建日历视图：实现说明与验证 目标 参照任务 notes 中的 Jira 项目日历截图，实现工作平面项目日历视图：月历网格 + 未安排的工作面板 + 拖拽安排 …",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T02:04:44.965Z",
+      "updatedAt": "2026-12-25T02:04:44.965Z",
+      "file": "Memo/32e3a531-87f8-4597-a77a-6ce59d623a25.md"
+    },
+    {
+      "id": "799d440e-a486-44af-97fe-4a3ca97cf706",
+      "taskId": "9fe75693-8850-4496-9da2-a7834f57bf13",
+      "title": "实现备忘录：Overview 重构（Jira 风格仪表盘 + 可编辑概览文字 + README 纳入总览）",
+      "summary": "Overview 重构：实现说明与验证 目标 参照 Jira 项目摘要截图重构项目 Overview；原有 README 成为总览的一部分；新增可容纳文字 se…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T02:21:03.467Z",
+      "updatedAt": "2026-12-25T02:21:03.467Z",
+      "file": "Memo/799d440e-a486-44af-97fe-4a3ca97cf706.md"
+    },
+    {
+      "id": "8d23bafa-473a-46b3-bf18-e8a66b9096a7",
+      "taskId": "f79c3a2e-3d6b-477f-93e4-f9e94eeb00af",
+      "title": "实现备忘录：分离创建任务功能（Forms 模板 + 大弹窗任务表单）",
+      "summary": "分离创建任务功能：Forms 表单模板 + 大弹窗任务表单（第一版） 目标 参照 Jira Forms 将添加任务从内联快速输入中独立出来，提供不同模板（空白表…",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "createdAt": "2026-12-25T03:01:35.807Z",
+      "updatedAt": "2026-12-25T03:01:35.807Z",
+      "file": "Memo/8d23bafa-473a-46b3-bf18-e8a66b9096a7.md"
+    }
+  ],
+  "submissions": [
+    {
+      "id": "1599d747-9f31-4b4c-bf62-e0b613489947",
+      "taskId": "7de6846a-60d0-4e01-8341-9057efae69c0",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:8287561e5ebec8a9058c9a2774662d0a36e5c389440fa526220e4c205dc27917",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "调查完成：结论与方案见 Memo。Apollo Client 4 / Apollo Server 6 均不内置上传；可行路径为 apollo-upload-client@20 UploadHttpLink + graphql-upload@18（multipart spec，需 Apollo-Require-Preflight），或独立 HTTP 上传/预签名 URL。当前项目未支持：readJsonBody 仅接受 JSON，实测 multipart POST 返回 400；schema 无 Upload/附件类型。",
+      "createdAt": "2026-12-24T23:36:00.420Z"
+    },
+    {
+      "id": "91642f7f-7bc0-4886-980e-5304a7780670",
+      "taskId": "3027fe0f-fe75-4f38-bdab-22ee26dc3a11",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:7564ea3f5f008c1bc6ec3211f25eb835795d7a1ba34a4a0c7ef114896c1ddcc5",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "方案 A 实现完成：apollo-upload-client@20 UploadHttpLink + graphql-upload@18；新增项目 Attachments 页签（上传/拖拽/搜索/浏览/预览/复制 URL 与 Markdown/下载/删除/导出 ZIP）、MarkdownEditor 插入附件与 MarkdownView 图片渲染、/attachments/:id 与项目 ZIP 导出路由。pnpm typecheck 与 pnpm build 通过；UploadHttpLink 真实上传、鉴权、CSRF 拒绝、ZIP（unzip -t + Python zipfile）与 MCP ListAttachments/DeleteAttachment 均验证通过。hash 为 27 个改动/新增文件拼接后的 sha256。详见 Memo。",
+      "createdAt": "2026-12-25T00:06:46.860Z"
+    },
+    {
+      "id": "412ebc82-90fa-42c0-94c5-4c353753b46f",
+      "taskId": "31301649-8247-4be6-bb14-1ffc7d80dc71",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:c943a76497034c3de65064102737006a4406dbd2f073ee1813cb2b222e93bcd4",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "认领任务自动 open->in_progress（todo->doing）并新增 task:status-changed 钩子：GraphQL 订阅 taskStatusChanged（可按 projectId/from/to/reason 过滤）、前端 useTaskStatusChange/useTodoToDoingHook、服务端 registerTaskStatusHook/registerTodoToDoingHook + WORKING_PLANE_TASK_HOOK_URLS webhook。MCP ClaimTask 返回 status。typecheck/build 通过；端到端订阅事件、幂等、webhook 投递均验证通过。hash 为 11 个改动/新增文件拼接后的 sha256。详见 Memo 与 docs/step14-task-status-hooks.md。",
+      "createdAt": "2026-12-25T00:15:39.780Z"
+    },
+    {
+      "id": "73bc53d7-8324-4ae5-a77c-41696fd4cc90",
+      "taskId": "1a270fdc-71ef-42e7-b543-17a3be6e7c44",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:5c6b7dc3cf57a2c356df21b8eb4e801ef2c9b2cf88e2dd8d4084f3d831e457ee",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "看板新增 Review 待评审列：TaskStatus 增加 review，四列看板 / 列表筛选 / 任务详情 / 行徽标 / 项目摘要 / 空列提示 / i18n 同步更新；新增 doing->review 与 review->done 钩子映射、registerDoingToReviewHook、useDoingToReviewHook、MCP SubmitTaskForReview；typecheck/build 通过，端到端订阅事件、筛选查询、review->done、临时任务清理与进程内 hook 均验证通过。hash 为 18 个改动/新增文件拼接后的 sha256。详见 Memo 与 docs/step15-board-review-column.md。",
+      "createdAt": "2026-12-25T00:18:49.021Z"
+    },
+    {
+      "id": "7c93dad6-b135-4882-91ed-2cf0d3ee2575",
+      "taskId": "edc1c927-cbda-45ba-a466-8c7bc770169a",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:901c7abdd631840fb4b41c3df2c582d4126adfd05d06d71356502d6a01fb55cf",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Board 样式微调：列宽 w-73(292px)->w-[17rem](272px)，列间距 gap-4(16px)->gap-3(12px)，Task card 内边距/间距缩小、标题 12.5px 自动折行（overflow-wrap:anywhere，line-clamp-3）、元信息行去 pl-4 并换行 truncate 标签。typecheck/build 通过，Vite 模块与构建 CSS 已验证新样式类。hash 为 2 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step16-board-style-tweaks.md。",
+      "createdAt": "2026-12-25T00:25:00.947Z"
+    },
+    {
+      "id": "b9083961-b175-4a37-aa2c-9c528e637a57",
+      "taskId": "1c44fa8f-826d-45b7-a98b-b90b7461f473",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:c407751977e812244e6d76fad8f000f2a200ce115c77dab874890cf74172f58b",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "调研完成：可行，推荐附件增加 kind=general|stage，StagePanel 按 projectId 读取 stage 附件并支持 .md 上传/正文浏览，默认工作区兼容合并本地 Stage。实测默认工作区 stages 返回 19 个本地文件；workspaces/*/Stage 不存在；已有 Markdown 附件 backlog-resident-pi-agent.md 证明上传/列表/URL 链路可复用。本轮未修改业务代码，完整报告见 docs/step17-stage-attachments-feasibility.md 与 Memo；hash 为该报告文件 sha256。待确认方案/作用域/旧数据兼容后实施。",
+      "createdAt": "2026-12-25T00:42:26.493Z"
+    },
+    {
+      "id": "48cbb016-7612-486b-b1db-511e6f81614e",
+      "taskId": "a720f66a-9b96-41f7-a4a6-08593bfa6252",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:03be8662a136258dad2e7ae8887847203540c5e09fccc220c8b84a176d4bb34a",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "方案 A 实施完成：Attachment 增加 kind=general|stage|research 与 title/summary；stage/research 仅接受 .md 并自动提取标题摘要；StagePanel/ResearchPanel 读取对应 kind 附件并可上传/预览/删除，兼容合并本地旧 Stage/*.md 与旧 Research；工作区设置研究报告列表与新建报告改为 Research 附件；contextMap 纳入 research 附件；MCP schema/operations 同步。step17 调研报告已作为 research 附件写入 project-working-plane（id e64be8d7-0296-4530-9fd2-295b88fc0083）。typecheck/build 通过，UploadHttpLink 端到端（分类/过滤/.md 校验/正文/旧数据兼容/清理）与种子报告验证通过。hash 为 18 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step18-stage-research-attachments.md。",
+      "createdAt": "2026-12-25T01:00:21.794Z"
+    },
+    {
+      "id": "229ff3a9-26a5-42b2-9500-c03d3c2aaaf3",
+      "taskId": "a720f66a-9b96-41f7-a4a6-08593bfa6252",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:50877a6d5b97967220e41daf3a98615132aaa74ecf375bc06b2bc9f0e71f522a",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "修复 Board 任务无法移动/改状态：updateTask 版本冲突自动刷新缓存并重试一次；WS 无限重连+指数退避并在重连/窗口聚焦时刷新任务；ProjectPage 新增写入错误横幅。typecheck/build 通过，服务端临时任务状态流转回归通过。hash 为 4 个改动文件拼接 sha256。详见 Memo。",
+      "createdAt": "2026-12-25T01:14:01.560Z"
+    },
+    {
+      "id": "3ab2ac9a-8594-42ee-a272-8d0314be4185",
+      "taskId": "f2953071-4799-4627-8a41-b2efa15bdfa2",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:9b5323f3d68ea3aaf7cab602f3d53b89adcf66dad136f8ae48f8bc08fda89f41",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "创建项目日历视图：新增 Calendar 项目页签（周一至周五工作周月历网格 + 右侧未安排的工作面板），支持搜索、上/下月/今天、点击任务打开详情、完成勾选、拖拽安排/改期/清除 dueDate（Pending 任务自动恢复归属）、默认页签与已有项目一次性迁移。typecheck/build 通过；网格单测与 Playwright 端到端（拖拽、搜索、月份切换、详情、面板折叠）全通过且无 console 错误。hash 为 8 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step19-calendar-view.md。",
+      "createdAt": "2026-12-25T02:04:45.078Z"
+    },
+    {
+      "id": "059008bb-695a-486b-8094-7a7fa4b14007",
+      "taskId": "9fe75693-8850-4496-9da2-a7834f57bf13",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:b5cb063ba315f3204f50c68cf1e23056366802a236b2ad6d8c29a6072464c626",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Overview 重构完成：新增 Jira 风格 OverviewPanel（4 KPI、状态环形图、近期动态、优先级柱状图、工作类型标签分布、可编辑项目概览文字 Markdown、README 卡片）；Project 增加 overview 字段与 updateProjectOverview GraphQL/MCP 更新；ProjectPage 接入并支持动态/任务跳转详情。typecheck/build 通过；Playwright 端到端（指标/图表/README/概览文字保存与持久化/取消/页签跳转/详情）全部通过且无 console 错误。hash 为 14 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step20-overview-redesign.md。",
+      "createdAt": "2026-12-25T02:21:03.578Z"
+    },
+    {
+      "id": "834c7021-9c72-48f4-9b31-c1a419168f8f",
+      "taskId": "f79c3a2e-3d6b-477f-93e4-f9e94eeb00af",
+      "actor": {
+        "kind": "agent",
+        "name": "pi-workder",
+        "modelId": null
+      },
+      "hash": "sha256:a058680caff976a73cd495970c601b62838301633a304bd01ad647a34783c443",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "分离创建任务功能第一版：新增 Forms 表单页签（6 个 Jira 风格模板按钮 + 紫色模板卡片 + 最近任务）；新增 TaskFormDialog 大弹窗（标题/宏信息/任务描述/初始备忘/初始提交信息/样式展示 Snapshot；编辑模式内嵌 Memo/提交/评论/时间轴）；创建任务可带初始 Memo/Submission；Board/List 内联添加改为入口跳转 Forms，项目头部与 TaskDetail 均可打开；typecheck/build 通过，Playwright 端到端全通过且无 console 错误。hash 为 11 个改动/新增文件拼接 sha256。详见 Memo 与 docs/step21-forms-task-creation.md。",
+      "createdAt": "2026-12-25T03:01:35.913Z"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "f5259382-1a10-4d03-bb6a-3853fb30f474",
+      "taskId": "3027fe0f-fe75-4f38-bdab-22ee26dc3a11",
+      "actor": {
+        "kind": "human",
+        "name": "math4mad",
+        "modelId": null
+      },
+      "rating": 5,
+      "kind": "short",
+      "summary": "很好",
+      "createdAt": "2026-12-25T00:09:09.056Z",
+      "body": "很好",
+      "file": null
+    }
+  ]
+}

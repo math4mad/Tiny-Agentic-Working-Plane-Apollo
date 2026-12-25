@@ -1,0 +1,494 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createReadStream } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
+import { extname, resolve, sep } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { fileURLToPath } from 'node:url'
+import { ApolloServer, HeaderMap } from '@apollo/server'
+import { makeExecutableSchema } from '@graphql-tools/schema'
+import processRequest from 'graphql-upload/processRequest.mjs'
+import { useServer } from 'graphql-ws/use/ws'
+import { WebSocketServer } from 'ws'
+import { MAX_ATTACHMENT_SIZE } from '../src/shared/attachmentApi'
+import {
+  buildProjectAttachmentsExport,
+  getAttachmentFile,
+  resolveServeMime,
+} from './attachments'
+import {
+  buildContext,
+  buildWsContext,
+  resolveContextParts,
+  type GraphQLContext,
+} from './context'
+import { resolvers } from './graphql/resolvers'
+import { typeDefs } from './graphql/schema'
+import { closePubSub, getPubSubKind, initPubSub } from './pubsub'
+import { initStorage, runWithWorkspace, workspacePaths } from './storage'
+import { initWorkspaceRegistry, resolveRequestWorkspace, withRequestWorkspace } from './workspaces'
+
+/**
+ * B/S 模式服务入口：独立 Node.js 进程。
+ *
+ * - HTTP POST `/graphql`：Apollo Server 执行查询 / 变更（含 Cookie 会话与 Set-Cookie）；
+ * - WebSocket `/graphql`：graphql-ws 处理 GraphQL Subscriptions，复用同一 schema 与 Cookie 会话；
+ * - `PORT` 默认 4000，`WORKING_PLANE_ROOT` 默认当前工作目录（数据写入 `<root>/.agentworkingplane/`）。
+ */
+
+const port = Number(process.env.PORT ?? 4000)
+const HOST = process.env.HOST?.trim() || '127.0.0.1'
+/** 前端构建产物目录（生产模式与 API 同端口托管）。 */
+const DIST_DIR = process.env.WORKING_PLANE_DIST?.trim() || fileURLToPath(new URL('../dist', import.meta.url))
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.map': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+}
+
+await initStorage()
+await initWorkspaceRegistry()
+await initPubSub()
+
+const schema = makeExecutableSchema({ typeDefs, resolvers })
+const server = new ApolloServer<GraphQLContext>({ schema })
+await server.start()
+
+/** 读取并解析 JSON 请求体（限制 10MB）。 */
+async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
+    size += buffer.length
+    if (size > 10 * 1024 * 1024) throw new Error('Request body too large')
+    chunks.push(buffer)
+  }
+  const text = Buffer.concat(chunks).toString('utf8')
+  if (text.trim().length === 0) return {}
+  return JSON.parse(text) as unknown
+}
+
+/** 写回 Apollo Server 的 HTTP 响应（复用 standalone 的处理方式）。 */
+async function sendGraphQLResponse(
+  res: ServerResponse,
+  response: Awaited<ReturnType<ApolloServer<GraphQLContext>['executeHTTPGraphQLRequest']>>,
+): Promise<void> {
+  for (const [key, value] of response.headers) {
+    res.setHeader(key, value)
+  }
+  res.statusCode = response.status || 200
+  if (response.body.kind === 'complete') {
+    res.end(response.body.string)
+    return
+  }
+  for await (const chunk of response.body.asyncIterator) {
+    res.write(chunk)
+  }
+  res.end()
+}
+
+/** 发送一个静态文件（自动处理 HEAD、缓存头与 Content-Type）。 */
+async function sendFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  filePath: string,
+  contentType: string,
+  cacheControl: string,
+): Promise<void> {
+  const data = await readFile(filePath)
+  res.statusCode = 200
+  res.setHeader('content-type', contentType)
+  res.setHeader('content-length', data.byteLength)
+  res.setHeader('cache-control', cacheControl)
+  res.setHeader('x-content-type-options', 'nosniff')
+  if (req.method === 'HEAD') {
+    res.end()
+    return
+  }
+  res.end(data)
+}
+
+/** 解析并托管生产前端静态产物（SPA fallback 到 index.html）。 */
+async function handleStaticRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+): Promise<void> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.statusCode = 405
+    res.setHeader('allow', 'GET, HEAD')
+    res.end()
+    return
+  }
+
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(pathname)
+  } catch {
+    res.statusCode = 400
+    res.end('Bad request')
+    return
+  }
+  if (decoded.includes('\0')) {
+    res.statusCode = 400
+    res.end('Bad request')
+    return
+  }
+
+  const relative = decoded.replace(/^\/+/, '')
+  const candidate = resolve(DIST_DIR, relative)
+  if (candidate !== DIST_DIR && !candidate.startsWith(`${DIST_DIR}${sep}`)) {
+    res.statusCode = 403
+    res.end('Forbidden')
+    return
+  }
+
+  try {
+    const info = await stat(candidate)
+    if (info.isFile()) {
+      const ext = extname(candidate).toLowerCase()
+      const isAsset = decoded.startsWith('/assets/')
+      await sendFile(
+        req,
+        res,
+        candidate,
+        MIME_TYPES[ext] ?? 'application/octet-stream',
+        isAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
+      )
+      return
+    }
+  } catch {
+    // 文件不存在：SPA 路由回退到 index.html，带扩展名的资源直接 404。
+  }
+
+  if (extname(decoded) !== '') {
+    res.statusCode = 404
+    res.setHeader('content-type', 'text/plain; charset=utf-8')
+    res.end('Not found')
+    return
+  }
+
+  try {
+    await sendFile(
+      req,
+      res,
+      resolve(DIST_DIR, 'index.html'),
+      'text/html; charset=utf-8',
+      'no-cache',
+    )
+  } catch {
+    res.statusCode = 404
+    res.setHeader('content-type', 'text/plain; charset=utf-8')
+    res.end('Frontend build not found. Run `pnpm build` first (or set WORKING_PLANE_DIST).')
+  }
+}
+
+/** 发送 JSON 响应（错误 / 鉴权失败等辅助路径）。 */
+function sendJson(res: ServerResponse, status: number, payload: unknown): void {
+  res.statusCode = status
+  res.setHeader('content-type', 'application/json; charset=utf-8')
+  res.end(JSON.stringify(payload))
+}
+
+/** 构造带 UTF-8 文件名回退的 Content-Disposition。 */
+function contentDisposition(kind: 'inline' | 'attachment', filename: string): string {
+  const fallback = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+  return `${kind}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`
+}
+
+/** 附件下载 / 导出统一鉴权：工作区成员会话或带 WORKSPACE_READ 的本工作区 Agent Token。 */
+async function authorizeAttachmentRead(
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<boolean> {
+  const parts = await resolveContextParts(req)
+  if (parts.user === null && parts.agent === null) {
+    sendJson(res, 401, {
+      errors: [{ message: '请先登录或提供有效的 Agent Token', extensions: { code: 'UNAUTHENTICATED' } }],
+    })
+    return false
+  }
+  if (parts.agent !== null && !parts.agent.scopes.includes('WORKSPACE_READ')) {
+    sendJson(res, 403, {
+      errors: [
+        {
+          message: 'Agent Token 缺少权限：WORKSPACE_READ',
+          extensions: { code: 'FORBIDDEN', requiredScope: 'WORKSPACE_READ' },
+        },
+      ],
+    })
+    return false
+  }
+  return true
+}
+
+/** GET `/attachments/:id`：浏览（安全类型内联）或 `?download=1` 原文件导出。 */
+async function handleAttachmentDownload(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  rawId: string,
+): Promise<void> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('allow', 'GET, HEAD')
+    sendJson(res, 405, { errors: [{ message: 'Method not allowed' }] })
+    return
+  }
+  let id: string
+  try {
+    id = decodeURIComponent(rawId)
+  } catch {
+    sendJson(res, 400, { errors: [{ message: 'Bad attachment id' }] })
+    return
+  }
+
+  await withRequestWorkspace(req, async () => {
+    try {
+      if (!(await authorizeAttachmentRead(req, res))) return
+      const file = await getAttachmentFile(id)
+      if (file === null) {
+        sendJson(res, 404, { errors: [{ message: '附件不存在或已被删除' }] })
+        return
+      }
+      const { attachment, path } = file
+      const { contentType, inline } = resolveServeMime(attachment.mimeType)
+      const forceDownload = url.searchParams.get('download') === '1' || !inline
+      res.statusCode = 200
+      res.setHeader('content-type', contentType)
+      res.setHeader('content-length', attachment.size)
+      res.setHeader(
+        'content-disposition',
+        contentDisposition(forceDownload ? 'attachment' : 'inline', attachment.filename),
+      )
+      res.setHeader('cache-control', 'private, no-cache')
+      res.setHeader('x-content-type-options', 'nosniff')
+      if (req.method === 'HEAD') {
+        res.end()
+        return
+      }
+      await pipeline(createReadStream(path), res)
+    } catch (cause) {
+      if (!res.headersSent) {
+        sendJson(res, 404, {
+          errors: [{ message: cause instanceof Error ? cause.message : '读取附件失败' }],
+        })
+      } else if (!res.writableEnded) {
+        res.end()
+      }
+    }
+  })
+}
+
+/** GET `/projects/:projectId/attachments/export`：打包导出项目全部附件 + 清单。 */
+async function handleProjectAttachmentsExport(
+  req: IncomingMessage,
+  res: ServerResponse,
+  rawProjectId: string,
+): Promise<void> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('allow', 'GET, HEAD')
+    sendJson(res, 405, { errors: [{ message: 'Method not allowed' }] })
+    return
+  }
+  let projectId: string
+  try {
+    projectId = decodeURIComponent(rawProjectId)
+  } catch {
+    sendJson(res, 400, { errors: [{ message: 'Bad project id' }] })
+    return
+  }
+
+  await withRequestWorkspace(req, async () => {
+    if (!(await authorizeAttachmentRead(req, res))) return
+    try {
+      const { projectName, zip, count } = await buildProjectAttachmentsExport(projectId)
+      const safeName = `${projectName.replace(/[\\/:*?"<>|]/g, '_') || 'project'}-attachments.zip`
+      res.statusCode = 200
+      res.setHeader('content-type', 'application/zip')
+      res.setHeader('content-length', zip.byteLength)
+      res.setHeader('content-disposition', contentDisposition('attachment', safeName))
+      res.setHeader('cache-control', 'private, no-store')
+      res.setHeader('x-content-type-options', 'nosniff')
+      res.setHeader('x-attachment-count', String(count))
+      if (req.method === 'HEAD') {
+        res.end()
+        return
+      }
+      res.end(zip)
+    } catch (cause) {
+      sendJson(res, 404, {
+        errors: [{ message: cause instanceof Error ? cause.message : '导出附件失败' }],
+      })
+    }
+  })
+}
+
+/** 处理普通 HTTP 请求：/graphql、/health、附件下载 / 导出与前端静态资源。 */
+async function handleHttpRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
+  if (url.pathname === '/health') {
+    res.statusCode = 200
+    res.setHeader('content-type', 'application/json; charset=utf-8')
+    res.setHeader('cache-control', 'no-store')
+    res.end(JSON.stringify({ status: 'ok', pubsub: getPubSubKind() }))
+    return
+  }
+  const attachmentMatch = /^\/attachments\/([^/]+)$/.exec(url.pathname)
+  if (attachmentMatch !== null) {
+    await handleAttachmentDownload(req, res, url, attachmentMatch[1])
+    return
+  }
+  const exportMatch = /^\/projects\/([^/]+)\/attachments\/export$/.exec(url.pathname)
+  if (exportMatch !== null) {
+    await handleProjectAttachmentsExport(req, res, exportMatch[1])
+    return
+  }
+  if (url.pathname !== '/graphql') {
+    await handleStaticRequest(req, res, url.pathname)
+    return
+  }
+  if (req.method !== 'POST') {
+    res.statusCode = 405
+    res.setHeader('allow', 'POST')
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ errors: [{ message: 'Method not allowed' }] }))
+    return
+  }
+
+  try {
+    await withRequestWorkspace(req, async () => {
+      const rawContentType = req.headers['content-type']
+      const contentType = (Array.isArray(rawContentType) ? rawContentType[0] : rawContentType ?? '')
+        .toLowerCase()
+      let body: unknown
+      if (contentType.startsWith('multipart/form-data')) {
+        // 保持 Apollo Server 的 CSRF 防护：multipart 属于浏览器简单请求内容类型，
+        // 必须带非空 Apollo-Require-Preflight（或 X-Apollo-Operation-Name）头才解析文件。
+        const rawPreflight =
+          req.headers['apollo-require-preflight'] ?? req.headers['x-apollo-operation-name']
+        const preflight = Array.isArray(rawPreflight) ? rawPreflight.join('') : (rawPreflight ?? '')
+        if (preflight.trim().length === 0) {
+          sendJson(res, 400, {
+            errors: [
+              {
+                message:
+                  'CSRF prevention: multipart requests require a non-empty Apollo-Require-Preflight header',
+              },
+            ],
+          })
+          return
+        }
+        try {
+          body = await processRequest(req, res, {
+            maxFileSize: MAX_ATTACHMENT_SIZE,
+            maxFiles: 4,
+          })
+        } catch (cause) {
+          const status = (cause as { status?: unknown } | null)?.status
+          const statusCode = typeof status === 'number' && status >= 400 ? status : 400
+          if (!res.headersSent) {
+            res.statusCode = statusCode
+            res.setHeader('content-type', 'application/json; charset=utf-8')
+          }
+          if (!res.writableEnded) {
+            res.end(
+              JSON.stringify({
+                errors: [
+                  { message: cause instanceof Error ? cause.message : '上传请求解析失败' },
+                ],
+              }),
+            )
+          }
+          return
+        }
+      } else {
+        body = await readJsonBody(req)
+      }
+
+      const headers = new HeaderMap()
+      for (const [key, value] of Object.entries(req.headers)) {
+        if (value === undefined) continue
+        headers.set(key, Array.isArray(value) ? value.join(', ') : value)
+      }
+      const abortController = new AbortController()
+      res.once('close', () => {
+        if (!res.writableFinished) abortController.abort()
+      })
+      const response = await server.executeHTTPGraphQLRequest({
+        httpGraphQLRequest: {
+          method: 'POST',
+          headers,
+          search: url.search,
+          body,
+          signal: abortController.signal,
+        },
+        context: () => buildContext({ req, res }),
+      })
+      await sendGraphQLResponse(res, response)
+    })
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : 'Request failed'
+    if (!res.headersSent) {
+      res.statusCode = message === 'Request body too large' ? 413 : 400
+      res.setHeader('content-type', 'application/json')
+    }
+    if (!res.writableEnded) {
+      res.end(JSON.stringify({ errors: [{ message }] }))
+    }
+  }
+}
+
+const httpServer = createServer((req, res) => {
+  void handleHttpRequest(req, res)
+})
+
+const wsServer = new WebSocketServer({ server: httpServer, path: '/graphql' })
+const wsCleanup = useServer(
+  {
+    schema,
+    context: async (ctx) => {
+      const runtime = await resolveRequestWorkspace(ctx.extra.request)
+      return runWithWorkspace(runtime, () => buildWsContext(ctx.extra.request))
+    },
+  },
+  wsServer,
+)
+
+await new Promise<void>((resolve) => {
+  httpServer.listen(port, HOST, resolve)
+})
+
+const paths = workspacePaths()
+console.log(`Working Plane GraphQL server ready at http://${HOST}:${port}/graphql`)
+console.log(`Working Plane Subscriptions ready at ws://${HOST}:${port}/graphql`)
+console.log(`Realtime PubSub: ${getPubSubKind()}`)
+console.log(`Frontend dist: ${DIST_DIR}`)
+console.log(`Workspace data: ${paths.dataDir}`)
+
+let shuttingDown = false
+const shutdown = async (): Promise<void> => {
+  if (shuttingDown) return
+  shuttingDown = true
+  await wsCleanup.dispose()
+  for (const client of wsServer.clients) client.terminate()
+  await new Promise<void>((resolve) => httpServer.close(() => resolve()))
+  await closePubSub()
+  await server.stop()
+  process.exit(0)
+}
+
+process.once('SIGINT', () => void shutdown())
+process.once('SIGTERM', () => void shutdown())

@@ -1,0 +1,30 @@
+query GetTask($id: ID!) {
+  task(id: $id) {
+    id
+    title
+    notes
+    bucket
+    status
+    priority
+    projectId
+    dueDate
+    tags
+    pinned
+    createdAt
+    completedAt
+    assigneeId
+    reporterId
+    version
+    updatedAt
+    claimedBy
+    claimedAt
+    blockedBy
+    blockers
+    team {
+      role
+      assignee
+      kind
+      modelId
+    }
+  }
+}

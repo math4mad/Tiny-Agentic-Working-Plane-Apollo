@@ -1,0 +1,534 @@
+/**
+ * 右侧任务详情面板：查看与编辑单个任务。
+ *
+ * 视觉上是一张「纸」：标题区、字段列表、备注与页脚工具条，
+ * 对应 Things 打开待办后展开的样式。
+ */
+import { useState } from 'react'
+import { useQuery } from '@apollo/client/react'
+import {
+  CalendarDays,
+  Check,
+  ChevronDown,
+  CircleDot,
+  Copy,
+  Eye,
+  Flag,
+  Folder,
+  Layers,
+  Link2,
+  Maximize2,
+  Pin,
+  PinOff,
+  Tags,
+  Trash2,
+  UserRound,
+  Users,
+  X,
+} from 'lucide-react'
+import { ME_QUERY, USERS_QUERY } from '@/apollo/authGraphql'
+import { claimTask, releaseTask } from '@/api/tasks'
+import { TaskActivityPanel } from '@/components/activity/TaskActivityPanel'
+import { TaskNotesField } from '@/components/task-detail/TaskNotesField'
+import { TaskPriorityField } from '@/components/task-detail/TaskPriorityField'
+import { TaskTagsField } from '@/components/task-detail/TaskTagsField'
+import { TaskTeamField } from '@/components/task-detail/TaskTeamField'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { useT } from '@/i18n'
+import type { Task, TaskBucket, TaskPatch, TaskStatus } from '@/domain/task'
+import { VIEW_META } from '@/domain/views'
+import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
+import { copyToClipboard, taskMarkdownLink, taskUri } from '@/lib/taskLink'
+import { cn } from '@/lib/utils'
+import { useAppDispatch, useAppSelector } from '@/store/hooks'
+import { todoActions } from '@/store/todoSlice'
+import { selectProjects, selectWorkspaceId } from '@/store/workspaceSelectors'
+
+/** 任务详情面板属性。 */
+export interface TaskDetailProps {
+  task: Task
+  onClose: () => void
+  /** 在大表单弹窗中打开当前任务（编辑 / 显示）。 */
+  onExpand?: (task: Task) => void
+}
+
+/** 可选归属清单（与视图同名的归属桶，另含 Pending 暂缓）。 */
+const BUCKETS: TaskBucket[] = ['inbox', 'today', 'anytime', 'someday', 'pending']
+
+/** 字段行的标题列。 */
+function FieldLabel({ icon: Icon, children }: { icon: typeof Flag; children: string }) {
+  const { tText } = useT()
+  return (
+    <span className="flex w-[4.5rem] shrink-0 items-center gap-1.5 text-[12px] whitespace-nowrap text-muted-foreground">
+      <Icon className="size-3.5 text-muted-foreground/70" />
+      {tText(children)}
+    </span>
+  )
+}
+
+/**
+ * 右侧任务详情：编辑标题、备注、日期、归属，完成或删除任务。
+ *
+ * 所有写入都 dispatch 到 Redux，由 `todoSaga` 落盘并回写实体表。
+ */
+export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
+  const { t, tText } = useT()
+  const [title, setTitle] = useState(task.title)
+  const [copied, setCopied] = useState<'uri' | 'markdown' | null>(null)
+  const [notes, setNotes] = useState(task.notes)
+  const [error, setError] = useState<string | null>(null)
+  const [claimBusy, setClaimBusy] = useState(false)
+  const dispatch = useAppDispatch()
+  const projects = useAppSelector(selectProjects)
+  const workspaceId = useAppSelector(selectWorkspaceId)
+  const { data: usersData } = useQuery<{
+    users: Array<{ id: string; username: string; name: string }>
+  }>(USERS_QUERY, { fetchPolicy: 'cache-first' })
+  const { data: meData } = useQuery<{ me: { id: string } | null }>(ME_QUERY, {
+    fetchPolicy: 'cache-first',
+  })
+  const users = usersData?.users ?? []
+  const me = meData?.me ?? null
+  const completed = task.status === 'completed'
+  const project = projects.find((candidate) => candidate.id === task.projectId) ?? null
+  const assignee = users.find((candidate) => candidate.id === task.assigneeId) ?? null
+  const reporter = users.find((candidate) => candidate.id === task.reporterId) ?? null
+  const claimer = users.find((candidate) => candidate.id === task.claimedBy) ?? null
+  const claimedByMe = me !== null && task.claimedBy === me.id
+  const visibleUserIds = task.visibleUserIds ?? []
+
+  const update = (patch: TaskPatch): void => {
+    dispatch(todoActions.updateRequested({ id: task.id, patch }))
+  }
+
+  /** 认领或释放任务；结果直接同步回 Redux。 */
+  const toggleClaim = async (): Promise<void> => {
+    if (claimBusy) return
+    setClaimBusy(true)
+    setError(null)
+    try {
+      const next = claimedByMe ? await releaseTask(task.id) : await claimTask(task.id)
+      dispatch(todoActions.taskSynced(next))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('操作失败，请稍后重试'))
+    } finally {
+      setClaimBusy(false)
+    }
+  }
+
+  const commitTitle = (): void => {
+    const next = title.trim()
+    if (next === task.title) return
+    if (next.length === 0) {
+      setError(t('任务标题不能为空'))
+      setTitle(task.title)
+      return
+    }
+    setError(null)
+    update({ title: next })
+  }
+
+  const commitNotes = (): void => {
+    if (notes === task.notes) return
+    update({ notes })
+  }
+
+  /** 复制 URI 或 Markdown 链接，短暂显示完成态。 */
+  const copy = (kind: 'uri' | 'markdown'): void => {
+    const text = kind === 'uri' ? taskUri(workspaceId, task.id) : taskMarkdownLink(task, workspaceId)
+    void copyToClipboard(text).then((ok) => {
+      if (!ok) return
+      setCopied(kind)
+      window.setTimeout(() => setCopied(null), 1500)
+    })
+  }
+
+  /** 字段行右侧的触发器样式。 */
+  const triggerClass =
+    'flex h-8 min-w-0 flex-1 items-center justify-end gap-1 rounded-md px-1 text-[12.5px] text-foreground/90 transition-colors hover:bg-accent/60 hover:text-foreground'
+
+  return (
+    <aside className="flex w-105 shrink-0 flex-col border-l border-border bg-card">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border/70 pr-2 pl-4">
+        <span className="text-[11px] font-medium tracking-[0.12em] text-muted-foreground/80 uppercase">
+          {t('任务详情')}
+        </span>
+        <div className="flex items-center gap-0.5">
+          {onExpand !== undefined && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onExpand(task)}
+              aria-label={t('在大表单中打开')}
+              title={t('在大表单中打开')}
+            >
+              <Maximize2 className="size-4 text-muted-foreground" />
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => update({ pinned: !task.pinned })}
+            aria-label={task.pinned ? t('取消置顶') : t('置顶')}
+            title={task.pinned ? t('取消置顶') : t('置顶')}
+          >
+            {task.pinned ? (
+              <PinOff className="size-4 text-primary" />
+            ) : (
+              <Pin className="size-4 text-muted-foreground" />
+            )}
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('关闭详情')}>
+            <X className="size-4 text-muted-foreground" />
+          </Button>
+        </div>
+      </div>
+
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex min-w-0 flex-col px-4 pt-4 pb-5">
+          <div className="flex items-start gap-2.5">
+            <Checkbox
+              checked={completed}
+              aria-label={completed ? t('标记为未完成') : t('标记为已完成')}
+              style={
+                !completed ? { borderColor: PRIORITY_META[task.priority].color } : undefined
+              }
+              className="mt-2 size-4.5 rounded-full border-[1.5px] border-input/80 shadow-none"
+              onCheckedChange={(checked) =>
+                update({ status: checked === true ? 'completed' : 'open' })
+              }
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1">
+                <Input
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  onBlur={commitTitle}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur()
+                    if (event.key === 'Escape') {
+                      setTitle(task.title)
+                      event.currentTarget.blur()
+                    }
+                  }}
+                  aria-label={t('任务标题')}
+                  className="h-9 min-w-0 flex-1 border-transparent bg-transparent px-1 text-[17px] font-medium shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
+                />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="shrink-0 text-muted-foreground"
+                      aria-label={t('复制链接')}
+                      title={t('复制链接')}
+                    >
+                      {copied !== null ? (
+                        <Check className="size-3.5 text-emerald-600" />
+                      ) : (
+                        <Link2 className="size-3.5" />
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuItem onSelect={() => copy('markdown')}>
+                      <Link2 className="size-3.5" />
+                      {t('复制为链接（标题+链接）')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => copy('uri')}>
+                      <Copy className="size-3.5" />
+                      {t('复制链接')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+              <p className="px-1 text-[11.5px] text-muted-foreground">
+                {project?.name ?? t('无项目')} · {tText(VIEW_META[task.bucket].label)}
+              </p>
+              {error !== null && <p className="px-1 text-[11px] text-destructive">{error}</p>}
+            </div>
+          </div>
+
+          <div className="mt-4 flex min-w-0 flex-col divide-y divide-border/60 overflow-hidden rounded-lg border border-border/70">
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={CalendarDays}>{t('到期日')}</FieldLabel>
+              <Input
+                id="task-due-date"
+                type="date"
+                value={task.dueDate ?? ''}
+                aria-label={t('到期日')}
+                onChange={(event) =>
+                  update({
+                    dueDate: event.target.value === '' ? null : event.target.value,
+                  })
+                }
+                className="h-7 min-w-0 flex-1 border-0 bg-transparent px-0 text-right text-[12.5px] text-foreground/90 shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
+              />
+            </div>
+
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={Layers}>{t('归属')}</FieldLabel>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className={triggerClass}>
+                    {tText(VIEW_META[task.bucket].label)}
+                    <ChevronDown className="size-3.5 text-muted-foreground/60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuLabel>{t('移动到')}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={task.bucket}
+                    onValueChange={(value) =>
+                      value === 'pending'
+                        ? update({ bucket: 'pending', dueDate: null })
+                        : update({ bucket: value as TaskBucket })
+                    }
+                  >
+                    {BUCKETS.map((bucket) => (
+                      <DropdownMenuRadioItem key={bucket} value={bucket}>
+                        {tText(VIEW_META[bucket].label)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={CircleDot}>{t('状态')}</FieldLabel>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className={triggerClass}>
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        className={cn(
+                          'size-1.5 rounded-full',
+                          STATUS_META[task.status].dotClass,
+                        )}
+                      />
+                      {tText(STATUS_META[task.status].label)}
+                    </span>
+                    <ChevronDown className="size-3.5 text-muted-foreground/60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuLabel>{t('看板列')}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={task.status}
+                    onValueChange={(value) => update({ status: value as TaskStatus })}
+                  >
+                    {(['open', 'in_progress', 'review', 'completed'] as TaskStatus[]).map((status) => (
+                      <DropdownMenuRadioItem key={status} value={status}>
+                        {tText(STATUS_META[status].label)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={Flag}>{t('优先级')}</FieldLabel>
+              <TaskPriorityField
+                value={task.priority}
+                onChange={(priority) => update({ priority })}
+              />
+            </div>
+
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={Folder}>{t('项目')}</FieldLabel>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className={triggerClass}>
+                    <span className="truncate">{project?.name ?? t('无项目')}</span>
+                    <ChevronDown className="size-3.5 text-muted-foreground/60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuLabel>{t('移动到项目')}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={task.projectId ?? 'none'}
+                    onValueChange={(value) =>
+                      update({ projectId: value === 'none' ? null : value })
+                    }
+                  >
+                    <DropdownMenuRadioItem value="none">{t('无项目')}</DropdownMenuRadioItem>
+                    {projects.map((candidate) => (
+                      <DropdownMenuRadioItem key={candidate.id} value={candidate.id}>
+                        {candidate.name}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={Eye}>{t('可见性')}</FieldLabel>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className={triggerClass}>
+                    <span className="truncate">
+                      {task.visibility === 'private' ? t('私有（仅参与者）') : t('工作区可见')}
+                    </span>
+                    <ChevronDown className="size-3.5 text-muted-foreground/60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuLabel>{t('任务可见性')}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={task.visibility}
+                    onValueChange={(value) =>
+                      update({ visibility: value as 'workspace' | 'private' })
+                    }
+                  >
+                    <DropdownMenuRadioItem value="workspace">{t('工作区可见')}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="private">{t('私有（仅参与者）')}</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            {task.visibility === 'private' && (
+              <div className="flex h-9 items-center gap-2 px-2.5">
+                <FieldLabel icon={Users}>{t('指定可见成员')}</FieldLabel>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" className={triggerClass}>
+                      <span className="truncate">
+                        {visibleUserIds.length === 0
+                          ? t('仅参与者')
+                          : t('已选 {{n}} 人', { n: visibleUserIds.length })}
+                      </span>
+                      <ChevronDown className="size-3.5 text-muted-foreground/60" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-52">
+                    <DropdownMenuLabel>{t('额外可见成员')}</DropdownMenuLabel>
+                    {users.map((candidate) => (
+                      <DropdownMenuCheckboxItem
+                        key={candidate.id}
+                        checked={visibleUserIds.includes(candidate.id)}
+                        onCheckedChange={(value) =>
+                          update({
+                            visibleUserIds:
+                              value === true
+                                ? [...visibleUserIds, candidate.id]
+                                : visibleUserIds.filter((id) => id !== candidate.id),
+                          })
+                        }
+                        onSelect={(event) => event.preventDefault()}
+                      >
+                        {candidate.name || candidate.username}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
+
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={UserRound}>{t('负责人')}</FieldLabel>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className={triggerClass}>
+                    <span className="truncate">
+                      {assignee !== null ? assignee.name || assignee.username : t('未分配')}
+                    </span>
+                    <ChevronDown className="size-3.5 text-muted-foreground/60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuLabel>{t('指派负责人')}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={task.assigneeId ?? 'none'}
+                    onValueChange={(value) =>
+                      update({ assigneeId: value === 'none' ? null : value })
+                    }
+                  >
+                    <DropdownMenuRadioItem value="none">{t('未分配')}</DropdownMenuRadioItem>
+                    {users.map((candidate) => (
+                      <DropdownMenuRadioItem key={candidate.id} value={candidate.id}>
+                        {candidate.name || candidate.username}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={CircleDot}>{t('认领')}</FieldLabel>
+              <span className="min-w-0 flex-1 truncate text-right text-[12.5px] text-foreground/90">
+                {claimer !== null ? claimer.name || claimer.username : t('无人认领')}
+              </span>
+              <Button
+                variant="outline"
+                size="xs"
+                disabled={claimBusy}
+                onClick={() => void toggleClaim()}
+              >
+                {claimedByMe ? t('释放任务') : t('认领任务')}
+              </Button>
+            </div>
+
+            <div className="flex min-h-9 items-center gap-2 px-2.5 py-1">
+              <FieldLabel icon={Tags}>{t('标签')}</FieldLabel>
+              <TaskTagsField tags={task.tags} onChange={(tags) => update({ tags })} />
+            </div>
+
+            <div className="flex min-h-9 items-start gap-2 px-2.5 py-1.5">
+              <FieldLabel icon={Users}>{t('协作团队')}</FieldLabel>
+              <TaskTeamField team={task.team} onChange={(team) => update({ team })} />
+            </div>
+
+            <div className="flex min-h-8 flex-wrap items-center gap-x-2 px-2.5 py-1 text-[11px] text-muted-foreground">
+              <span>
+                {t('上报人')}：{reporter !== null ? reporter.name || reporter.username : '—'}
+              </span>
+              <span>·</span>
+              <span>v{task.version}</span>
+              <span>·</span>
+              <span>
+                {t('阻塞')}：{task.blockers ?? 0}
+              </span>
+            </div>
+          </div>
+
+          <TaskNotesField value={notes} onChange={setNotes} onBlur={commitNotes} />
+
+          <TaskActivityPanel task={task} workspaceId={workspaceId} />
+        </div>
+      </ScrollArea>
+
+      <div className="flex h-11 shrink-0 items-center justify-between border-t border-border/70 px-2">
+        <Button
+          variant="ghost"
+          size="xs"
+          className="gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          onClick={() => {
+            dispatch(todoActions.deleteRequested(task.id))
+            onClose()
+          }}
+        >
+          <Trash2 className="size-3.5" />
+          {t('删除任务')}
+        </Button>
+      </div>
+    </aside>
+  )
+}

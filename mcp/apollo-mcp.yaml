@@ -1,0 +1,29 @@
+# Apollo MCP Server 配置：将 B/S 模式 GraphQL 操作暴露为 MCP 工具。
+#
+# 启动前设置环境变量：
+#   export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."   # 由 Human 用户在设置/GraphQL 创建
+# 启动 B/S GraphQL 服务：pnpm dev:server（默认 http://127.0.0.1:4000/graphql）
+# 启动 MCP 服务：
+#   WORKING_PLANE_AGENT_TOKEN=... ~/.rover/bin/apollo-mcp-server-v2.1.0 mcp/apollo-mcp.yaml
+
+endpoint: http://127.0.0.1:4000/graphql
+
+transport:
+  type: streamable_http
+  port: 8001
+
+schema:
+  source: local
+  path: ./mcp/schema.graphql
+
+operations:
+  source: local
+  paths:
+    - ./mcp/operations
+
+headers:
+  Authorization: Bearer ${env.WORKING_PLANE_AGENT_TOKEN}
+
+# 允许显式定义在 operations 中的 mutation 成为 MCP 工具。
+overrides:
+  mutation_mode: explicit

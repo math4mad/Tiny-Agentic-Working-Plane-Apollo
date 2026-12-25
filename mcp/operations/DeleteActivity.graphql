@@ -1,0 +1,3 @@
+mutation DeleteActivity($kind: ActivityKind!, $id: ID!) {
+  deleteActivity(kind: $kind, id: $id)
+}

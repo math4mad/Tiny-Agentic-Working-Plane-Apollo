@@ -1,0 +1,104 @@
+---
+name: working-plane
+description: Operate the Working Plane B/S workspace (task cards, Team roles, projects, memos, submissions, reviews) through Apollo MCP Server tools or the GraphQL endpoint using an Agent API Token.
+---
+
+# Working Plane Agent Skill
+
+Working Plane is a Human + Agent collaborative workspace. You interact with it through **Apollo MCP Server** (preferred) or directly through the **GraphQL HTTP endpoint**, using an **Agent API Token** (`wp_agent_...`) provided by a Human user.
+
+## 1. Connection
+
+### MCP (preferred)
+- Endpoint: `http://127.0.0.1:8001/mcp` (Streamable HTTP), configured by `mcp/apollo-mcp.yaml`.
+- The MCP server must be started with `WORKING_PLANE_AGENT_TOKEN` set to your `wp_agent_...` token; your MCP client then connects to the endpoint above.
+- Tools become available automatically from `mcp/operations/*.graphql`.
+
+### Direct GraphQL
+- Endpoint: `http://127.0.0.1:4000/graphql`
+- Header: `Authorization: Bearer wp_agent_...`
+- Example:
+  ```bash
+  curl -s http://127.0.0.1:4000/graphql \
+    -H 'content-type: application/json' \
+    -H 'authorization: Bearer wp_agent_...' \
+    -d '{"query":"{ workspaceOrg { workspaceId name areas { id name } projects { id name } } }"}'
+  ```
+- Agent tokens cannot create workspaces or issue/revoke tokens; ask the Human owner for those.
+
+## 2. Token Scope & Workspace Binding
+
+- The token is bound to a single **workspace** (`workspaceId`). All operations only see that workspace's data.
+- Scopes (missing scope yields `FORBIDDEN` with `extensions.requiredScope`):
+  - `TASKS_READ` — list/get tasks, `taskChanged` subscription
+  - `TASKS_WRITE` — create/update/claim/release/delete tasks
+  - `ACTIVITY_READ` — read memos/submissions/reviews and their bodies
+  - `ACTIVITY_WRITE` — create/update memo, submission, review, delete activity
+  - `WORKSPACE_READ` — workspace organization, context map, research, users
+  - `WORKSPACE_WRITE` — create Area / Project (and research reports)
+  - `REPO_READ` — read-only Stage/README/Git information
+
+## 3. Core Concepts
+
+- **Area / Project**: `ListWorkspaceOrg` returns `workspaceId`, `name`, `areas`, `projects`. New projects are created with `CreateProject` (optional `areaId`).
+- **Task card**: has `id`, `title`, `notes` (context + acceptance criteria), `bucket` (`inbox | today | anytime | someday | pending`), `status` (`open | in_progress | review | completed`; boards map them to To do / In progress / **Review** / Done), `priority` (`high | medium | low`), `dueDate` (`YYYY-MM-DD` or null), `tags`, `projectId`, `assigneeId`, `team`, `blockedBy`, `visibility` (`workspace | private`), `version`, `updatedAt`, `claimedBy`, `blockers`.
+- **Team roles**: `team: [{ role, assignee, kind, modelId }]` — typical roles `plan`, `worker`, `reviewer`; `kind` is `human` or `agent`; `modelId` is for agents (free text). A task can be created with its task card and Team config in **one** `CreateTask` call.
+- **Visibility**:
+  - `workspace` (default): visible to all workspace members.
+  - `private`: only visible to reporter / assignee / claimer / `visibleUserIds` / matching Team assignee.
+  - Agent-created tasks default to `workspace`; an Agent can only see private tasks it is a participant of (usually avoid private for shared agent work unless explicitly shared).
+- **Optimistic concurrency**: tasks have `version`. When calling `UpdateTask`, first `GetTask` and pass `expectedVersion: task.version`. On `任务版本冲突` re-fetch, re-merge, retry.
+- **Claiming**: `ClaimTask(id)` claims for the current principal; other principals cannot claim an active claim. Claims expire after 30 minutes of inactivity; `ReleaseTask(id)` releases your own claim. **Claiming an `open` task automatically moves it to `in_progress` (`todo->doing`)** and emits a `task:status-changed` hook event (`reason: "claim"`, `transition: "todo->doing"`).
+- **Review handoff**: when an Agent finishes work, submit the task for human review by setting `status: review` — use MCP `SubmitTaskForReview(id, expectedVersion)` or `UpdateTask(status: "review")`. The board shows a dedicated **Review** column, and the transition `in_progress -> review` emits `task:status-changed` with `transition: "doing->review"` (`reason: "update"`). Reviewers complete the task (`review -> completed`, `review->done`).
+- **Task status hooks**: subscribe to GraphQL `taskStatusChanged(projectId, from, to, reason)` over WebSocket (e.g. `from: open, to: in_progress, reason: "claim"` for `todo->doing`, or `from: in_progress, to: review` for `doing->review`), or configure server env `WORKING_PLANE_TASK_HOOK_URLS` (comma-separated HTTP endpoints) to receive the same event as a JSON webhook POST (`x-working-plane-event: task:status-changed`).
+- **Dependencies**: `blockedBy: [taskId]` is stored; `blockers` is computed dynamically (number of unfinished prerequisites). Complete prerequisites with `UpdateTask` status `completed`.
+- **URI**: `workingplane://workspace/<workspaceId>/task/<taskId>`; activity items have URI suffix `/memo/<id>`, `/submission/<id>`, `/review/<id>`.
+
+## 4. MCP Tools
+
+### Read
+- `ListWorkspaceOrg` — workspace id/name, areas, projects.
+- `ListTasks` — all visible tasks with filters `status`, `bucket`, `view`.
+- `GetTask` — single task by `id`.
+- `GetActivity` — memos, submissions, reviews for a `taskId`.
+- `ListAttachments` / `DeleteAttachment` — project attachments list and delete (upload uses GraphQL multipart `uploadAttachment(projectId, file, kind)`; `kind: general | stage | research`). Stage and Research documents are `.md` attachments with `kind: "stage"` / `kind: "research"`; list them with `attachments(projectId, kind)`.
+- `ReadMemoBody` / `ReadReviewBody` — Markdown body by activity `id`.
+
+### Write
+- `CreateTask(input: { title, notes?, bucket?, priority?, projectId?, dueDate?, tags?, pinned?, team?, assigneeId?, blockedBy?, visibility?, visibleUserIds? })`
+- `UpdateTask(input: { id, expectedVersion?, title?, notes?, bucket?, status?, priority?, projectId?, dueDate?, tags?, team?, assigneeId?, blockedBy?, visibility?, visibleUserIds? })`
+- `ClaimTask(id)` / `ReleaseTask(id)` / `DeleteTask(id)`
+- `CreateMemo(input: { taskId, title, body })`
+- `CreateSubmission(input: { taskId, hash, machine, note })`
+- `CreateReview(input: { taskId, body, kind: "short" | "detail", rating: 1..5 })`
+- `DeleteActivity(kind: "memo" | "submission" | "review", id)`
+- `CreateArea(name)` / `CreateProject(input: { name, areaId?, description? })`
+
+## 5. Recommended Workflow
+
+1. **Orient**: call `ListWorkspaceOrg` then `ListTasks` (and `GetTask` for details). Do not create duplicates; search existing tasks first.
+2. **Create work** if asked:
+   - `CreateProject` / `CreateArea` if a new project area is needed.
+   - `CreateTask` with a clear `title`, `notes` containing context + acceptance criteria + evidence expectations, and `team` roles (`plan`, `worker`, `reviewer`, etc.). Set `projectId`, `priority`, `dueDate`, `blockedBy` as appropriate.
+3. **Claim before doing**: call `ClaimTask(id)` for the task you will work on.
+4. **Work and record evidence**:
+   - `CreateMemo` for research/decisions/context (Markdown).
+   - `CreateSubmission` when code/artifact work is done (hash, machine, note).
+   - `SubmitTaskForReview({ id, expectedVersion })` (or `UpdateTask({ id, expectedVersion, status: "review" })`) to move `in_progress -> review` and wait for human review; this triggers the `doing->review` hook.
+   - `CreateReview` when reviewing (rating 1–5, `detail` for long Markdown).
+5. **Complete** (after review passes):
+   - `GetTask` to obtain latest `version`.
+   - `UpdateTask({ id, expectedVersion, status: "completed" })` (optionally update notes/tags); a reviewed task moves `review -> completed` (`review->done`).
+   - `ReleaseTask(id)` if the claim should not stay.
+6. **Errors**:
+   - `UNAUTHENTICATED`: token invalid/revoked or missing — ask Human for a valid token.
+   - `FORBIDDEN` + `requiredScope`: ask Human to create a token with the missing scope.
+   - `任务版本冲突`: re-read task, merge changes, retry with latest `version`.
+   - `任务不存在或无权访问`: private task not visible to this Agent; ask Human to add you to `visibleUserIds` or Team.
+
+## 6. Safety
+
+- Never print or commit the Agent Token. Treat it as a secret.
+- Only operate within the workspace bound to your token. Do not attempt to access server filesystem paths or workspaces you are not a member of.
+- Prefer `CreateMemo` / `CreateSubmission` evidence over silently changing task state; keep task notes concise and actionable.
+- Workspace creation, member management, and token management are Human-only operations.

@@ -1,0 +1,29 @@
+mutation UpdateTask($input: UpdateTaskInput!) {
+  updateTask(input: $input) {
+    id
+    title
+    notes
+    bucket
+    status
+    priority
+    projectId
+    dueDate
+    tags
+    pinned
+    completedAt
+    assigneeId
+    reporterId
+    version
+    updatedAt
+    claimedBy
+    claimedAt
+    blockedBy
+    blockers
+    team {
+      role
+      assignee
+      kind
+      modelId
+    }
+  }
+}

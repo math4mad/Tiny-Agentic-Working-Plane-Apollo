@@ -1,0 +1,15 @@
+mutation CreateMemo($input: MemoCreateInput!) {
+  createMemo(input: $input) {
+    id
+    taskId
+    title
+    summary
+    actor {
+      kind
+      name
+      modelId
+    }
+    createdAt
+    updatedAt
+  }
+}

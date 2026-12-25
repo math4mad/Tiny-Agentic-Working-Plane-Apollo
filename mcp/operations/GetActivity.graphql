@@ -1,0 +1,43 @@
+query GetActivity($taskId: ID!) {
+  activity(taskId: $taskId) {
+    memos {
+      id
+      taskId
+      title
+      summary
+      actor {
+        kind
+        name
+        modelId
+      }
+      createdAt
+      updatedAt
+    }
+    submissions {
+      id
+      taskId
+      actor {
+        kind
+        name
+        modelId
+      }
+      hash
+      machine
+      note
+      createdAt
+    }
+    reviews {
+      id
+      taskId
+      actor {
+        kind
+        name
+        modelId
+      }
+      rating
+      kind
+      summary
+      createdAt
+    }
+  }
+}

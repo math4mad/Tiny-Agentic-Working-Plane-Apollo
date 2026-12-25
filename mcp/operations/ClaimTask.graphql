@@ -1,0 +1,21 @@
+mutation ClaimTask($id: ID!) {
+  claimTask(id: $id) {
+    id
+    title
+    bucket
+    status
+    priority
+    projectId
+    claimedBy
+    claimedAt
+    completedAt
+    version
+    updatedAt
+    team {
+      role
+      assignee
+      kind
+      modelId
+    }
+  }
+}

@@ -1,0 +1,653 @@
+"""执行者类型：Human 或 Agent。"""
+enum ActorKind {
+  human
+  agent
+}
+
+"""任务归属清单。"""
+enum TaskBucket {
+  inbox
+  today
+  anytime
+  someday
+  pending
+}
+
+"""任务生命周期状态：待办（todo）、进行中（doing）、待评审（review）或已完成（done）。"""
+enum TaskStatus {
+  open
+  in_progress
+
+  """待评审：Agent 执行完成后提交人类评审。"""
+  review
+  completed
+}
+
+"""任务可见性：工作区成员可见，或仅参与者 / 指定成员可见。"""
+enum TaskVisibility {
+  workspace
+  private
+}
+
+"""任务优先级。"""
+enum TaskPriority {
+  high
+  medium
+  low
+}
+
+"""任务卡上的一个 Team 角色配置。"""
+type TeamRole {
+  role: String!
+  assignee: String!
+  kind: ActorKind!
+  modelId: String
+}
+
+"""任务卡。"""
+type Task {
+  id: ID!
+  title: String!
+  notes: String!
+  bucket: TaskBucket!
+  status: TaskStatus!
+  priority: TaskPriority!
+  projectId: String
+  dueDate: String
+  tags: [String!]!
+  pinned: Boolean!
+  createdAt: String!
+  completedAt: String
+  team: [TeamRole!]!
+
+  """负责人（User.id）；未分配为 null。"""
+  assigneeId: ID
+
+  """创建人 / 上报人（User.id）。"""
+  reporterId: ID
+
+  """业务版本号：每次成功更新递增。"""
+  version: Int!
+
+  """最近更新时间。"""
+  updatedAt: String!
+
+  """当前认领人（有效期内）；过期自动视为 null。"""
+  claimedBy: ID
+
+  """认领时间（ISO）。"""
+  claimedAt: String
+
+  """前置依赖任务 id 列表。"""
+  blockedBy: [ID!]!
+
+  """动态计算的阻塞数：前置依赖中尚未完成的数量。"""
+  blockers: Int!
+
+  """任务可见性：workspace 或 private。"""
+  visibility: TaskVisibility!
+
+  """private 任务额外可见的用户 id 列表。"""
+  visibleUserIds: [ID!]!
+}
+
+"""工作区成员（对外暴露信息，不含密码）。"""
+type User {
+  id: ID!
+  username: String!
+  name: String!
+  createdAt: String!
+}
+
+input RegisterInput {
+  username: String!
+  password: String!
+  name: String
+}
+
+input LoginInput {
+  username: String!
+  password: String!
+}
+
+type AuthPayload {
+  user: User!
+}
+
+"""Agent Token 权限范围。"""
+enum AgentScope {
+  TASKS_READ
+  TASKS_WRITE
+  ACTIVITY_READ
+  ACTIVITY_WRITE
+  WORKSPACE_READ
+  WORKSPACE_WRITE
+  REPO_READ
+}
+
+"""Agent Service Account（通过 Bearer Token 认证；仅由 Human 管理）。"""
+type Agent {
+  id: ID!
+  name: String!
+  modelId: String
+  description: String!
+  scopes: [AgentScope!]!
+  createdAt: String!
+  createdBy: ID!
+}
+
+"""创建 Agent Token 的返回；token 仅返回这一次。"""
+type AgentTokenPayload {
+  token: String!
+  agent: Agent!
+}
+
+input CreateAgentTokenInput {
+  name: String!
+  modelId: String
+  description: String
+
+  """省略时默认授予全部数据权限范围；显式传入则仅授予列出的范围。"""
+  scopes: [AgentScope!]
+}
+
+"""一次请求中携带的 Team 角色配置。"""
+input TeamRoleInput {
+  role: String!
+  assignee: String!
+  kind: ActorKind = human
+  modelId: String
+}
+
+"""创建任务卡的入参：任务卡字段 + 可选的多角色 Team 配置。"""
+input CreateTaskInput {
+  title: String!
+  notes: String
+  bucket: TaskBucket
+  priority: TaskPriority
+  projectId: String
+  dueDate: String
+  tags: [String!]
+  pinned: Boolean
+  team: [TeamRoleInput!]
+  assigneeId: ID
+  blockedBy: [ID!]
+  visibility: TaskVisibility
+  visibleUserIds: [ID!]
+}
+
+"""局部更新任务卡的入参；未出现的字段保持不变。"""
+input UpdateTaskInput {
+  id: ID!
+  title: String
+  notes: String
+  bucket: TaskBucket
+  status: TaskStatus
+  priority: TaskPriority
+  projectId: String
+  dueDate: String
+  tags: [String!]
+  pinned: Boolean
+  team: [TeamRoleInput!]
+  assigneeId: ID
+  blockedBy: [ID!]
+  visibility: TaskVisibility
+  visibleUserIds: [ID!]
+
+  """乐观锁期望版本；与当前任务版本不一致时拒绝更新。"""
+  expectedVersion: Int
+}
+
+"""参与者：Human 或 Agent。"""
+type Actor {
+  kind: ActorKind!
+  name: String!
+  modelId: String
+}
+
+"""备忘录元数据；正文按 id 单独读取。"""
+type Memo {
+  id: ID!
+  taskId: ID!
+  title: String!
+  summary: String!
+  actor: Actor!
+  createdAt: String!
+  updatedAt: String!
+}
+
+"""一次提交记录。"""
+type Submission {
+  id: ID!
+  taskId: ID!
+  actor: Actor!
+  hash: String!
+  machine: String!
+  note: String!
+  createdAt: String!
+}
+
+enum ReviewKind {
+  short
+  detail
+}
+
+"""评论元数据；正文按 id 单独读取。"""
+type Review {
+  id: ID!
+  taskId: ID!
+  actor: Actor!
+  rating: Int!
+  kind: ReviewKind!
+  summary: String!
+  createdAt: String!
+}
+
+"""某个任务的全部协作记录。"""
+type TaskActivity {
+  memos: [Memo!]!
+  submissions: [Submission!]!
+  reviews: [Review!]!
+}
+
+enum ActivityKind {
+  memo
+  submission
+  review
+}
+
+input MemoCreateInput {
+  taskId: ID!
+  title: String!
+  body: String!
+}
+
+input MemoUpdateInput {
+  id: ID!
+  title: String!
+  body: String!
+}
+
+input SubmissionCreateInput {
+  taskId: ID!
+  hash: String!
+  machine: String!
+  note: String!
+}
+
+input ReviewCreateInput {
+  taskId: ID!
+  body: String!
+  kind: ReviewKind!
+  rating: Int!
+}
+
+type WorkspaceInfo {
+  workspaceId: String!
+  name: String!
+}
+
+"""工作区摘要（多工作区切换 / 隔离）。"""
+type WorkspaceSummary {
+  id: ID!
+  name: String!
+  isDefault: Boolean!
+  ownerId: ID!
+  createdAt: String!
+}
+
+input CreateWorkspaceInput {
+  name: String!
+}
+
+"""工作区内的 Area（项目分组）。"""
+type Area {
+  id: ID!
+  name: String!
+  createdAt: String!
+}
+
+"""工作区内的 Project（任务归属容器）。"""
+type Project {
+  id: ID!
+  name: String!
+  areaId: ID
+  description: String!
+
+  """Overview 页签「项目概览文字」的 Markdown 内容（旧数据为空字符串）。"""
+  overview: String!
+  createdAt: String!
+}
+
+input CreateProjectInput {
+  name: String!
+  areaId: ID
+  description: String
+}
+
+"""当前工作区的组织信息（名称 + Area + Project），按工作区数据目录隔离并共享给成员。"""
+type WorkspaceOrganization {
+  workspaceId: ID!
+  name: String!
+  areas: [Area!]!
+  projects: [Project!]!
+}
+
+enum ContextKind {
+  task_note
+  memo
+  review
+  research
+}
+
+type ContextEntry {
+  id: ID!
+  kind: ContextKind!
+  taskId: ID
+  title: String!
+  summary: String!
+  uri: String!
+  path: String
+  updatedAt: String!
+}
+
+type ContextMap {
+  version: Int!
+  generatedAt: String!
+  entries: [ContextEntry!]!
+}
+
+type ResearchReport {
+  id: ID!
+  title: String!
+  summary: String!
+  file: String!
+  createdAt: String!
+}
+
+input ResearchCreateInput {
+  title: String!
+  body: String!
+}
+
+type StageFile {
+  name: String!
+  title: String!
+  summary: String!
+  updatedAt: String!
+  size: Int!
+}
+
+type GitCommit {
+  hash: String!
+  shortHash: String!
+  author: String!
+  date: String!
+  refs: [String!]!
+  subject: String!
+}
+
+type GitWorktree {
+  path: String!
+  head: String
+  branch: String
+  bare: Boolean!
+  detached: Boolean!
+}
+
+type GitTree {
+  isRepo: Boolean!
+  branch: String
+  commits: [GitCommit!]!
+  worktrees: [GitWorktree!]!
+  error: String
+}
+
+type ReadmeResult {
+  exists: Boolean!
+  name: String
+  body: String!
+}
+
+"""GraphQL multipart request 的文件标量（graphql-upload）。"""
+scalar Upload
+
+"""附件用途分类：普通附件 / Stage 阶段文档 / Research 研究报告。"""
+enum AttachmentKind {
+  general
+  stage
+  research
+}
+
+"""项目附件元数据。"""
+type Attachment {
+  id: ID!
+  projectId: ID!
+  filename: String!
+  mimeType: String!
+  size: Int!
+
+  """用途分类；旧数据默认为 general。"""
+  kind: AttachmentKind!
+
+  """文档标题（stage / research 取自 Markdown 首个一级标题或文件名）。"""
+  title: String!
+
+  """文档摘要（stage / research 自动提取，普通附件为空）。"""
+  summary: String!
+
+  """同源浏览 / 内嵌地址：/attachments/<id>。"""
+  url: String!
+
+  """强制下载地址：/attachments/<id>?download=1。"""
+  downloadUrl: String!
+
+  """可直接插入 Markdown 文档的片段。"""
+  markdown: String!
+  createdAt: String!
+  uploadedBy: String!
+}
+
+enum TaskChangeType {
+  CREATED
+  UPDATED
+  DELETED
+  CLAIMED
+  RELEASED
+}
+
+type TaskChange {
+  type: TaskChangeType!
+
+  """变更后的任务；DELETED 时为删除前的快照。"""
+  task: Task!
+}
+
+"""任务状态变化钩子事件（含认领时自动 todo->doing）。"""
+type TaskStatusChange {
+  taskId: ID!
+  projectId: ID
+
+  """迁移前状态。"""
+  from: TaskStatus!
+
+  """迁移后状态。"""
+  to: TaskStatus!
+
+  """
+  语义迁移名：todo->doing / doing->review / review->done / doing->done / review->doing / 等。
+  """
+  transition: String!
+
+  """触发原因：claim（认领自动进入进行中）或 update（显式更新状态）。"""
+  reason: String!
+
+  """迁移后的任务完整快照。"""
+  task: Task!
+  actorKind: ActorKind!
+  actorId: ID!
+  actorName: String!
+  at: String!
+}
+
+enum ActivityChangeType {
+  MEMO_CREATED
+  MEMO_UPDATED
+  SUBMISSION_CREATED
+  REVIEW_CREATED
+  ACTIVITY_DELETED
+}
+
+type ActivityChange {
+  type: ActivityChangeType!
+  taskId: ID!
+
+  """该任务变更后的完整协作记录。"""
+  activity: TaskActivity!
+}
+
+type Subscription {
+  """任务创建 / 更新 / 删除 / 认领 / 释放事件（需登录）。"""
+  taskChanged: TaskChange!
+
+  """任务状态变化钩子：订阅 todo->doing 等状态迁移；可按项目 / from / to / reason 过滤。"""
+  taskStatusChanged(projectId: ID, from: TaskStatus, to: TaskStatus, reason: String): TaskStatusChange!
+
+  """协作记录变更事件（需登录）；传入 taskId 时只接收该任务的事件。"""
+  activityChanged(taskId: ID): ActivityChange!
+
+  """当前工作区 Area / Project 组织信息变更事件。"""
+  workspaceOrgChanged: WorkspaceOrganization!
+}
+
+type Query {
+  """当前登录用户；未登录返回 null。"""
+  me: User
+
+  """当前工作区的成员列表（需登录）。"""
+  users: [User!]!
+
+  """当前工作区的 Agent 列表（仅 Human 登录用户可管理）。"""
+  agents: [Agent!]!
+
+  """按条件列出任务；view 过滤与界面共用规则。"""
+  tasks(status: TaskStatus, bucket: TaskBucket, view: String, today: String): [Task!]!
+
+  """按 id 读取单个任务。"""
+  task(id: ID!): Task
+
+  """读取某个任务的全部协作记录。"""
+  activity(taskId: ID!): TaskActivity!
+
+  """读取备忘录正文。"""
+  memoBody(id: ID!): String!
+
+  """读取评论正文。"""
+  reviewBody(id: ID!): String!
+
+  """当前工作区信息。"""
+  workspace: WorkspaceInfo!
+
+  """当前用户可访问的工作区列表（多工作区隔离）。"""
+  myWorkspaces: [WorkspaceSummary!]!
+
+  """当前工作区的 Area / Project 组织信息。"""
+  workspaceOrg: WorkspaceOrganization!
+
+  """重建并返回上下文地图。"""
+  contextMap: ContextMap!
+
+  """全部研究报告（按时间倒序）。"""
+  researchReports: [ResearchReport!]!
+
+  """读取研究报告正文。"""
+  researchBody(id: ID!): String!
+
+  """Stage 目录中的 Markdown 文档。"""
+  stages: [StageFile!]!
+
+  """读取一份 Stage 文档正文。"""
+  stageBody(name: String!): String!
+
+  """工作区仓库的提交与 worktree。"""
+  gitTree: GitTree!
+
+  """工作区根目录 README。"""
+  readme: ReadmeResult!
+
+  """项目附件列表；projectId / kind 为空时不过滤（按上传时间倒序）。"""
+  attachments(projectId: ID, kind: AttachmentKind): [Attachment!]!
+}
+
+type Mutation {
+  """注册新用户并自动登录（写入 HTTP-only 会话 Cookie）。"""
+  register(input: RegisterInput!): AuthPayload!
+
+  """用户名 + 密码登录。"""
+  login(input: LoginInput!): AuthPayload!
+
+  """退出登录并清除会话 Cookie。"""
+  logout: Boolean!
+
+  """创建 Agent API Token（仅 Human 登录用户；明文 token 仅返回一次）。"""
+  createAgentToken(input: CreateAgentTokenInput!): AgentTokenPayload!
+
+  """吊销 Agent API Token（仅 Human 登录用户）。"""
+  revokeAgentToken(id: ID!): Boolean!
+
+  """创建任务卡，并在同一次请求中写入 Team 角色配置；reporterId 取自当前登录用户。"""
+  createTask(input: CreateTaskInput!): Task!
+
+  """局部更新任务卡或 Team 配置；可携带 expectedVersion 做乐观并发控制。"""
+  updateTask(input: UpdateTaskInput!): Task!
+
+  """认领任务（30 分钟无活跃自动释放）。"""
+  claimTask(id: ID!): Task!
+
+  """释放自己认领的任务。"""
+  releaseTask(id: ID!): Task!
+
+  """删除任务卡并清理其协作记录。"""
+  deleteTask(id: ID!): Boolean!
+
+  """新建备忘录；actor 取自 GraphQL context。"""
+  createMemo(input: MemoCreateInput!): Memo!
+
+  """更新备忘录标题与正文。"""
+  updateMemo(input: MemoUpdateInput!): Memo!
+
+  """新增提交记录；actor 取自 GraphQL context。"""
+  createSubmission(input: SubmissionCreateInput!): Submission!
+
+  """新增评论；actor 取自 GraphQL context。"""
+  createReview(input: ReviewCreateInput!): Review!
+
+  """删除一条协作记录并清理正文文件。"""
+  deleteActivity(kind: ActivityKind!, id: ID!): Boolean!
+
+  """新建独立工作区（创建者成为所有者与成员；数据目录由服务端自动分配并隔离）。"""
+  createWorkspace(input: CreateWorkspaceInput!): WorkspaceSummary!
+
+  """向当前工作区添加成员（仅工作区所有者，按用户名）。"""
+  addWorkspaceMember(workspaceId: ID!, username: String!): WorkspaceSummary!
+
+  """新建 Area（工作区内项目分组）。"""
+  createArea(name: String!): Area!
+
+  """新建 Project（工作区内任务容器）。"""
+  createProject(input: CreateProjectInput!): Project!
+
+  """更新项目 Overview 概览文字（Markdown，≤20000 字符）。"""
+  updateProjectOverview(projectId: ID!, overview: String!): Project!
+
+  """新建研究报告。"""
+  createResearch(input: ResearchCreateInput!): ResearchReport!
+
+  """
+  上传项目附件（GraphQL multipart request，文件字段 Upload）；kind=stage/research 仅接受 .md 文档。
+  """
+  uploadAttachment(projectId: ID!, file: Upload!, kind: AttachmentKind = general): Attachment!
+
+  """删除项目附件并清理磁盘文件。"""
+  deleteAttachment(id: ID!): Boolean!
+}

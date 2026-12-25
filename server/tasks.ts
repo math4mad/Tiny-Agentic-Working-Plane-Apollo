@@ -1,0 +1,170 @@
+// FP: fp-ts (Either) - 复用领域校验，把校验错误转成 GraphQL 异常。
+import * as E from 'fp-ts/Either'
+import { todayIso } from '../src/domain/date'
+import {
+  activeClaim,
+  applyTaskPatch,
+  blockerCount,
+  clearExpiredClaim,
+  makeTask,
+  sortTasks,
+  type Task,
+  type TaskDraft,
+  type TaskId,
+  type TaskPatch,
+} from '../src/domain/task'
+import { validateTeam } from '../src/domain/team'
+import { validateTaskDraft } from '../src/domain/validation'
+import { tasksForView } from '../src/domain/views'
+import type { TaskListQuery } from '../src/shared/taskApi'
+import { deleteActivityForTask } from './activity'
+import { enqueue, readTasks, writeTasks } from './storage'
+
+/**
+ * B/S 模式的任务服务：领域规则与纯 TS 的 `src/domain` 保持一致，
+ * 并在 Step 4 增加多用户字段：负责人 / 上报人 / 版本 / 认领超时 / 动态阻塞数。
+ */
+
+/** 按条件读取任务；`view` 过滤与界面使用同一套规则。 */
+export async function listTasks(query: TaskListQuery = {}): Promise<Task[]> {
+  const tasks = (await readTasks()).map((task) => clearExpiredClaim(task))
+  const filtered = tasks.filter((task) => {
+    if (query.status !== undefined && task.status !== query.status) return false
+    if (query.bucket !== undefined && task.bucket !== query.bucket) return false
+    return true
+  })
+
+  if (query.view !== undefined) {
+    return tasksForView(filtered, query.view, query.today ?? todayIso())
+  }
+  return sortTasks(filtered)
+}
+
+/** 按 id 读取单个任务，不存在时返回 null。 */
+export async function getTask(id: TaskId): Promise<Task | null> {
+  const tasks = await readTasks()
+  const task = tasks.find((item) => item.id === id)
+  return task ? clearExpiredClaim(task) : null
+}
+
+/** 校验并创建任务（一次写入任务卡、Team 配置与上报人）。 */
+export async function createTask(
+  draft: TaskDraft,
+  reporterId: string | null = null,
+): Promise<Task> {
+  const validated = validateTaskDraft(draft)
+  if (E.isLeft(validated)) throw new Error(validated.left[0].message)
+
+  return enqueue(async () => {
+    const tasks = await readTasks()
+    const task = makeTask(crypto.randomUUID(), {
+      ...validated.right,
+      reporterId,
+      assigneeId: draft.assigneeId ?? null,
+      blockedBy: draft.blockedBy ?? [],
+    })
+    await writeTasks([task, ...tasks])
+    return task
+  })
+}
+
+/** 局部更新任务；标题被清空、Team 配置非法或版本冲突时拒绝写入。 */
+export async function updateTask(
+  id: TaskId,
+  patch: TaskPatch,
+  options: { expectedVersion?: number } = {},
+): Promise<Task> {
+  const title = patch.title?.trim()
+  if (title !== undefined && title.length === 0) throw new Error('任务标题不能为空')
+  if (title !== undefined) patch = { ...patch, title }
+
+  const teamError = validateTeam(patch.team)
+  if (teamError !== null) throw new Error(teamError)
+
+  return enqueue(async () => {
+    const tasks = await readTasks()
+    const current = tasks.find((task) => task.id === id)
+    if (!current) throw new Error('任务不存在或已被删除')
+
+    if (options.expectedVersion !== undefined && options.expectedVersion !== current.version) {
+      throw new Error(`任务版本冲突：当前版本为 ${current.version}，请刷新后重试`)
+    }
+
+    const updated = applyTaskPatch(clearExpiredClaim(current), patch)
+    await writeTasks(tasks.map((task) => (task.id === id ? updated : task)))
+    return updated
+  })
+}
+
+/**
+ * 认领任务：已被他人有效认领时拒绝；超过 TTL 的旧认领允许接管。
+ * 认领时若任务仍为待办（open），自动进入进行中（in_progress），对应 todo -> doing；
+ * 调用方（resolver）据此触发 task status hooks。
+ */
+export async function claimTask(id: TaskId, userId: string): Promise<Task> {
+  return enqueue(async () => {
+    const tasks = await readTasks()
+    const current = tasks.find((task) => task.id === id)
+    if (!current) throw new Error('任务不存在或已被删除')
+
+    const claim = activeClaim(current)
+    if (claim !== null && claim.claimedBy !== userId) {
+      throw new Error(`任务已被 ${claim.claimedBy} 认领`)
+    }
+    const base = clearExpiredClaim(current, new Date())
+    // 同一认领人重复认领且已不在待办：保持幂等，不再递增版本。
+    if (claim !== null && claim.claimedBy === userId && base.status !== 'open') return base
+
+    const now = new Date()
+    const updated: Task = {
+      ...base,
+      status: base.status === 'open' ? 'in_progress' : base.status,
+      claimedBy: userId,
+      claimedAt: now.toISOString(),
+      version: current.version + 1,
+      updatedAt: now.toISOString(),
+    }
+    await writeTasks(tasks.map((task) => (task.id === id ? updated : task)))
+    return updated
+  })
+}
+
+/** 释放认领：只有当前认领人可以释放。 */
+export async function releaseTask(id: TaskId, userId: string): Promise<Task> {
+  return enqueue(async () => {
+    const tasks = await readTasks()
+    const current = tasks.find((task) => task.id === id)
+    if (!current) throw new Error('任务不存在或已被删除')
+
+    const claim = activeClaim(current)
+    if (claim !== null && claim.claimedBy !== userId) {
+      throw new Error('只有认领人可以释放该任务')
+    }
+
+    const now = new Date()
+    const updated: Task = {
+      ...clearExpiredClaim(current, now),
+      claimedBy: null,
+      claimedAt: null,
+      version: current.version + 1,
+      updatedAt: now.toISOString(),
+    }
+    await writeTasks(tasks.map((task) => (task.id === id ? updated : task)))
+    return updated
+  })
+}
+
+/** 动态计算某任务当前的阻塞数。 */
+export async function blockersForTask(task: Task): Promise<number> {
+  const tasks = await readTasks()
+  return blockerCount(task, tasks)
+}
+
+/** 删除任务并联动清理其协作记录（与协作服务保持一致）。 */
+export async function deleteTask(id: TaskId): Promise<void> {
+  await enqueue(async () => {
+    const tasks = await readTasks()
+    await writeTasks(tasks.filter((task) => task.id !== id))
+  })
+  await deleteActivityForTask(id)
+}

@@ -1,0 +1,95 @@
+# Apollo MCP Server（Agent 接入）
+
+把 Working Plane 的 GraphQL 操作暴露成 MCP 工具，供外部 Agent（Claude Desktop、Goose、opencode 等）调用。
+
+## 1. 启动前提
+
+1. 启动 B/S GraphQL 服务：
+
+   ```bash
+   pnpm dev:server   # http://127.0.0.1:4000/graphql
+   ```
+
+2. 由已登录的 Human 用户在页面 **Settings → Agent Connection → Agent API Token** 生成 Token（明文只显示一次），
+   或通过 GraphQL 创建：
+
+   ```bash
+   curl -s http://127.0.0.1:4000/graphql \
+     -H 'content-type: application/json' \
+     -H "cookie: wp_session=<你的会话 Cookie>" \
+     -d '{"query":"mutation { createAgentToken(input: { name: \"pi-worker\", modelId: \"deepseek-v4\" }) { token agent { id name } } }"}'
+   ```
+
+## 2. 启动 Apollo MCP Server
+
+本机已安装 `~/.rover/bin/apollo-mcp-server-v2.1.0`。在项目根目录执行：
+
+```bash
+export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
+~/.rover/bin/apollo-mcp-server-v2.1.0 mcp/apollo-mcp.yaml
+```
+
+- MCP 端点：`http://127.0.0.1:8001/mcp`（Streamable HTTP）
+- 配置文件：[apollo-mcp.yaml](./apollo-mcp.yaml)
+- Schema：[schema.graphql](./schema.graphql)（由 `server/graphql/schema.ts` 生成；schema 变更后需重新生成）
+- 操作文件：[operations/](./operations) 下的 `.graphql` 文件，一个文件一个操作
+
+重新生成 schema：
+
+```bash
+./node_modules/.bin/tsx -e "import { makeExecutableSchema } from '@graphql-tools/schema'; import { printSchema } from 'graphql'; import { typeDefs } from './server/graphql/schema'; console.log(printSchema(makeExecutableSchema({ typeDefs })))" > mcp/schema.graphql
+```
+
+## 3. 已暴露的 MCP 工具
+
+| 工具名 | 类型 | 说明 |
+| --- | --- | --- |
+| `ListTasks` | Query | 按 `status / bucket / view` 列出任务（含 Team、版本、认领、阻塞数） |
+| `GetTask` | Query | 按 id 读取单个任务 |
+| `GetActivity` | Query | 读取任务的备忘录 / 提交 / 评论 |
+| `ReadMemoBody` | Query | 读取备忘录 Markdown 正文 |
+| `ReadReviewBody` | Query | 读取评论正文 |
+| `CreateTask` | Mutation | 创建任务卡（可一次携带 Team 角色配置、依赖 `blockedBy`） |
+| `UpdateTask` | Mutation | 更新任务（支持 `expectedVersion` 乐观锁） |
+| `ClaimTask` / `ReleaseTask` | Mutation | 认领 / 释放任务（30 分钟超时自动释放；认领 open 任务自动进入 in_progress，触发 todo->doing 钩子） |
+| `SubmitTaskForReview` | Mutation | Agent 完成工作后将任务置为 `review` 等待人工评审（in_progress -> review，触发 doing->review 钩子） |
+| `UpdateProjectOverview` | Mutation | 更新项目 Overview 概览文字（Markdown） |
+| `DeleteTask` | Mutation | 删除任务并联动清理协作记录 |
+| `CreateMemo` | Mutation | 添加备忘录 |
+| `CreateSubmission` | Mutation | 记录提交（hash / machine / note） |
+| `CreateReview` | Mutation | 添加评论 |
+| `DeleteActivity` | Mutation | 删除一条协作记录 |
+| `ListAttachments` | Query | 列出项目附件（可按 `projectId`、`kind: general/stage/research` 过滤），返回 kind / title / summary / URL / downloadUrl / Markdown 片段 |
+| `DeleteAttachment` | Mutation | 删除项目附件并清理磁盘文件 |
+
+> 附件上传使用 GraphQL multipart request（浏览器端 `UploadHttpLink` → `uploadAttachment` mutation，需 `Apollo-Require-Preflight` 头）；二进制 `Upload` 变量不适合作为 MCP JSON 工具参数，因此 MCP 仅暴露列表与删除。
+
+Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.name = Agent 名称`、`actor.modelId = 模型标识`；`reporterId` 为 `null`（不是 Human User）。
+
+## 4. 权限范围（Scope）
+
+创建 Token 时可指定 `scopes`；省略时默认授予全部 7 个范围（兼容旧行为）。可用范围：
+
+| Scope | 允许操作 |
+| --- | --- |
+| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅 |
+| `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask` |
+| `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody`、`activityChanged` 订阅 |
+| `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity` |
+| `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchBody / users` |
+| `WORKSPACE_WRITE` | `createResearch` |
+| `REPO_READ` | `stages / stageBody / gitTree / readme` |
+
+越权调用返回 GraphQL 错误 `extensions.code = FORBIDDEN`、`extensions.requiredScope = <缺失的 scope>`；MCP 工具调用会返回包含该错误文本的结果。
+
+## 5. 给其他 Agent 的 Skill / 提示词
+
+- 通用 Skill 文件：[../skills/working-plane/SKILL.md](../skills/working-plane/SKILL.md)（可复制到 Agent 的 skills 目录）
+- 页面内可复制提示词：**Settings → Agent Connection → Agent 提示词**（自动带上当前工作区名称与 `workspaceId`）
+
+## 6. 安全与限制
+
+- Token 仅以 SHA-256 哈希保存在 `~/.agentworking-plane/agents.json`，按工作区 `workspaceId` 隔离；可在页面或 `revokeAgentToken` mutation 中吊销。
+- Token 按住户授予的 scope 限定 API 能力；旧版本无 `scopes` 字段的 Agent 记录按全部范围处理。不要泄露 Token，泄露后立即吊销。
+- Agent Token 不能管理用户 / Token / 切换工作区（这些仍仅限 Human 会话）。
+- 当前使用静态 Header 注入 Token（`WORKING_PLANE_AGENT_TOKEN`）；如改为多租户/每客户端透传，可将 `headers.Authorization` 改为 `forward_headers: [authorization]` 并使用 MCP 客户端提供的凭据。

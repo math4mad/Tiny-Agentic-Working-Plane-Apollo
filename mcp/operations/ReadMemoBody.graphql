@@ -1,0 +1,3 @@
+query ReadMemoBody($id: ID!) {
+  memoBody(id: $id)
+}

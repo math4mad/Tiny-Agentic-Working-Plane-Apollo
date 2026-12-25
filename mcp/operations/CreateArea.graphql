@@ -1,0 +1,7 @@
+mutation CreateArea($name: String!) {
+  createArea(name: $name) {
+    id
+    name
+    createdAt
+  }
+}

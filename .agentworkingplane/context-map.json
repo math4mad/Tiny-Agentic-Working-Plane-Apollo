@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-25T02:17:28.434Z",
+  "entries": [
+    {
+      "id": "memo:32e3a531-87f8-4597-a77a-6ce59d623a25",
+      "kind": "memo",
+      "taskId": "f2953071-4799-4627-8a41-b2efa15bdfa2",
+      "title": "实现备忘录：项目日历视图（月历网格 + 未安排面板 + 拖拽排期）",
+      "summary": "创建日历视图：实现说明与验证 目标 参照任务 notes 中的 Jira 项目日历截图，实现工作平面项目日历视图：月历网格 + 未安排的工作面板 + 拖拽安排 …",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/f2953071-4799-4627-8a41-b2efa15bdfa2/memo/32e3a531-87f8-4597-a77a-6ce59d623a25",
+      "path": "Memo/32e3a531-87f8-4597-a77a-6ce59d623a25.md",
+      "updatedAt": "2026-12-25T02:04:44.965Z"
+    },
+    {
+      "id": "task:9fe75693-8850-4496-9da2-a7834f57bf13",
+      "kind": "task-note",
+      "taskId": "9fe75693-8850-4496-9da2-a7834f57bf13",
+      "title": "Overview重构",
+      "summary": "参照 实现， 原有的Readme因该成为总览的一个部分。 添加一个section 容纳文字",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/9fe75693-8850-4496-9da2-a7834f57bf13",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T01:59:34.864Z"
+    },
+    {
+      "id": "task:f2953071-4799-4627-8a41-b2efa15bdfa2",
+      "kind": "task-note",
+      "taskId": "f2953071-4799-4627-8a41-b2efa15bdfa2",
+      "title": "创建日历视图",
+      "summary": "参照 实现日历视图",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/f2953071-4799-4627-8a41-b2efa15bdfa2",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T01:54:08.734Z"
+    },
+    {
+      "id": "memo:83a61508-f6b4-44c7-9755-3c0532846e7e",
+      "kind": "memo",
+      "taskId": "a720f66a-9b96-41f7-a4a6-08593bfa6252",
+      "title": "问题修复记录：Board 拖拽 / 状态修改失败（缓存 version 冲突 + WS 重连）",
+      "summary": "问题修复记录：任务完成后 Board 拖拽 / 修改状态失败（缓存 version 过期冲突） 现象 用户反馈任务 实施Stage,Research （a720…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/a720f66a-9b96-41f7-a4a6-08593bfa6252/memo/83a61508-f6b4-44c7-9755-3c0532846e7e",
+      "path": "Memo/83a61508-f6b4-44c7-9755-3c0532846e7e.md",
+      "updatedAt": "2026-12-25T01:14:01.455Z"
+    },
+    {
+      "id": "memo:5cb1fce0-bb1b-44c9-befd-4ed1284b3453",
+      "kind": "memo",
+      "taskId": "a720f66a-9b96-41f7-a4a6-08593bfa6252",
+      "title": "实现备忘录：Stage / Research 附件化（kind=stage/research）+ step17 报告写入 Research",
+      "summary": "Stage / Research 附件化实施（方案 A）：实现说明与验证 目标 按 step17 调研方案 A，将 Stage 与 Research 改为使用项…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/a720f66a-9b96-41f7-a4a6-08593bfa6252/memo/5cb1fce0-bb1b-44c9-befd-4ed1284b3453",
+      "path": "Memo/5cb1fce0-bb1b-44c9-befd-4ed1284b3453.md",
+      "updatedAt": "2026-12-25T01:00:21.672Z"
+    },
+    {
+      "id": "research:e64be8d7-0296-4530-9fd2-295b88fc0083",
+      "kind": "research",
+      "taskId": null,
+      "title": "Step 17 调研报告：Board 中 Stage 页签改为读取附件列表的可行性",
+      "summary": "Step 17 调研报告：Board 中 Stage 页签改为读取附件列表的可行性 日期：2026 12 25 对应任务： 1c44fa8f 826d 45b7 a98b b90b7461f473 （…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/research/e64be8d7-0296-4530-9fd2-295b88fc0083",
+      "path": "Attachments/e64be8d7-0296-4530-9fd2-295b88fc0083.bin",
+      "updatedAt": "2026-12-25T00:55:31.880Z"
+    },
+    {
+      "id": "task:a720f66a-9b96-41f7-a4a6-08593bfa6252",
+      "kind": "task-note",
+      "taskId": "a720f66a-9b96-41f7-a4a6-08593bfa6252",
+      "title": "实施Stage,Research",
+      "summary": "Board中Stage的问题 根据方案A 实施 Stage. Research 也可以同样方法实现， Board中Stage的问题 的调研报告可以写入Research 中",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/a720f66a-9b96-41f7-a4a6-08593bfa6252",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T00:50:59.951Z"
+    },
+    {
+      "id": "memo:5ddb859f-f6b6-407d-beb2-dfd5e34802af",
+      "kind": "memo",
+      "taskId": "1c44fa8f-826d-45b7-a98b-b90b7461f473",
+      "title": "调研备忘录：Stage 页签改为读取附件列表的可行性（推荐附件加 kind=stage）",
+      "summary": "调研结论：Board 中 Stage 页签改为读取附件列表是否可行 结论 可行，推荐方案 A：给项目附件增加 kind （ general stage ）分类，…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/1c44fa8f-826d-45b7-a98b-b90b7461f473/memo/5ddb859f-f6b6-407d-beb2-dfd5e34802af",
+      "path": "Memo/5ddb859f-f6b6-407d-beb2-dfd5e34802af.md",
+      "updatedAt": "2026-12-25T00:42:26.363Z"
+    },
+    {
+      "id": "task:1c44fa8f-826d-45b7-a98b-b90b7461f473",
+      "kind": "task-note",
+      "taskId": "1c44fa8f-826d-45b7-a98b-b90b7461f473",
+      "title": "Board中Stage的问题",
+      "summary": "Board中Stage的问题 在desktop中这个tab内容从本地文件夹中获取， 现在是web可以利用文件上传， 读取附件列表获得Stage 阶段文件。 是否可行？",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/1c44fa8f-826d-45b7-a98b-b90b7461f473",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T00:36:39.177Z"
+    },
+    {
+      "id": "memo:a2a74a89-592f-4aed-ab04-83cd6b63b203",
+      "kind": "memo",
+      "taskId": "edc1c927-cbda-45ba-a466-8c7bc770169a",
+      "title": "实现备忘录：Board 列宽 / 列间距 / Task card 换行样式微调",
+      "summary": "Board 样式小幅调整：实现说明与验证 需求 1. Board 中每列宽度稍缩小； 2. 列间 margin 稍微缩减； 3. Task card 内容换行做…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/edc1c927-cbda-45ba-a466-8c7bc770169a/memo/a2a74a89-592f-4aed-ab04-83cd6b63b203",
+      "path": "Memo/a2a74a89-592f-4aed-ab04-83cd6b63b203.md",
+      "updatedAt": "2026-12-25T00:25:00.823Z"
+    },
+    {
+      "id": "task:edc1c927-cbda-45ba-a466-8c7bc770169a",
+      "kind": "task-note",
+      "taskId": "edc1c927-cbda-45ba-a466-8c7bc770169a",
+      "title": "Board  样式小幅度修改",
+      "summary": "1 Board 中每列的宽度稍缩小 2. 列间的margin稍微缩减一点 3. task card 内容换行做对应调整",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/edc1c927-cbda-45ba-a466-8c7bc770169a",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T00:20:24.649Z"
+    },
+    {
+      "id": "memo:177d8130-7d6f-4eba-a584-a6f7e328d8ba",
+      "kind": "memo",
+      "taskId": "1a270fdc-71ef-42e7-b543-17a3be6e7c44",
+      "title": "实现备忘录：看板 Review 列 + Agent doing->review 钩子与 SubmitTaskForReview",
+      "summary": "看板新增 Review 列 + Agent 完成 doing review 钩子：实现说明与验证 目标 项目看板增加一列 Review（待评审） ，形成 待办 …",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/1a270fdc-71ef-42e7-b543-17a3be6e7c44/memo/177d8130-7d6f-4eba-a584-a6f7e328d8ba",
+      "path": "Memo/177d8130-7d6f-4eba-a584-a6f7e328d8ba.md",
+      "updatedAt": "2026-12-25T00:18:48.892Z"
+    },
+    {
+      "id": "memo:790e3579-387d-47cb-bb20-b328c25774c8",
+      "kind": "memo",
+      "taskId": "31301649-8247-4be6-bb14-1ffc7d80dc71",
+      "title": "实现备忘录：认领自动 todo->doing + 任务状态变化钩子（订阅 / React Hook / 进程内 Hook / Webhook）",
+      "summary": "认领任务自动进入进行中 + task todo doing 状态变化钩子：实现说明与验证 目标 Agent 认领任务时，任务自动从待办（ open ，todo）…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/31301649-8247-4be6-bb14-1ffc7d80dc71/memo/790e3579-387d-47cb-bb20-b328c25774c8",
+      "path": "Memo/790e3579-387d-47cb-bb20-b328c25774c8.md",
+      "updatedAt": "2026-12-25T00:15:39.652Z"
+    },
+    {
+      "id": "task:1a270fdc-71ef-42e7-b543-17a3be6e7c44",
+      "kind": "task-note",
+      "taskId": "1a270fdc-71ef-42e7-b543-17a3be6e7c44",
+      "title": "board 增加一列Review",
+      "summary": "Agent 执行完任务 ，提供hook task状态 doing review 等待评审",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/1a270fdc-71ef-42e7-b543-17a3be6e7c44",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T00:13:52.907Z"
+    },
+    {
+      "id": "task:31301649-8247-4be6-bb14-1ffc7d80dc71",
+      "kind": "task-note",
+      "taskId": "31301649-8247-4be6-bb14-1ffc7d80dc71",
+      "title": "认领任务提供 进行中 hooks",
+      "summary": "Agent 认领任务时， 同时提供 task: todo doing状态变化的钩子",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/31301649-8247-4be6-bb14-1ffc7d80dc71",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T00:10:14.869Z"
+    },
+    {
+      "id": "review:f5259382-1a10-4d03-bb6a-3853fb30f474",
+      "kind": "review",
+      "taskId": "3027fe0f-fe75-4f38-bdab-22ee26dc3a11",
+      "title": "math4mad 的 5 分评论",
+      "summary": "很好",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/3027fe0f-fe75-4f38-bdab-22ee26dc3a11/review/f5259382-1a10-4d03-bb6a-3853fb30f474",
+      "path": null,
+      "updatedAt": "2026-12-25T00:09:09.056Z"
+    },
+    {
+      "id": "memo:3c0ba657-b7a9-4b7b-848d-5fb6e8ecad45",
+      "kind": "memo",
+      "taskId": "3027fe0f-fe75-4f38-bdab-22ee26dc3a11",
+      "title": "实现备忘录：项目附件上传 / 浏览 / 插入文档 / 导出（方案 A）",
+      "summary": "添加上传附件功能：实现说明与验证证据 需求与方案 按调查任务结论采用 方案 A ：GraphQL multipart request spec + apollo…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/3027fe0f-fe75-4f38-bdab-22ee26dc3a11/memo/3c0ba657-b7a9-4b7b-848d-5fb6e8ecad45",
+      "path": "Memo/3c0ba657-b7a9-4b7b-848d-5fb6e8ecad45.md",
+      "updatedAt": "2026-12-25T00:06:46.477Z"
+    },
+    {
+      "id": "task:3027fe0f-fe75-4f38-bdab-22ee26dc3a11",
+      "kind": "task-note",
+      "taskId": "3027fe0f-fe75-4f38-bdab-22ee26dc3a11",
+      "title": "添加上传附件功能",
+      "summary": "根据 调查 Apollo client server是否支持网页上传附件 调研采用方案A 需求 ： 1 在项目面板添加上传附件功能和浏览 2. 提供URL ， 支持插入到文档 3. 支持导出",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/3027fe0f-fe75-4f38-bdab-22ee26dc3a11",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-24T23:41:08.844Z"
+    },
+    {
+      "id": "memo:c0c39c6b-b711-4712-aa3e-d20840c5c3a4",
+      "kind": "memo",
+      "taskId": "7de6846a-60d0-4e01-8341-9057efae69c0",
+      "title": "调查备忘录：Apollo Client/Server 网页上传附件可行性与方案",
+      "summary": "调查结论：Apollo Client + Apollo Server 对网页上传附件的支持 一句话结论 不支持“开箱即用”，但完全可行。 Apollo Clie…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/7de6846a-60d0-4e01-8341-9057efae69c0/memo/c0c39c6b-b711-4712-aa3e-d20840c5c3a4",
+      "path": "Memo/c0c39c6b-b711-4712-aa3e-d20840c5c3a4.md",
+      "updatedAt": "2026-12-24T23:35:41.585Z"
+    },
+    {
+      "id": "task:7de6846a-60d0-4e01-8341-9057efae69c0",
+      "kind": "task-note",
+      "taskId": "7de6846a-60d0-4e01-8341-9057efae69c0",
+      "title": "调查-Apollo-client-server是否支持网页上传附件",
+      "summary": "调查 Apollo client server是否支持网页上传附件",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/7de6846a-60d0-4e01-8341-9057efae69c0",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-24T23:29:51.897Z"
+    }
+  ]
+}

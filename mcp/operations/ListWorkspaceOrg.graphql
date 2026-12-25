@@ -1,0 +1,18 @@
+query ListWorkspaceOrg {
+  workspaceOrg {
+    workspaceId
+    name
+    areas {
+      id
+      name
+      createdAt
+    }
+    projects {
+      id
+      name
+      areaId
+      description
+      createdAt
+    }
+  }
+}

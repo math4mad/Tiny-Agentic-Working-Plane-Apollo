@@ -1,0 +1,74 @@
+# Working Plane（Apollo B/S 重构版）
+
+基于 **Apollo Server + Apollo Client + GraphQL Subscriptions** 的多人（Human + Agent）协作工作平面，使用 Task Card 作为任务与上下文交接单元。
+
+## 特性
+
+- **GraphQL API**：Task / Team 角色配置、Activity（Memo / Submission / Review）、Workspace / ContextMap / Research、Stage / README / Git 信息
+- **多用户协作**：用户名 + 密码 + HTTP-only Cookie 会话；任务可见性（工作区 / 私有）；负责人、认领（30 分钟超时释放）、乐观锁 `version`、动态阻塞数 `blockers`
+- **多工作区隔离**：独立数据目录与成员列表；owner 管理成员；页面内切换工作区
+- **实时同步**：Apollo Client `GraphQLWsLink` + `graphql-ws`；支持进程内 PubSub（单实例）或 Redis PubSub（多实例）
+- **Agent 接入**：Agent API Token（7 个权限 Scope）、Apollo MCP Server 操作文件（14 个 MCP 工具）
+- **部署**：单端口托管前端静态文件 + GraphQL HTTP + WebSocket；提供 Dockerfile 与部署文档
+
+## 快速开始（开发）
+
+```bash
+pnpm install
+pnpm dev:server      # GraphQL + WS: http://127.0.0.1:4000/graphql
+pnpm dev             # 前端: http://127.0.0.1:5173
+```
+
+首次打开页面在登录页注册账号（自动加入默认工作区）。
+
+## 生产构建与运行
+
+```bash
+pnpm build           # dist/（前端）+ dist-server/index.mjs（服务端包）
+pnpm start           # 单端口 http://127.0.0.1:4000/ （可用 HOST/PORT 覆盖）
+```
+
+- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DIST`、`REDIS_URL`
+- 健康检查：`GET /health`
+- 部署说明（Docker / Nginx / 多实例）：[docs/deployment.md](./docs/deployment.md)
+
+## Apollo MCP Server（Agent）
+
+```bash
+# 在页面 Settings → Agent Connection → Agent API Token 生成 Token
+WORKING_PLANE_AGENT_TOKEN="wp_agent_..." \
+  ~/.rover/bin/apollo-mcp-server-v2.1.0 mcp/apollo-mcp.yaml
+# MCP Streamable HTTP: http://127.0.0.1:8001/mcp
+```
+
+详见 [mcp/README.md](./mcp/README.md) 与 Agent Skill 文件 [skills/working-plane/SKILL.md](./skills/working-plane/SKILL.md)。
+Settings → Agent Connection 的「Agent 提示词」也可以直接复制带当前工作区信息的提示词给其他 Agent。
+
+## 文档索引
+
+- [Step 1：可行性评测报告](./docs/step1-feasibility-report.md)
+- [Step 2：最小实现（Task/Team + Apollo）](./docs/step2-minimal-implementation.md)
+- [Step 3：Activity / Workspace / Repo + actor context](./docs/step3-graphql-coverage.md)
+- [Step 4：多用户基础（Cookie 会话 / 六字段 / 乐观锁 / 认领）](./docs/step4-multi-user.md)
+- [Step 5：实时同步（Subscriptions）](./docs/step5-realtime.md)
+- [Step 6：Agent API Token + Apollo MCP Server](./docs/step6-agent-mcp.md)
+- [Step 7：Agent 权限 Scope](./docs/step7-agent-scopes.md)
+- [Step 8：任务可见性 / 多工作区隔离](./docs/step8-workspace-isolation.md)
+- [Step 9：多实例 Redis PubSub](./docs/step9-redis-pubsub.md)
+- [Step 10：静态部署与打包](./docs/step10-deployment.md)
+- [Step 11：桌面端 TinyJS 桥退场](./docs/step11-tinyjs-retirement.md)
+- [Step 12：Area / Project 迁移到服务端 GraphQL](./docs/step12-projects-graphql.md)
+- [Step 13：按 Jira 模式收敛工作区模型](./docs/step13-jira-workspace-model.md)
+- [备选方案（暂不实施）：服务端常驻 pi Agent](./docs/backlog-resident-pi-agent.md)
+- [部署指南](./docs/deployment.md)
+
+## 目录结构
+
+```
+server/            Node B/S 服务（Apollo Server / graphql-ws / 存储 / 鉴权 / 工作区）
+src/               前端（React 19 + TanStack Router + Redux UI 状态 + Apollo Client）
+mcp/               Apollo MCP Server 配置、schema 与 GraphQL 操作文件
+docs/              各阶段评测、实现报告与部署文档
+dist/              前端构建产物（pnpm build:web）
+dist-server/       服务端单文件包（pnpm build:server）
+```

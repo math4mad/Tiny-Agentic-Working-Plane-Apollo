@@ -1,0 +1,338 @@
+/**
+ * B/S 模式的协作记录服务：备忘录、提交记录、评论。
+ *
+ * 存储布局（`<root>/.agentworkingplane/`）：
+ *   task-activity.json   元数据索引（标题 / 摘要 / 参与者 / 时间）
+ *   Memo/<id>.md         备忘录正文
+ *   Review/<id>.md       详细评论正文
+ */
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  summarizeMarkdown,
+  type ActivityKind,
+  type Memo,
+  type Review,
+  type ReviewKind,
+  type Submission,
+  type TaskActivity,
+} from '../src/domain/activity'
+import type {
+  MemoCreateInput,
+  MemoUpdateInput,
+  ReviewCreateInput,
+  SubmissionCreateInput,
+} from '../src/shared/activityApi'
+import {
+  enqueue,
+  getDataDir,
+  readJsonOrNull,
+  removeFileIfExists,
+  writeText,
+  writeTextAtomic,
+} from './storage'
+
+/** 索引中的备忘录：记录正文文件。 */
+export interface StoredMemo extends Memo {
+  file: string
+}
+
+/** 索引中的评论：简短评论内联正文，详细评论记录文件。 */
+export interface StoredReview extends Review {
+  body: string | null
+  file: string | null
+}
+
+/** 索引文件结构。 */
+interface ActivityIndex {
+  memos: StoredMemo[]
+  submissions: Submission[]
+  reviews: StoredReview[]
+}
+
+const INDEX_FILE = 'task-activity.json'
+const MEMO_DIR = 'Memo'
+const REVIEW_DIR = 'Review'
+
+function indexPath(): string {
+  return join(getDataDir(), INDEX_FILE)
+}
+
+function bodyPath(folder: string, id: string): string {
+  return join(getDataDir(), folder, `${id}.md`)
+}
+
+function isStoredMemo(value: unknown): value is StoredMemo {
+  const item = value as Partial<StoredMemo> | null
+  return (
+    item !== null &&
+    typeof item === 'object' &&
+    typeof item.id === 'string' &&
+    typeof item.taskId === 'string' &&
+    typeof item.title === 'string' &&
+    typeof item.file === 'string'
+  )
+}
+
+function isStoredSubmission(value: unknown): value is Submission {
+  const item = value as Partial<Submission> | null
+  return (
+    item !== null &&
+    typeof item === 'object' &&
+    typeof item.id === 'string' &&
+    typeof item.taskId === 'string' &&
+    typeof item.createdAt === 'string'
+  )
+}
+
+function isStoredReview(value: unknown): value is StoredReview {
+  const item = value as Partial<StoredReview> | null
+  return (
+    item !== null &&
+    typeof item === 'object' &&
+    typeof item.id === 'string' &&
+    typeof item.taskId === 'string' &&
+    typeof item.kind === 'string' &&
+    typeof item.createdAt === 'string'
+  )
+}
+
+/** 读取索引；文件缺失或损坏时返回空集合。 */
+async function readIndex(): Promise<ActivityIndex> {
+  const parsed = (await readJsonOrNull(indexPath())) as Partial<ActivityIndex> | null
+  if (parsed === null || typeof parsed !== 'object') {
+    return { memos: [], submissions: [], reviews: [] }
+  }
+  return {
+    memos: Array.isArray(parsed.memos) ? parsed.memos.filter(isStoredMemo) : [],
+    submissions: Array.isArray(parsed.submissions)
+      ? parsed.submissions.filter(isStoredSubmission)
+      : [],
+    reviews: Array.isArray(parsed.reviews) ? parsed.reviews.filter(isStoredReview) : [],
+  }
+}
+
+/** 整体写回索引。 */
+async function writeIndex(index: ActivityIndex): Promise<void> {
+  await writeTextAtomic(indexPath(), `${JSON.stringify(index, null, 2)}\n`)
+}
+
+/** 转成对外形状：去掉内部文件字段。 */
+function toMemo(stored: StoredMemo): Memo {
+  const { file: _file, ...memo } = stored
+  void _file
+  return memo
+}
+
+/** 转成对外形状：评论只保留摘要。 */
+function toReview(stored: StoredReview): Review {
+  const { body: _body, file: _file, ...review } = stored
+  void _body
+  void _file
+  return review
+}
+
+/** 任务的全部协作记录（按时间升序）。 */
+export async function listActivity(taskId: string): Promise<TaskActivity> {
+  const index = await readIndex()
+  const byTime = <T extends { createdAt: string }>(items: T[]): T[] =>
+    [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+
+  return {
+    memos: byTime(index.memos.filter((memo) => memo.taskId === taskId)).map(toMemo),
+    submissions: byTime(index.submissions.filter((item) => item.taskId === taskId)),
+    reviews: byTime(index.reviews.filter((item) => item.taskId === taskId)).map(toReview),
+  }
+}
+
+/** 全量协作记录快照（含正文路径），供上下文地图重建使用。 */
+export async function activitySnapshot(): Promise<{
+  memos: StoredMemo[]
+  reviews: StoredReview[]
+  submissions: Submission[]
+}> {
+  const index = await readIndex()
+  return { memos: index.memos, reviews: index.reviews, submissions: index.submissions }
+}
+
+/** 新建备忘录：正文写入 Memo 文件夹。 */
+export async function createMemo(input: MemoCreateInput): Promise<Memo> {
+  const title = input.title.trim()
+  const body = input.body.trim()
+  if (title.length === 0) throw new Error('备忘录标题不能为空')
+  if (body.length === 0) throw new Error('备忘录内容不能为空')
+
+  return enqueue(async () => {
+    const id = crypto.randomUUID()
+    const now = new Date().toISOString()
+    const file = `${MEMO_DIR}/${id}.md`
+    await writeText(bodyPath(MEMO_DIR, id), body)
+
+    const stored: StoredMemo = {
+      id,
+      taskId: input.taskId,
+      title,
+      summary: summarizeMarkdown(body),
+      actor: input.actor,
+      createdAt: now,
+      updatedAt: now,
+      file,
+    }
+    const index = await readIndex()
+    index.memos.push(stored)
+    await writeIndex(index)
+    return toMemo(stored)
+  })
+}
+
+/** 更新备忘录标题与正文。 */
+export async function updateMemo(input: MemoUpdateInput): Promise<Memo> {
+  const title = input.title.trim()
+  const body = input.body.trim()
+  if (title.length === 0) throw new Error('备忘录标题不能为空')
+  if (body.length === 0) throw new Error('备忘录内容不能为空')
+
+  return enqueue(async () => {
+    const index = await readIndex()
+    const current = index.memos.find((memo) => memo.id === input.id)
+    if (!current) throw new Error('备忘录不存在或已被删除')
+
+    await writeText(bodyPath(MEMO_DIR, current.id), body)
+    current.title = title
+    current.summary = summarizeMarkdown(body)
+    current.updatedAt = new Date().toISOString()
+    await writeIndex(index)
+    return toMemo(current)
+  })
+}
+
+/** 读取备忘录正文（URI 加载入口）。 */
+export async function readMemoBody(id: string): Promise<string> {
+  const index = await readIndex()
+  const memo = index.memos.find((item) => item.id === id)
+  if (!memo) throw new Error('备忘录不存在或已被删除')
+  return readFile(bodyPath(MEMO_DIR, memo.id), 'utf8')
+}
+
+/** 新增提交记录。 */
+export async function createSubmission(input: SubmissionCreateInput): Promise<Submission> {
+  if (input.actor.name.trim().length === 0) throw new Error('请填写提交人')
+
+  return enqueue(async () => {
+    const submission: Submission = {
+      id: crypto.randomUUID(),
+      taskId: input.taskId,
+      actor: input.actor,
+      hash: input.hash.trim(),
+      machine: input.machine.trim(),
+      note: input.note.trim(),
+      createdAt: new Date().toISOString(),
+    }
+    const index = await readIndex()
+    index.submissions.push(submission)
+    await writeIndex(index)
+    return submission
+  })
+}
+
+/** 新增评论：详细评论写入 Review 文件夹。 */
+export async function createReview(input: ReviewCreateInput): Promise<Review> {
+  const body = input.body.trim()
+  if (body.length === 0) throw new Error('评论内容不能为空')
+  const rating = Math.min(5, Math.max(1, Math.round(input.rating)))
+  const kind: ReviewKind = input.kind
+
+  return enqueue(async () => {
+    const id = crypto.randomUUID()
+    const now = new Date().toISOString()
+    let file: string | null = null
+    if (kind === 'detail') {
+      file = `${REVIEW_DIR}/${id}.md`
+      await writeText(bodyPath(REVIEW_DIR, id), body)
+    }
+
+    const stored: StoredReview = {
+      id,
+      taskId: input.taskId,
+      actor: input.actor,
+      rating,
+      kind,
+      summary: summarizeMarkdown(body),
+      createdAt: now,
+      body: kind === 'short' ? body : null,
+      file,
+    }
+    const index = await readIndex()
+    index.reviews.push(stored)
+    await writeIndex(index)
+    return toReview(stored)
+  })
+}
+
+/** 读取评论正文：简短评论内联，详细评论读文件。 */
+export async function readReviewBody(id: string): Promise<string> {
+  const index = await readIndex()
+  const review = index.reviews.find((item) => item.id === id)
+  if (!review) throw new Error('评论不存在或已被删除')
+  if (review.file === null) return review.body ?? review.summary
+  return readFile(bodyPath(REVIEW_DIR, review.id), 'utf8')
+}
+
+/** 删除单条协作记录并清理正文文件；返回所属任务 id 供实时事件使用。 */
+export async function deleteActivity(kind: ActivityKind, id: string): Promise<string> {
+  return enqueue(async () => {
+    const index = await readIndex()
+    let taskId = ''
+
+    if (kind === 'memo') {
+      const memo = index.memos.find((item) => item.id === id)
+      if (!memo) throw new Error('备忘录不存在或已被删除')
+      taskId = memo.taskId
+      await removeFileIfExists(join(getDataDir(), memo.file))
+      index.memos = index.memos.filter((item) => item.id !== id)
+    } else if (kind === 'review') {
+      const review = index.reviews.find((item) => item.id === id)
+      if (!review) throw new Error('评论不存在或已被删除')
+      taskId = review.taskId
+      if (review.file !== null) await removeFileIfExists(join(getDataDir(), review.file))
+      index.reviews = index.reviews.filter((item) => item.id !== id)
+    } else {
+      const submission = index.submissions.find((item) => item.id === id)
+      if (!submission) throw new Error('提交记录不存在或已被删除')
+      taskId = submission.taskId
+      index.submissions = index.submissions.filter((item) => item.id !== id)
+    }
+
+    await writeIndex(index)
+    return taskId
+  })
+}
+
+/** 查询一条协作记录所属的任务 id（访问控制与删除前校验用）。 */
+export async function activityTaskId(kind: ActivityKind, id: string): Promise<string | null> {
+  const index = await readIndex()
+  if (kind === 'memo') return index.memos.find((item) => item.id === id)?.taskId ?? null
+  if (kind === 'review') return index.reviews.find((item) => item.id === id)?.taskId ?? null
+  return index.submissions.find((item) => item.id === id)?.taskId ?? null
+}
+
+/** 删除某个任务的全部协作记录；任务删除时联动调用。 */
+export async function deleteActivityForTask(taskId: string): Promise<void> {
+  return enqueue(async () => {
+    const index = await readIndex()
+    const memos = index.memos.filter((item) => item.taskId === taskId)
+    const reviews = index.reviews.filter((item) => item.taskId === taskId)
+    const submissions = index.submissions.filter((item) => item.taskId === taskId)
+    if (memos.length === 0 && reviews.length === 0 && submissions.length === 0) return
+
+    for (const memo of memos) await removeFileIfExists(join(getDataDir(), memo.file))
+    for (const review of reviews) {
+      if (review.file !== null) await removeFileIfExists(join(getDataDir(), review.file))
+    }
+
+    index.memos = index.memos.filter((item) => item.taskId !== taskId)
+    index.reviews = index.reviews.filter((item) => item.taskId !== taskId)
+    index.submissions = index.submissions.filter((item) => item.taskId !== taskId)
+    await writeIndex(index)
+  })
+}

@@ -1,0 +1,10 @@
+mutation UpdateProjectOverview($projectId: ID!, $overview: String!) {
+  updateProjectOverview(projectId: $projectId, overview: $overview) {
+    id
+    name
+    areaId
+    description
+    overview
+    createdAt
+  }
+}

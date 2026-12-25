@@ -1,0 +1,27 @@
+mutation CreateTask($input: CreateTaskInput!) {
+  createTask(input: $input) {
+    id
+    title
+    notes
+    bucket
+    status
+    priority
+    projectId
+    dueDate
+    tags
+    pinned
+    createdAt
+    assigneeId
+    reporterId
+    version
+    updatedAt
+    blockedBy
+    blockers
+    team {
+      role
+      assignee
+      kind
+      modelId
+    }
+  }
+}

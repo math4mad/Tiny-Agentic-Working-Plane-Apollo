@@ -1,0 +1,33 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { fileURLToPath, URL } from 'node:url'
+
+/** Vite 配置：React 插件、Tailwind v4 插件，以及 `@/*` 路径别名。 */
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  server: {
+    // 浏览器经 Vite 开发服务器同源访问 Node Apollo Server。
+    proxy: {
+      '/graphql': {
+        target: 'http://127.0.0.1:4000',
+        changeOrigin: true,
+        ws: true,
+      },
+      // 附件浏览 / 下载与项目附件 ZIP 导出由 Node 服务提供，开发模式同源代理。
+      '/attachments': {
+        target: 'http://127.0.0.1:4000',
+        changeOrigin: true,
+      },
+      '^/projects/[^/]+/attachments/export': {
+        target: 'http://127.0.0.1:4000',
+        changeOrigin: true,
+      },
+    },
+  },
+})

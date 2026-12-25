@@ -1,0 +1,15 @@
+mutation CreateSubmission($input: SubmissionCreateInput!) {
+  createSubmission(input: $input) {
+    id
+    taskId
+    actor {
+      kind
+      name
+      modelId
+    }
+    hash
+    machine
+    note
+    createdAt
+  }
+}
