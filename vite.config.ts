@@ -12,6 +12,8 @@ export default defineConfig({
     },
   },
   server: {
+    // 允许经 Tailscale Serve / MagicDNS（*.ts.net）反代访问开发服务器（默认只允许 localhost）。
+    allowedHosts: ['.ts.net'],
     // 浏览器经 Vite 开发服务器同源访问 Node Apollo Server。
     proxy: {
       '/graphql': {

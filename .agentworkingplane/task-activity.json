@@ -506,6 +506,21 @@
       "createdAt": "2026-12-25T08:27:32.959Z",
       "body": null,
       "file": "Review/c043bf5a-df7d-4c32-9762-7e01222ebb46.md"
+    },
+    {
+      "id": "4d75746b-d636-4e86-9a4d-f52e29056178",
+      "taskId": "68569c35-4703-4e95-8f22-f4b0b338da6b",
+      "actor": {
+        "kind": "human",
+        "name": "chora",
+        "modelId": null
+      },
+      "rating": 5,
+      "kind": "short",
+      "summary": "m1 16 256 打开页面, 创建用户正常. 通过",
+      "createdAt": "2026-12-25T08:58:45.449Z",
+      "body": "m1-16-256 打开页面, 创建用户正常.  通过",
+      "file": null
     }
   ]
 }

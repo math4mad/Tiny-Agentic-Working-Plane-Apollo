@@ -1,7 +1,27 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T08:27:03.957Z",
+  "generatedAt": "2026-12-25T08:56:23.012Z",
   "entries": [
+    {
+      "id": "task:68569c35-4703-4e95-8f22-f4b0b338da6b",
+      "kind": "task-note",
+      "taskId": "68569c35-4703-4e95-8f22-f4b0b338da6b",
+      "title": "通过TailScale提供远程服务",
+      "summary": "背景与目标 本地部署服务器 功能描述 通过TailScale 的 VPN 为注册机器提供web服务 验收标准 在 m1 16 256机器 登录页面， 创建用户， 加入工作区",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/68569c35-4703-4e95-8f22-f4b0b338da6b",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T08:51:54.059Z"
+    },
+    {
+      "id": "review:c043bf5a-df7d-4c32-9762-7e01222ebb46",
+      "kind": "review",
+      "taskId": "68279a03-4d6b-42e4-8933-80bc458ee82e",
+      "title": "reviewer-agent 的 3 分评论",
+      "summary": "评分：3/5 审查范围 依据的上下文 ：任务卡 68279a03 （仅含一句「参照 Tiny Agentic Working Plane，实现 Web 内 ch…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/68279a03-4d6b-42e4-8933-80bc458ee82e/review/c043bf5a-df7d-4c32-9762-7e01222ebb46",
+      "path": "Review/c043bf5a-df7d-4c32-9762-7e01222ebb46.md",
+      "updatedAt": "2026-12-25T08:27:32.959Z"
+    },
     {
       "id": "task:2415688a-9c58-4b72-9184-fdb98731e60c",
       "kind": "task-note",

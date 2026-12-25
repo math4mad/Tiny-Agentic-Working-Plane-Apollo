@@ -1,5 +1,32 @@
 [
   {
+    "id": "68569c35-4703-4e95-8f22-f4b0b338da6b",
+    "title": "通过TailScale提供远程服务",
+    "notes": "## 背景与目标\n本地部署服务器\n\n## 功能描述\n通过TailScale 的 VPN  为注册机器提供web服务\n\n## 验收标准\n\n- 在 m1-16-256机器 登录页面， 创建用户， 加入工作区\n-",
+    "bucket": "inbox",
+    "status": "open",
+    "priority": "medium",
+    "projectId": "project-working-plane",
+    "proposalId": null,
+    "dueDate": null,
+    "tags": [
+      "Feature"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-25T08:51:54.059Z",
+    "completedAt": null,
+    "team": [],
+    "assigneeId": null,
+    "reporterId": "95f3777c-f3aa-436d-9365-24b0a2789f89",
+    "version": 1,
+    "updatedAt": "2026-12-25T08:51:54.059Z",
+    "claimedBy": null,
+    "claimedAt": null,
+    "blockedBy": [],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
     "id": "2415688a-9c58-4b72-9184-fdb98731e60c",
     "title": "chat 还是有问题",
     "notes": "## 问题描述\n\n![SCR-20261225-oiwz.png](/attachments/b93a001d-9848-4d85-b76f-c31cb8ddd8f7)\n## 复现步骤\n1. \n2. \n\n## 期望结果\n\n\n## 实际结果",
