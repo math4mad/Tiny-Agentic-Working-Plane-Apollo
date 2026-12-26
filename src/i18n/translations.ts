@@ -988,6 +988,147 @@ export const en = {
   '该文件类型不支持在线预览，可导入为项目附件后查看。':
     'Preview is not available for this file type; import it as a project attachment to view it.',
   '没有匹配「{{query}}」的本地文件。': 'No local files match “{{query}}”.',
+  'Agent Fleet': 'Agent Fleet',
+  'Agent Token': 'Agent Token',
+  'Agent 运行看板': 'Agent Run Dashboard',
+  'Agent 运行（24h）': 'Agent runs (24h)',
+  'Token 已吊销': 'Token revoked',
+  'append-only 审计记录（按时间倒序）；不包含密码、临时密码、Token 明文或 API Key。':
+    'Append-only audit records (newest first); contains no passwords, temporary passwords, token plaintext or API keys.',
+  '{{n}} 个 Token': '{{n}} token(s)',
+  '{{n}} 个账号': '{{n}} account(s)',
+  '{{sessions}} 会话 · {{workspaces}} 工作区 · {{tokens}} Token':
+    '{{sessions}} sessions · {{workspaces}} workspaces · {{tokens}} tokens',
+  '「{{username}}」的临时密码仅显示一次，请立即交给账号持有人并提示其尽快修改。':
+    'The temporary password for “{{username}}” is shown only once. Give it to the account holder now and ask them to change it promptly.',
+  '上一页': 'Previous',
+  '下一页': 'Next',
+  '仅实例所有者可修改实例设置（当前账号只读）。':
+    'Only an instance owner can change instance settings (read-only for this account).',
+  '仅工作区所有者或管理员可修改策略；当前账号为只读查看。':
+    'Only workspace owners or admins can change the policy; this account has read-only access.',
+  '保存实例设置': 'Save instance settings',
+  '保存策略': 'Save policy',
+  '修改角色（仅所有者）、禁用/启用、强制下线与重置密码；管理员不能操作实例所有者。':
+    'Change role (owner only), disable/enable, force logout and reset password; admins cannot act on instance owners.',
+  '共 {{n}} 条': '{{n}} record(s)',
+  '关闭注册': 'Close registration',
+  '列出全部工作区的所有者、成员与 Token 计数；不读取任务、备忘录或附件正文。':
+    'Lists owners, members and token counts for every workspace; does not read tasks, memos or attachment contents.',
+  '创建人': 'Created by',
+  '只有工作区所有者或管理员可以创建 Agent Token':
+    'Only workspace owners or admins can create Agent tokens',
+  '只有工作区所有者或管理员可以创建或吊销 Agent Token；你仍可查看当前列表。':
+    'Only workspace owners or admins can create or revoke Agent tokens; you can still view the current list.',
+  '启用': 'Enable',
+  '复制临时密码': 'Copy temporary password',
+  '失败 / 取消': 'Failed / cancelled',
+  '实例所有者': 'Instance owner',
+  '实例概览': 'Instance overview',
+  '实例管理员': 'Instance admin',
+  '实例级聚合指标；默认不读取任何工作区私有内容。':
+    'Instance-level aggregate metrics; does not read private workspace content by default.',
+  '实例角色': 'Instance role',
+  '实例设置': 'Instance settings',
+  '实例设置已保存': 'Instance settings saved',
+  '审计日志': 'Audit log',
+  '尚未保存工作区策略：高风险工具审批仅由实例环境变量决定；保存后将与实例上限取交集。':
+    'No workspace policy saved yet: high-risk tool approvals are controlled by instance environment variables only; once saved, workspace settings are intersected with instance limits.',
+  '工作区 Agent 策略': 'Workspace Agent policy',
+  '工作区 Agent 策略已保存': 'Workspace Agent policy saved',
+  '工作区已归档': 'Workspace archived',
+  '工作区已恢复': 'Workspace restored',
+  '工作区最近 30 天运行统计（累计计数，不受最近 200 条运行记录上限影响）。':
+    'Workspace run statistics for the last 30 days (cumulative totals, unaffected by the 200-run history cap).',
+  '工作区默认模型（留空继承实例默认）':
+    'Workspace default model (leave blank to inherit instance default)',
+  '工作区（仅元数据）': 'Workspaces (metadata only)',
+  '工具审批：实例上限（WORKING_PLANE_AGENT_APPROVED_TOOLS）':
+    'Tool approvals: instance limit (WORKING_PLANE_AGENT_APPROVED_TOOLS)',
+  '已强制下线': 'Sessions revoked',
+  '已禁用': 'Disabled',
+  '开放注册': 'Open registration',
+  '强制下线': 'Force logout',
+  '归档': 'Archive',
+  '归档当前工作区': 'Archive current workspace',
+  '当前工作区成员（{{n}}）': 'Current workspace members ({{n}})',
+  '当前工作区相关管理动作（成员角色、所有权、归档、Agent 策略、Token 等）。':
+    'Management actions for the current workspace (member roles, ownership, archiving, Agent policy, tokens, etc.).',
+  '总 Token': 'Total tokens',
+  '恢复': 'Restore',
+  '成功率': 'Success rate',
+  '成员 / 管理员': 'Member / admin',
+  '成员已移除': 'Member removed',
+  '成员角色已更新': 'Member role updated',
+  '所有权已转让': 'Ownership transferred',
+  '所有者': 'Owner',
+  '按动作过滤（精确匹配）': 'Filter by action (exact match)',
+  '按日（最近 14 天）': 'By day (last 14 days)',
+  '按模型': 'By model',
+  '按角色': 'By role',
+  '控制注册策略与新账号是否自动加入默认工作区；仅实例所有者可修改。':
+    'Controls registration policy and whether new accounts auto-join the default workspace; only instance owners can change this.',
+  '操作': 'Actions',
+  '操作失败': 'Operation failed',
+  '新账号自动加入默认工作区': 'Auto-join default workspace for new accounts',
+  '暂无审计记录': 'No audit records',
+  '暂无数据': 'No data',
+  '暂无运行记录': 'No runs yet',
+  '最近使用': 'Last used',
+  '最近活跃': 'Last active',
+  '最近运行': 'Recent runs',
+  '本工作区审计': 'Workspace audit log',
+  '模型': 'Model',
+  '模型 allowlist、默认 / 角色模型、角色步数上限、禁用角色与工具审批；空 allowlist 表示继承实例可用模型。':
+    'Model allowlist, default/role models, per-role step limits, disabled roles and tool approvals; an empty allowlist inherits the instance available models.',
+  '模型 allowlist（每行一个 provider/model；留空继承实例）':
+    'Model allowlist (one provider/model per line; blank inherits instance)',
+  '模型配置（只读）': 'Model configuration (read-only)',
+  '正常': 'Active',
+  '步数': 'Steps',
+  '注册策略': 'Registration policy',
+  '确认为该账号生成一次性临时密码？其全部会话将立即失效。':
+    'Generate a one-time temporary password for this account? All of its sessions will be revoked immediately.',
+  '确认修改该账号的实例角色？': "Change this account's instance role?",
+  '确认吊销 Agent Token「{{name}}」？吊销后使用该 Token 的调用将立即失败。':
+    'Revoke Agent token “{{name}}”? Calls using this token will fail immediately.',
+  '确认将「{{name}}」移出当前工作区？':
+    'Remove “{{name}}” from the current workspace?',
+  '确认将工作区所有权转让给「{{name}}」？转让后你将成为普通成员。':
+    'Transfer workspace ownership to “{{name}}”? You will become a regular member afterwards.',
+  '确认强制下线该账号的全部会话？': 'Force logout all sessions of this account?',
+  '确认归档当前工作区？归档后成员将无法切换进入，可由所有者或实例管理员恢复。':
+    'Archive the current workspace? Members will no longer be able to switch into it; the owner or an instance admin can restore it.',
+  '确认归档该工作区？归档后成员将无法切换进入，可随时恢复。':
+    'Archive this workspace? Members will no longer be able to switch into it; it can be restored at any time.',
+  '确认恢复该工作区？': 'Restore this workspace?',
+  '确认禁用该账号？禁用后其会话将立即失效。':
+    'Disable this account? Its sessions will be revoked immediately.',
+  '确认重新启用该账号？': 'Re-enable this account?',
+  '禁用': 'Disable',
+  '禁用账号': 'Disable account',
+  '管理员': 'Admin',
+  '耗时': 'Duration',
+  '角色': 'Role',
+  '角色已更新': 'Role updated',
+  '角色配置（模型 / 步数上限 / 禁用）':
+    'Role configuration (model / step limit / disabled)',
+  '账号': 'Account',
+  '账号已启用': 'Account enabled',
+  '账号已禁用': 'Account disabled',
+  '账号数': 'Accounts',
+  '账号管理': 'Account management',
+  '跨工作区 Agent Token 元数据；创建人已禁用或已离开工作区的 Token 会标记为「需复核」。':
+    'Cross-workspace Agent token metadata; tokens whose creator is disabled or has left the workspace are marked “Needs review”.',
+  '转让所有权': 'Transfer ownership',
+  '运行次数': 'Runs',
+  '重置密码': 'Reset password',
+  '需复核': 'Needs review',
+  '需复核 Token': 'Tokens needing review',
+  '默认工作区不可归档': 'The default workspace cannot be archived',
+  '（已配置）': '(configured)',
+  '（未放行任何高风险工具）': '(no high-risk tools approved)',
+  '（未配置）': '(not configured)',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

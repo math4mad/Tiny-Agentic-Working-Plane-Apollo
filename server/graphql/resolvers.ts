@@ -4,30 +4,55 @@ import type { Task } from '../../src/domain/task'
 import type { TaskDraft } from '../../src/domain/task'
 import {
   findUserByUsername,
+  forceLogoutUser,
   listUsers,
   login,
   logout,
   register,
+  resetUserPassword,
+  setUserDisabled,
+  updateUserRole,
+  type UserRole,
 } from '../auth'
 import {
   createAgentToken,
   listAgents,
   revokeAgentToken,
 } from '../agents'
+import { appendAuditEvent, auditActorFromUser, listAuditEvents } from '../audit'
 import type { GraphQLContext } from '../context'
+import {
+  getInstanceAgentTokens,
+  getInstanceAuditLog,
+  getInstanceOverview,
+  getInstanceUsers,
+  getInstanceWorkspaces,
+  revokeInstanceAgentToken,
+} from '../instance'
+import {
+  getInstanceSettings,
+  updateInstanceSettings,
+  type RegistrationMode,
+} from '../instanceSettings'
 import {
   ACTIVITY_CHANGED,
   TASK_CHANGED,
   WORKSPACE_ORG_CHANGED,
+  isInstanceAdminRole,
   publishActivityChange,
   publishTaskChange,
   publishWorkspaceOrgChange,
+  requireAccount,
   requireHttp,
+  requireInstanceAdmin,
+  requireInstanceOwner,
   requirePrincipal,
   requireUser,
   requireVisibleProject,
   requireVisibleTarget,
   requireVisibleTask,
+  requireWorkspaceAdminView,
+  requireWorkspaceManager,
   toListQuery,
   type ActivityChangePayload,
   type TasksArgs,
@@ -79,10 +104,17 @@ import {
 import { workspaceInfo } from '../storage'
 import {
   addMemberByUsername,
+  canManageWorkspace,
   createWorkspace,
   getWorkspaceMemberIds,
+  getWorkspaceRecord,
   joinDefaultWorkspace,
   listWorkspacesForUser,
+  removeWorkspaceMember,
+  setWorkspaceArchived,
+  transferWorkspaceOwnership,
+  updateWorkspaceMemberRole,
+  type WorkspaceRecord,
 } from '../workspaces'
 import {
   blockersForTask,
@@ -112,9 +144,97 @@ import {
   runPlanAgent,
 } from '../agent/runtime'
 import { getAgentRunRecord } from '../agent/runs'
+import { instanceEnvApprovedTools } from '../agent/approval'
+import {
+  getWorkspaceAgentPolicyState,
+  updateWorkspaceAgentPolicy,
+  type WorkspaceAgentPolicy,
+  type WorkspaceAgentPolicyInput,
+} from '../agent/policy'
+import { getWorkspaceAgentStats } from '../agent/stats'
+import { validateTeamInput } from '../agent/team'
+
+/** 把内部工作区记录映射为 GraphQL WorkspaceSummary。 */
+function toWorkspaceSummary(record: WorkspaceRecord) {
+  return {
+    id: record.id,
+    name: record.name,
+    isDefault: record.isDefault,
+    ownerId: record.ownerId,
+    createdAt: record.createdAt,
+    admins: record.admins,
+    archivedAt: record.archivedAt,
+  }
+}
+
+/** 把内部工作区 Agent 策略映射为 GraphQL WorkspaceAgentPolicy。 */
+function toGraphQLAgentPolicy(exists: boolean, policy: WorkspaceAgentPolicy) {
+  return {
+    exists,
+    allowedModels: policy.allowedModels,
+    defaultModel: policy.defaultModel,
+    roleModels: Object.entries(policy.roleModels).map(([role, model]) => ({
+      role,
+      model: model ?? '',
+    })),
+    roleMaxSteps: Object.entries(policy.roleMaxSteps).map(([role, maxSteps]) => ({
+      role,
+      maxSteps: maxSteps ?? 0,
+    })),
+    disabledRoles: policy.disabledRoles,
+    approvedTools: policy.approval.approvedTools,
+    perRoleApprovedTools: Object.entries(policy.approval.perRole).map(([role, tools]) => ({
+      role,
+      tools: tools ?? [],
+    })),
+    instanceApprovedTools: [...instanceEnvApprovedTools()].sort(),
+  }
+}
+
+/** 校验任务 Team 输入（模型 provider + Agent 显示名不得与人类重名）。 */
+async function assertTaskTeamValid(team: TaskDraft['team'] | null | undefined): Promise<void> {
+  if (team === undefined || team === null || !Array.isArray(team)) return
+  const humans = await listUsers()
+  const normalized = team.map((entry) => ({
+    role: entry.role,
+    assignee: entry.assignee,
+    kind: entry.kind ?? 'human',
+    modelId: entry.modelId ?? null,
+  }))
+  try {
+    validateTeamInput(normalized, humans)
+  } catch (cause) {
+    throw new GraphQLError(cause instanceof Error ? cause.message : String(cause), {
+      extensions: { code: 'BAD_USER_INPUT' },
+    })
+  }
+}
+
+/** 把服务层校验错误包装为 GraphQL 错误，保留可读消息。 */
+function toGraphQLError(cause: unknown, code = 'BAD_USER_INPUT'): GraphQLError {
+  if (cause instanceof GraphQLError) return cause
+  return new GraphQLError(cause instanceof Error ? cause.message : String(cause), {
+    extensions: { code },
+  })
+}
 
 export const resolvers = {
   Upload: GraphQLUpload,
+  User: {
+    isInstanceAdmin: (user: { role?: UserRole | null; isInstanceAdmin?: boolean }) =>
+      typeof user.isInstanceAdmin === 'boolean'
+        ? user.isInstanceAdmin
+        : isInstanceAdminRole(user.role),
+  },
+  Agent: {
+    ownerless: (agent: { ownerless?: boolean }) => agent.ownerless === true,
+  },
+  AgentRunRecord: {
+    policySnapshot: (record: { policySnapshot?: Record<string, unknown> | null }) =>
+      record.policySnapshot === undefined || record.policySnapshot === null
+        ? null
+        : JSON.stringify(record.policySnapshot),
+  },
   ContextEntry: {
     // 领域层的 'task-note' 映射为合法 GraphQL 枚举值 task_note。
     kind: (entry: { kind: string }) =>
@@ -147,7 +267,7 @@ export const resolvers = {
         : null,
   },
   Query: {
-    me: (_parent: unknown, _args: unknown, context: GraphQLContext) => context.user,
+    me: (_parent: unknown, _args: unknown, context: GraphQLContext) => context.account,
     users: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
       const [allUsers, memberIds] = await Promise.all([
@@ -158,18 +278,32 @@ export const resolvers = {
     },
     agents: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requireUser(context)
-      return listAgents()
+      const [agents, record, allUsers] = await Promise.all([
+        listAgents(),
+        getWorkspaceRecord(context.workspaceId),
+        listUsers(),
+      ])
+      const usersById = new Map(allUsers.map((user) => [user.id, user]))
+      return agents.map((agent) => {
+        const creator = usersById.get(agent.createdBy)
+        const ownerless =
+          record === null ||
+          !record.members.includes(agent.createdBy) ||
+          creator === undefined ||
+          creator.disabledAt !== null
+        return { ...agent, ownerless }
+      })
     },
-    myWorkspaces: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    myWorkspaces: async (
+      _parent: unknown,
+      args: { includeArchived?: boolean | null },
+      context: GraphQLContext,
+    ) => {
       const user = requireUser(context)
-      const records = await listWorkspacesForUser(user.id)
-      return records.map((record) => ({
-        id: record.id,
-        name: record.name,
-        isDefault: record.isDefault,
-        ownerId: record.ownerId,
-        createdAt: record.createdAt,
-      }))
+      const records = await listWorkspacesForUser(user.id, {
+        includeArchived: args.includeArchived === true,
+      })
+      return records.map(toWorkspaceSummary)
     },
     workspaceOrg: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
@@ -325,6 +459,78 @@ export const resolvers = {
       await requireVisibleTarget(record.taskId, context)
       return getAgentRunTrace(args.runId)
     },
+    // —— 实例管理（实例所有者 / 实例管理员） ——
+    instanceOverview: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requireInstanceAdmin(context)
+      return getInstanceOverview()
+    },
+    instanceUsers: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requireInstanceAdmin(context)
+      return getInstanceUsers()
+    },
+    instanceWorkspaces: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requireInstanceAdmin(context)
+      return getInstanceWorkspaces()
+    },
+    instanceAgentTokens: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requireInstanceAdmin(context)
+      return getInstanceAgentTokens()
+    },
+    instanceAuditLog: async (
+      _parent: unknown,
+      args: {
+        action?: string | null
+        workspaceId?: string | null
+        targetId?: string | null
+        limit?: number | null
+        offset?: number | null
+      },
+      context: GraphQLContext,
+    ) => {
+      requireInstanceAdmin(context)
+      return getInstanceAuditLog({
+        action: args.action ?? null,
+        workspaceId: args.workspaceId ?? null,
+        targetId: args.targetId ?? null,
+        limit: args.limit ?? null,
+        offset: args.offset ?? null,
+      })
+    },
+    instanceSettings: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requireInstanceAdmin(context)
+      return getInstanceSettings()
+    },
+    // —— 工作区 Agent 策略 / 看板 / 审计 ——
+    workspaceAgentPolicy: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      await requireWorkspaceAdminView(context)
+      const state = await getWorkspaceAgentPolicyState()
+      return toGraphQLAgentPolicy(state.exists, state.policy)
+    },
+    workspaceAgentStats: async (
+      _parent: unknown,
+      args: { days?: number | null },
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceAdminView(context)
+      const [stats, recentRuns] = await Promise.all([
+        getWorkspaceAgentStats({ days: args.days ?? null }),
+        listAgentRunRecords(null, 20),
+      ])
+      return { ...stats, recentRuns }
+    },
+    workspaceAuditLog: async (
+      _parent: unknown,
+      args: { action?: string | null; limit?: number | null; offset?: number | null },
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceAdminView(context)
+      return listAuditEvents({
+        action: args.action ?? null,
+        workspaceId: context.workspaceId,
+        limit: args.limit ?? null,
+        offset: args.offset ?? null,
+      })
+    },
   },
   Mutation: {
     register: async (
@@ -334,7 +540,15 @@ export const resolvers = {
     ) => {
       const { res } = requireHttp(context)
       const user = await register(args.input, res)
-      await joinDefaultWorkspace(user.id)
+      const settings = await getInstanceSettings()
+      if (settings.autoJoinDefaultWorkspace) await joinDefaultWorkspace(user.id)
+      await appendAuditEvent({
+        actor: auditActorFromUser(user),
+        action: 'user.registered',
+        targetType: 'user',
+        targetId: user.id,
+        detail: `注册账号 ${user.username}`,
+      })
       return { user }
     },
     login: async (
@@ -344,7 +558,8 @@ export const resolvers = {
     ) => {
       const { res } = requireHttp(context)
       const user = await login(args.input, res)
-      await joinDefaultWorkspace(user.id)
+      const settings = await getInstanceSettings()
+      if (settings.autoJoinDefaultWorkspace) await joinDefaultWorkspace(user.id)
       return { user }
     },
     logout: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
@@ -363,16 +578,49 @@ export const resolvers = {
       },
       context: GraphQLContext,
     ) => {
-      const user = requireUser(context)
-      return createAgentToken(args.input, user.id)
+      const account = requireAccount(context)
+      const record = await getWorkspaceRecord(context.workspaceId)
+      if (!record || !canManageWorkspace(record, account.id)) {
+        throw new GraphQLError('只有工作区所有者或管理员可以创建 Agent Token', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      const payload = await createAgentToken(args.input, account.id)
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'agent_token.created',
+        targetType: 'agent_token',
+        targetId: payload.agent.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${payload.agent.name}; scopes=${payload.agent.scopes.join(',')}`,
+      })
+      return { ...payload, agent: { ...payload.agent, ownerless: false } }
     },
     revokeAgentToken: async (
       _parent: unknown,
       args: { id: string },
       context: GraphQLContext,
     ) => {
-      requireUser(context)
-      return revokeAgentToken(args.id)
+      const account = requireAccount(context)
+      const record = await getWorkspaceRecord(context.workspaceId)
+      const canManage = record !== null && canManageWorkspace(record, account.id)
+      if (!canManage && !isInstanceAdminRole(account.role)) {
+        throw new GraphQLError('只有工作区所有者、管理员或实例管理员可以吊销 Agent Token', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      const revoked = await revokeAgentToken(args.id)
+      if (revoked) {
+        await appendAuditEvent({
+          actor: auditActorFromUser(account),
+          action: 'agent_token.revoked',
+          targetType: 'agent_token',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+          detail: canManage ? '工作区管理者吊销 Agent Token' : '实例管理员应急吊销 Agent Token',
+        })
+      }
+      return revoked
     },
     createTask: async (
       _parent: unknown,
@@ -380,6 +628,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
+      await assertTaskTeamValid(args.input.team)
       const task = await createTask(
         {
           ...args.input,
@@ -398,6 +647,7 @@ export const resolvers = {
     ) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
       const { id, expectedVersion, ...patch } = args.input
+      await assertTaskTeamValid(patch.team)
       const previous = await requireVisibleTask(id, context)
       const task = await updateTask(id, patch, { expectedVersion: expectedVersion ?? undefined })
       if (previous.status !== task.status) {
@@ -536,30 +786,252 @@ export const resolvers = {
       args: { input: { name: string } },
       context: GraphQLContext,
     ) => {
-      const user = requireUser(context)
-      const record = await createWorkspace(args.input, user.id)
-      return {
-        id: record.id,
-        name: record.name,
-        isDefault: record.isDefault,
-        ownerId: record.ownerId,
-        createdAt: record.createdAt,
-      }
+      const account = requireAccount(context)
+      const record = await createWorkspace(args.input, account.id)
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'workspace.created',
+        targetType: 'workspace',
+        targetId: record.id,
+        workspaceId: record.id,
+        detail: `name=${record.name}`,
+      })
+      return toWorkspaceSummary(record)
     },
     addWorkspaceMember: async (
       _parent: unknown,
       args: { workspaceId: string; username: string },
       context: GraphQLContext,
     ) => {
-      const user = requireUser(context)
+      const account = requireAccount(context)
       const target = await findUserByUsername(args.username)
-      const record = await addMemberByUsername(args.workspaceId, user.id, target?.id ?? null)
-      return {
-        id: record.id,
-        name: record.name,
-        isDefault: record.isDefault,
-        ownerId: record.ownerId,
-        createdAt: record.createdAt,
+      const record = await addMemberByUsername(args.workspaceId, account.id, target?.id ?? null)
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'workspace.member_added',
+        targetType: 'workspace_member',
+        targetId: target?.id ?? args.username,
+        workspaceId: args.workspaceId,
+        detail: `添加成员 ${args.username}`,
+      })
+      return toWorkspaceSummary(record)
+    },
+    updateWorkspaceMemberRole: async (
+      _parent: unknown,
+      args: { workspaceId: string; userId: string; role: 'admin' | 'member' },
+      context: GraphQLContext,
+    ) => {
+      const account = requireAccount(context)
+      const record = await updateWorkspaceMemberRole(
+        args.workspaceId,
+        account.id,
+        args.userId,
+        args.role,
+      )
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'workspace.member_role_changed',
+        targetType: 'workspace_member',
+        targetId: args.userId,
+        workspaceId: args.workspaceId,
+        detail: `成员角色设置为 ${args.role}`,
+      })
+      return toWorkspaceSummary(record)
+    },
+    removeWorkspaceMember: async (
+      _parent: unknown,
+      args: { workspaceId: string; userId: string },
+      context: GraphQLContext,
+    ) => {
+      const account = requireAccount(context)
+      const record = await removeWorkspaceMember(args.workspaceId, account.id, args.userId)
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'workspace.member_removed',
+        targetType: 'workspace_member',
+        targetId: args.userId,
+        workspaceId: args.workspaceId,
+        detail: `移除成员 ${args.userId}`,
+      })
+      return toWorkspaceSummary(record)
+    },
+    transferWorkspaceOwnership: async (
+      _parent: unknown,
+      args: { workspaceId: string; newOwnerId: string },
+      context: GraphQLContext,
+    ) => {
+      const account = requireAccount(context)
+      const record = await transferWorkspaceOwnership(
+        args.workspaceId,
+        account.id,
+        args.newOwnerId,
+      )
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'workspace.ownership_transferred',
+        targetType: 'workspace',
+        targetId: args.workspaceId,
+        workspaceId: args.workspaceId,
+        detail: `所有权转让给 ${args.newOwnerId}`,
+      })
+      return toWorkspaceSummary(record)
+    },
+    archiveWorkspace: async (
+      _parent: unknown,
+      args: { workspaceId: string },
+      context: GraphQLContext,
+    ) => {
+      const account = requireAccount(context)
+      const record = await setWorkspaceArchived(
+        args.workspaceId,
+        { id: account.id, isInstanceAdmin: isInstanceAdminRole(account.role) },
+        true,
+      )
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'workspace.archived',
+        targetType: 'workspace',
+        targetId: args.workspaceId,
+        workspaceId: args.workspaceId,
+        detail: `归档工作区 ${record.name}`,
+      })
+      return toWorkspaceSummary(record)
+    },
+    restoreWorkspace: async (
+      _parent: unknown,
+      args: { workspaceId: string },
+      context: GraphQLContext,
+    ) => {
+      const account = requireAccount(context)
+      const record = await setWorkspaceArchived(
+        args.workspaceId,
+        { id: account.id, isInstanceAdmin: isInstanceAdminRole(account.role) },
+        false,
+      )
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'workspace.restored',
+        targetType: 'workspace',
+        targetId: args.workspaceId,
+        workspaceId: args.workspaceId,
+        detail: `恢复工作区 ${record.name}`,
+      })
+      return toWorkspaceSummary(record)
+    },
+    // —— 实例管理变更 ——
+    setUserRole: async (
+      _parent: unknown,
+      args: { userId: string; role: UserRole },
+      context: GraphQLContext,
+    ) => {
+      const account = requireInstanceOwner(context)
+      try {
+        return await updateUserRole(account, args.userId, args.role)
+      } catch (cause) {
+        throw toGraphQLError(cause)
+      }
+    },
+    setUserDisabled: async (
+      _parent: unknown,
+      args: { userId: string; disabled: boolean },
+      context: GraphQLContext,
+    ) => {
+      const account = requireInstanceAdmin(context)
+      try {
+        return await setUserDisabled(account, args.userId, args.disabled)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'FORBIDDEN')
+      }
+    },
+    forceLogoutUser: async (
+      _parent: unknown,
+      args: { userId: string },
+      context: GraphQLContext,
+    ) => {
+      const account = requireInstanceAdmin(context)
+      try {
+        return await forceLogoutUser(account, args.userId)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'FORBIDDEN')
+      }
+    },
+    resetUserPassword: async (
+      _parent: unknown,
+      args: { userId: string },
+      context: GraphQLContext,
+    ) => {
+      const account = requireInstanceAdmin(context)
+      try {
+        const result = await resetUserPassword(account, args.userId)
+        return result.temporaryPassword
+      } catch (cause) {
+        throw toGraphQLError(cause, 'FORBIDDEN')
+      }
+    },
+    revokeAgentTokenAsAdmin: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const account = requireInstanceAdmin(context)
+      try {
+        return await revokeInstanceAgentToken(account, args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'FORBIDDEN')
+      }
+    },
+    updateInstanceSettings: async (
+      _parent: unknown,
+      args: {
+        input: { registration?: RegistrationMode | null; autoJoinDefaultWorkspace?: boolean | null }
+      },
+      context: GraphQLContext,
+    ) => {
+      const account = requireInstanceOwner(context)
+      try {
+        return await updateInstanceSettings(
+          {
+            registration: args.input.registration ?? null,
+            autoJoinDefaultWorkspace: args.input.autoJoinDefaultWorkspace ?? null,
+          },
+          account,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause)
+      }
+    },
+    updateWorkspaceAgentPolicy: async (
+      _parent: unknown,
+      args: {
+        input: {
+          allowedModels?: string[] | null
+          defaultModel?: string | null
+          roleModels?: Array<{ role: string; model: string }> | null
+          roleMaxSteps?: Array<{ role: string; maxSteps: number }> | null
+          disabledRoles?: string[] | null
+          approvedTools?: string[] | null
+          perRoleApprovedTools?: Array<{ role: string; tools: string[] }> | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const account = await requireWorkspaceManager(context)
+      const raw = args.input
+      const input: WorkspaceAgentPolicyInput = {}
+      if (raw.allowedModels !== undefined) input.allowedModels = raw.allowedModels
+      if (raw.defaultModel !== undefined) input.defaultModel = raw.defaultModel
+      if (raw.roleModels !== undefined) input.roleModels = raw.roleModels
+      if (raw.roleMaxSteps !== undefined) input.roleMaxSteps = raw.roleMaxSteps
+      if (raw.disabledRoles !== undefined) input.disabledRoles = raw.disabledRoles
+      if (raw.approvedTools !== undefined) input.approvedTools = raw.approvedTools
+      if (raw.perRoleApprovedTools !== undefined) {
+        input.perRoleApprovedTools = raw.perRoleApprovedTools
+      }
+      try {
+        const policy = await updateWorkspaceAgentPolicy(account, input)
+        return toGraphQLAgentPolicy(true, policy)
+      } catch (cause) {
+        throw toGraphQLError(cause)
       }
     },
     createArea: async (

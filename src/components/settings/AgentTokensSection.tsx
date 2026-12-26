@@ -13,9 +13,14 @@ import {
   CREATE_AGENT_TOKEN_MUTATION,
   REVOKE_AGENT_TOKEN_MUTATION,
 } from '@/apollo/agentsGraphql'
+import { ME_QUERY } from '@/apollo/authGraphql'
+import { WORKSPACE_QUERY } from '@/apollo/workspaceGraphql'
+import { MY_WORKSPACES_QUERY } from '@/apollo/workspacesGraphql'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useT } from '@/i18n'
+import type { WorkspaceInfo, WorkspaceSummary } from '@/shared/workspaceApi'
 import { SettingsSection } from './SettingsShared'
 
 /** Agent Token 可授予的权限范围（与 GraphQL AgentScope 枚举一致）。 */
@@ -37,6 +42,26 @@ interface AgentItem {
   scopes: string[]
   createdAt: string
   createdBy: string
+  lastUsedAt: string | null
+  ownerless: boolean
+}
+
+interface AgentMeData {
+  me: { id: string; isInstanceAdmin: boolean } | null
+}
+
+interface AgentWorkspacesData {
+  myWorkspaces: WorkspaceSummary[]
+}
+
+interface AgentWorkspaceData {
+  workspace: WorkspaceInfo
+}
+
+function formatLastUsed(value: string | null): string {
+  if (value === null) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
 interface AgentsData {
@@ -60,6 +85,21 @@ export function AgentTokensSection() {
   const { data, refetch } = useQuery<AgentsData>(AGENTS_QUERY, {
     fetchPolicy: 'network-only',
   })
+  const { data: meData } = useQuery<AgentMeData>(ME_QUERY, { fetchPolicy: 'cache-first' })
+  const { data: workspacesData } = useQuery<AgentWorkspacesData>(MY_WORKSPACES_QUERY, {
+    fetchPolicy: 'cache-first',
+  })
+  const { data: workspaceData } = useQuery<AgentWorkspaceData>(WORKSPACE_QUERY, {
+    fetchPolicy: 'cache-first',
+  })
+  const currentWorkspaceId = workspaceData?.workspace?.workspaceId ?? null
+  const currentRecord =
+    workspacesData?.myWorkspaces.find((item) => item.id === currentWorkspaceId) ?? null
+  const myId = meData?.me?.id ?? null
+  const canManage =
+    currentRecord !== null &&
+    myId !== null &&
+    (currentRecord.ownerId === myId || (currentRecord.admins ?? []).includes(myId))
   const [name, setName] = useState('')
   const [modelId, setModelId] = useState('')
   const [description, setDescription] = useState('')
@@ -72,6 +112,10 @@ export function AgentTokensSection() {
 
   async function handleCreate(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
+    if (!canManage) {
+      setError(t('只有工作区所有者或管理员可以创建 Agent Token'))
+      return
+    }
     const nextName = name.trim()
     if (nextName.length === 0) {
       setError(t('Agent 名称不能为空'))
@@ -142,6 +186,12 @@ export function AgentTokensSection() {
       scope="workspace"
     >
       <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-3">
+        {!canManage && (
+          <p className="rounded-lg border border-dashed border-border px-2.5 py-2 text-[11px] text-muted-foreground">
+            {t('只有工作区所有者或管理员可以创建或吊销 Agent Token；你仍可查看当前列表。')}
+          </p>
+        )}
+        {canManage && (
         <form onSubmit={(event) => void handleCreate(event)} className="flex flex-col gap-2">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
@@ -205,6 +255,10 @@ export function AgentTokensSection() {
             {error !== null && <span className="text-[11px] text-destructive">{error}</span>}
           </div>
         </form>
+        )}
+        {!canManage && error !== null && (
+          <span className="text-[11px] text-destructive">{error}</span>
+        )}
 
         {issuedToken !== null && (
           <div className="flex flex-col gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2">
@@ -228,29 +282,49 @@ export function AgentTokensSection() {
         ) : (
           <ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border/70">
             {agents.map((agent) => (
-              <li key={agent.id} className="flex items-center gap-2 px-2.5 py-1.5 text-[12px]">
+              <li
+                key={agent.id}
+                className={
+                  agent.ownerless
+                    ? 'flex items-center gap-2 bg-amber-500/5 px-2.5 py-1.5 text-[12px]'
+                    : 'flex items-center gap-2 px-2.5 py-1.5 text-[12px]'
+                }
+              >
                 <span className="min-w-0 flex-1 truncate">
                   <span className="font-medium">{agent.name}</span>
+                  {agent.ownerless && (
+                    <Badge
+                      variant="outline"
+                      className="ml-1.5 h-4 rounded border-amber-500/50 px-1 text-[9.5px] text-amber-700 dark:text-amber-400"
+                    >
+                      {t('需复核')}
+                    </Badge>
+                  )}
                   {agent.modelId !== null && (
                     <span className="text-muted-foreground"> · {agent.modelId}</span>
                   )}
                   {agent.description.length > 0 && (
                     <span className="text-muted-foreground"> — {agent.description}</span>
                   )}
+                  <span className="block text-[10px] text-muted-foreground">
+                    {t('最近使用')}：{formatLastUsed(agent.lastUsedAt)}
+                  </span>
                   <span className="block font-mono text-[10px] text-muted-foreground/70">
                     {agent.scopes.join(' · ')}
                   </span>
                 </span>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  disabled={busy}
-                  className="shrink-0 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => void handleRevoke(agent.id)}
-                >
-                  <Trash2 className="size-3" />
-                  {t('吊销')}
-                </Button>
+                {canManage && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={busy}
+                    className="shrink-0 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => void handleRevoke(agent.id)}
+                  >
+                    <Trash2 className="size-3" />
+                    {t('吊销')}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

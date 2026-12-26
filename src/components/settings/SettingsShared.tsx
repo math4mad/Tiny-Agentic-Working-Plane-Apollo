@@ -6,13 +6,14 @@ import { Check } from 'lucide-react'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 
-/** 设置项作用域：设备本地或当前工作区。 */
-export type SettingsScope = 'device' | 'workspace'
+/** 设置项作用域：设备本地、当前工作区或整个实例。 */
+export type SettingsScope = 'device' | 'workspace' | 'instance'
 
 /** 作用域徽标文案。 */
 const SCOPE_LABEL: Record<SettingsScope, string> = {
   device: '此设备',
   workspace: '工作区',
+  instance: '实例',
 }
 
 /** 单个设置分区外壳：标题 + 作用域徽标 + 说明 + 内容。 */

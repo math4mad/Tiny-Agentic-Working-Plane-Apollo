@@ -47,14 +47,20 @@ function NavItem({
 export interface SettingsNavProps {
   active: SettingsSectionId
   onSelect: (id: SettingsSectionId) => void
+  /** 当前账号可见的分区；默认全部分区。 */
+  sections?: ReadonlyArray<SettingsSectionDef>
 }
 
 /** 左侧分组导航与搜索框。 */
-export function SettingsNav({ active, onSelect }: SettingsNavProps) {
+export function SettingsNav({ active, onSelect, sections }: SettingsNavProps) {
   const [query, setQuery] = useState('')
   const { t, tText } = useT()
   const trimmed = query.trim()
-  const results = useMemo(() => filterSettingsSections(trimmed, tText), [trimmed, tText])
+  const available = sections ?? SETTINGS_SECTIONS
+  const results = useMemo(
+    () => filterSettingsSections(trimmed, tText, available),
+    [trimmed, tText, available],
+  )
 
   return (
     <nav
@@ -103,14 +109,14 @@ export function SettingsNav({ active, onSelect }: SettingsNavProps) {
         ) : (
           <div className="flex flex-col gap-3">
             {SETTINGS_GROUPS.map((group) => {
-              const sections = SETTINGS_SECTIONS.filter((section) => section.group === group.id)
-              if (sections.length === 0) return null
+              const groupSections = available.filter((section) => section.group === group.id)
+              if (groupSections.length === 0) return null
               return (
                 <div key={group.id} className="flex flex-col gap-0.5">
                   <p className="px-2.5 pb-0.5 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground/70 uppercase">
                     {tText(group.label)}
                   </p>
-                  {sections.map((section) => (
+                  {groupSections.map((section) => (
                     <NavItem
                       key={section.id}
                       section={section}

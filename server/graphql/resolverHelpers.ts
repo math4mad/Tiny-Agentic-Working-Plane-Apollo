@@ -7,8 +7,9 @@ import type { Task, TaskPatch } from '../../src/domain/task'
 import type { WorkspaceOrganization } from '../../src/domain/workspace'
 import type { TaskListQuery } from '../../src/shared/taskApi'
 import type { AgentScope } from '../agents'
-import type { PublicUser } from '../auth'
+import type { PublicUser, UserRole } from '../auth'
 import type { GraphQLContext } from '../context'
+import { canManageWorkspace, getWorkspaceRecord } from '../workspaces'
 import { listActivity } from '../activity'
 import { publish } from '../pubsub'
 import { getWorkspaceOrg } from '../workspaceOrg'
@@ -67,6 +68,73 @@ export function requireUser(context: GraphQLContext): PublicUser {
     throw new GraphQLError('请先登录', { extensions: { code: 'UNAUTHENTICATED' } })
   }
   return context.user
+}
+
+/** 是否拥有实例管理权限（实例所有者或实例管理员）。 */
+export function isInstanceAdminRole(role: UserRole | null | undefined): boolean {
+  return role === 'instance_owner' || role === 'instance_admin'
+}
+
+/** 是否拥有实例管理权限（对象形式）。 */
+export function isInstanceAdminUser(user: { role?: UserRole | null } | null | undefined): boolean {
+  return isInstanceAdminRole(user?.role)
+}
+
+/**
+ * 要求已认证的有效 Human 账号（不要求是当前工作区成员）。
+ * Agent Token 永远不具备管理能力。
+ */
+export function requireAccount(context: GraphQLContext): PublicUser {
+  if (context.account === null) {
+    if (context.agent !== null) {
+      throw new GraphQLError('Agent Token 不具备管理权限', { extensions: { code: 'FORBIDDEN' } })
+    }
+    throw new GraphQLError('请先登录', { extensions: { code: 'UNAUTHENTICATED' } })
+  }
+  return context.account
+}
+
+/** 要求实例管理员（instance_owner 或 instance_admin）。 */
+export function requireInstanceAdmin(context: GraphQLContext): PublicUser {
+  const account = requireAccount(context)
+  if (!isInstanceAdminRole(account.role)) {
+    throw new GraphQLError('需要实例管理员权限', { extensions: { code: 'FORBIDDEN' } })
+  }
+  return account
+}
+
+/** 要求实例所有者（instance_owner）。 */
+export function requireInstanceOwner(context: GraphQLContext): PublicUser {
+  const account = requireAccount(context)
+  if (account.role !== 'instance_owner') {
+    throw new GraphQLError('需要实例所有者权限', { extensions: { code: 'FORBIDDEN' } })
+  }
+  return account
+}
+
+/** 要求当前工作区的所有者 / 管理员（Human 账号）。 */
+export async function requireWorkspaceManager(context: GraphQLContext): Promise<PublicUser> {
+  const account = requireAccount(context)
+  const record = await getWorkspaceRecord(context.workspaceId)
+  if (!record || !canManageWorkspace(record, account.id)) {
+    throw new GraphQLError('只有工作区所有者或管理员可以执行该操作', {
+      extensions: { code: 'FORBIDDEN' },
+    })
+  }
+  return account
+}
+
+/** 允许当前工作区所有者 / 管理员，或实例所有者 / 管理员查看。 */
+export async function requireWorkspaceAdminView(context: GraphQLContext): Promise<PublicUser> {
+  const account = requireAccount(context)
+  if (isInstanceAdminRole(account.role)) return account
+  const record = await getWorkspaceRecord(context.workspaceId)
+  if (!record || !canManageWorkspace(record, account.id)) {
+    throw new GraphQLError('只有工作区所有者、管理员或实例管理员可以查看', {
+      extensions: { code: 'FORBIDDEN' },
+    })
+  }
+  return account
 }
 
 /** 数据访问允许 Human 会话或 Agent Bearer Token；Agent 必须拥有所需 scope。 */

@@ -24,6 +24,10 @@ export interface WorkspaceSummary {
   isDefault: boolean
   ownerId: string
   createdAt: string
+  /** 工作区管理员 user id 列表（不含所有者）。 */
+  admins?: string[]
+  /** 归档时间；未归档为 null。 */
+  archivedAt?: string | null
 }
 
 /** 研究报告元数据。 */

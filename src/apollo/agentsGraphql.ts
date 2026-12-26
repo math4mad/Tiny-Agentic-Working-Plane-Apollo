@@ -9,6 +9,8 @@ const AGENT_FIELDS = gql`
     scopes
     createdAt
     createdBy
+    lastUsedAt
+    ownerless
   }
 `
 

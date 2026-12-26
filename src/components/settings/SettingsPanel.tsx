@@ -3,20 +3,28 @@
  *
  * 布局参照 Tiny-Todo 的设置弹层：左侧分组导航 + 右侧可滚动分区内容，
  * 支持顶部搜索、Esc / 点击遮罩关闭。
+ * 「实例管理」分区仅对 instance_owner / instance_admin 可见（服务端仍做权限校验）。
  */
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import { useQuery } from '@apollo/client/react'
 import { X } from 'lucide-react'
+import { ME_QUERY } from '@/apollo/authGraphql'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { uiActions, type SettingsSectionId } from '@/store/uiSlice'
 import { AgentSettings } from './AgentSettings'
 import { AppearanceSettings } from './AppearanceSettings'
+import { InstanceAdminSection } from './InstanceAdminSection'
 import { LanguageSettings } from './LanguageSettings'
 import { SettingsNav } from './SettingsNav'
-import { SETTINGS_SECTIONS } from './registry'
+import { visibleSettingsSections } from './registry'
 import { WorkspaceSettings } from './WorkspaceSettings'
+
+interface MeData {
+  me: { id: string; isInstanceAdmin: boolean } | null
+}
 
 /** 根据分区 id 渲染对应内容。 */
 function SectionContent({ id }: { id: SettingsSectionId }) {
@@ -29,6 +37,8 @@ function SectionContent({ id }: { id: SettingsSectionId }) {
       return <WorkspaceSettings />
     case 'agent':
       return <AgentSettings />
+    case 'instance':
+      return <InstanceAdminSection />
   }
 }
 
@@ -38,7 +48,11 @@ export function SettingsPanel() {
   const open = useAppSelector((state) => state.ui.settingsOpen)
   const active = useAppSelector((state) => state.ui.settingsSection)
   const { t, tText } = useT()
-  const section = SETTINGS_SECTIONS.find((item) => item.id === active) ?? SETTINGS_SECTIONS[0]
+  const { data: meData } = useQuery<MeData>(ME_QUERY, { fetchPolicy: 'cache-first' })
+  const canAdmin = meData?.me?.isInstanceAdmin === true
+  const sections = useMemo(() => visibleSettingsSections(canAdmin), [canAdmin])
+  const effectiveActive = sections.some((item) => item.id === active) ? active : 'appearance'
+  const section = sections.find((item) => item.id === effectiveActive) ?? sections[0]
 
   useEffect(() => {
     if (!open) return
@@ -85,11 +99,12 @@ export function SettingsPanel() {
 
         <div className="flex min-h-0 flex-1 border-t border-border/70">
           <SettingsNav
-            active={active}
+            active={effectiveActive}
+            sections={sections}
             onSelect={(id) => dispatch(uiActions.settingsSectionChanged(id))}
           />
           <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">
-            {active === 'language' ? (
+            {effectiveActive === 'language' ? (
               <LanguageSettings />
             ) : (
               <>
@@ -97,7 +112,7 @@ export function SettingsPanel() {
                   <h3 className="text-[14px] font-semibold">{tText(section.label)}</h3>
                   <p className="mt-0.5 text-[11.5px] text-muted-foreground">{tText(section.hint)}</p>
                 </div>
-                <SectionContent id={active} />
+                <SectionContent id={effectiveActive} />
               </>
             )}
           </div>
