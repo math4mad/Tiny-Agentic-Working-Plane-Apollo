@@ -23,6 +23,8 @@ import {
   resolveContextParts,
   type GraphQLContext,
 } from './context'
+import { ensureInstanceOwner } from './auth'
+import { hasWildcardInstanceApproval } from './agent/approval'
 import { resolvers } from './graphql/resolvers'
 import { typeDefs } from './graphql/schema'
 import { closePubSub, getPubSubKind, initPubSub } from './pubsub'
@@ -64,6 +66,15 @@ await initModelConfig()
 await initStorage()
 await initWorkspaceRegistry()
 await initPubSub()
+const bootstrappedOwners = await ensureInstanceOwner()
+if (bootstrappedOwners.length > 0) {
+  console.log(`Instance owner bootstrap: promoted ${bootstrappedOwners.join(', ')}`)
+}
+if (hasWildcardInstanceApproval()) {
+  console.warn(
+    '[security] WORKING_PLANE_AGENT_APPROVED_TOOLS=* 表示实例级放行全部高风险工具（write_file / run_command / dispatch_cli_agent）；仅建议在受信任的本地环境使用，可在工作区 Agent 策略中按角色进一步收窄。',
+  )
+}
 
 const schema = makeExecutableSchema({ typeDefs, resolvers })
 const server = new ApolloServer<GraphQLContext>({ schema })

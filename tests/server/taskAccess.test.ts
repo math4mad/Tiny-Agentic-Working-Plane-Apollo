@@ -8,6 +8,8 @@ const user = (id: string, username: string, name = username): PublicUser => ({
   id,
   username,
   name,
+  role: 'member',
+  disabledAt: null,
   createdAt: '2026-01-01T00:00:00.000Z',
 })
 
@@ -19,6 +21,7 @@ const agent = (id: string, name: string): PublicAgent => ({
   scopes: ['TASKS_READ'],
   createdAt: '2026-01-01T00:00:00.000Z',
   createdBy: 'user-1',
+  lastUsedAt: null,
 })
 
 function privateTask(patch: Partial<Task> = {}): Task {

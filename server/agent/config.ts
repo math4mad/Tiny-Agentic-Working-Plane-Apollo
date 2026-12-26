@@ -28,6 +28,9 @@ export interface AgentRoleTemplate {
   maxSteps: number
 }
 
+/** 角色模板版本号（写入 Agent 运行记录，用于解释历史运行使用的模板）。 */
+export const ROLE_TEMPLATE_VERSION = 'builtin-2026-12'
+
 /** 默认模型（OpenCode Go / DeepSeek V4.1 Flash；可用 `WORKING_PLANE_AGENT_MODEL` 或 model-config.txt 覆盖）。 */
 export const DEFAULT_AGENT_MODEL = 'opencode-go/deepseek-v4.1-flash'
 

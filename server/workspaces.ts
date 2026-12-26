@@ -5,6 +5,12 @@
  * 每个工作区拥有独立的数据根目录（`.agentworkingplane/`），
  * 请求通过 Cookie `wp_workspace`、请求头 `x-working-plane-workspace`
  * 或 Agent Bearer Token 绑定到对应工作区；未指定时回退默认工作区。
+ *
+ * 成员角色：
+ * - ownerId：唯一所有者（可转让、归档、升降管理员）；
+ * - admins[]：工作区管理员（可添加 / 移除普通成员、管理 Agent Token 与策略）；
+ * - members[]：全部成员（含 owner 与 admins）。
+ * 归档（archivedAt 非空）为软归档：数据保留，但不再出现在可选工作区列表，也不能作为请求目标工作区。
  */
 import type { IncomingMessage } from 'node:http'
 import { homedir } from 'node:os'
@@ -22,6 +28,9 @@ import { resolveAgentWorkspaceId } from './agents'
 
 const REGISTRY_FILE = join(homedir(), '.agentworking-plane', 'workspaces.json')
 
+/** 工作区成员在管理视角下的角色。 */
+export type WorkspaceMemberRole = 'owner' | 'admin' | 'member'
+
 /** 一个工作区注册记录。 */
 export interface WorkspaceRecord {
   id: string
@@ -30,7 +39,11 @@ export interface WorkspaceRecord {
   dataDir: string
   ownerId: string
   members: string[]
+  /** 工作区管理员（由所有者任命）；旧数据为空数组。 */
+  admins: string[]
   isDefault: boolean
+  /** 软归档时间；未归档为 null。 */
+  archivedAt: string | null
   createdAt: string
 }
 
@@ -38,19 +51,45 @@ interface RegistryFile {
   workspaces: WorkspaceRecord[]
 }
 
+function normalizeRecord(item: unknown): WorkspaceRecord | null {
+  if (typeof item !== 'object' || item === null) return null
+  const raw = item as Partial<WorkspaceRecord>
+  if (
+    typeof raw.id !== 'string' ||
+    typeof raw.name !== 'string' ||
+    typeof raw.rootDir !== 'string' ||
+    typeof raw.dataDir !== 'string' ||
+    !Array.isArray(raw.members)
+  ) {
+    return null
+  }
+  const members = raw.members.filter((id): id is string => typeof id === 'string')
+  const admins = Array.isArray(raw.admins)
+    ? raw.admins.filter((id): id is string => typeof id === 'string' && members.includes(id))
+    : []
+  return {
+    id: raw.id,
+    name: raw.name,
+    rootDir: raw.rootDir,
+    dataDir: raw.dataDir,
+    ownerId: typeof raw.ownerId === 'string' ? raw.ownerId : '',
+    members,
+    admins,
+    isDefault: raw.isDefault === true,
+    archivedAt: typeof raw.archivedAt === 'string' ? raw.archivedAt : null,
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+  }
+}
+
 async function readRegistry(): Promise<WorkspaceRecord[]> {
   const parsed = (await readJsonOrNull(REGISTRY_FILE)) as Partial<RegistryFile> | null
   if (parsed === null || typeof parsed !== 'object' || !Array.isArray(parsed.workspaces)) return []
-  return parsed.workspaces.filter(
-    (item): item is WorkspaceRecord =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof item.id === 'string' &&
-      typeof item.name === 'string' &&
-      typeof item.rootDir === 'string' &&
-      typeof item.dataDir === 'string' &&
-      Array.isArray(item.members),
-  )
+  const records: WorkspaceRecord[] = []
+  for (const item of parsed.workspaces) {
+    const record = normalizeRecord(item)
+    if (record !== null) records.push(record)
+  }
+  return records
 }
 
 async function writeRegistry(workspaces: WorkspaceRecord[]): Promise<void> {
@@ -79,7 +118,9 @@ export async function initWorkspaceRegistry(): Promise<void> {
         dataDir: runtime.dataDir,
         ownerId: '',
         members: [],
+        admins: [],
         isDefault: true,
+        archivedAt: null,
         createdAt: new Date().toISOString(),
       })
     }
@@ -101,6 +142,14 @@ export function runtimeOf(record: WorkspaceRecord): WorkspaceRuntime {
 export async function getWorkspaceRecord(id: string): Promise<WorkspaceRecord | null> {
   const records = await readRegistry()
   return records.find((item) => item.id === id) ?? null
+}
+
+/** 全部工作区记录（含已归档，实例管理台盘点用）。 */
+export async function listAllWorkspaces(): Promise<WorkspaceRecord[]> {
+  const records = await readRegistry()
+  return records.sort(
+    (a, b) => Number(b.isDefault) - Number(a.isDefault) || a.createdAt.localeCompare(b.createdAt),
+  )
 }
 
 /** 解析 Cookie。 */
@@ -129,7 +178,8 @@ export async function resolveRequestWorkspace(req: IncomingMessage): Promise<Wor
       const workspaceId = await resolveAgentWorkspaceId(match[1].trim())
       if (workspaceId !== null) {
         const record = records.find((item) => item.id === workspaceId)
-        if (record) return runtimeOf(record)
+        // 已归档工作区不接受 Agent Token 请求；回退默认工作区后 Token 校验会失败。
+        if (record && record.archivedAt === null) return runtimeOf(record)
       }
     }
   }
@@ -140,7 +190,7 @@ export async function resolveRequestWorkspace(req: IncomingMessage): Promise<Wor
     : (headerValue ?? parseCookies(req.headers.cookie).wp_workspace)
   if (typeof requested === 'string' && requested.length > 0) {
     const record = records.find((item) => item.id === requested)
-    if (record) return runtimeOf(record)
+    if (record && record.archivedAt === null) return runtimeOf(record)
   }
 
   return defaultRecord ? runtimeOf(defaultRecord) : defaultRuntime
@@ -167,6 +217,23 @@ export async function isWorkspaceMember(workspaceId: string, userId: string): Pr
   return record?.members.includes(userId) ?? false
 }
 
+/** 计算某用户在工作区中的角色；非成员返回 null。 */
+export function workspaceMemberRole(
+  record: WorkspaceRecord,
+  userId: string,
+): WorkspaceMemberRole | null {
+  if (!record.members.includes(userId)) return null
+  if (record.ownerId === userId) return 'owner'
+  if (record.admins.includes(userId)) return 'admin'
+  return 'member'
+}
+
+/** 是否可管理该工作区（所有者或管理员）。 */
+export function canManageWorkspace(record: WorkspaceRecord, userId: string): boolean {
+  const role = workspaceMemberRole(record, userId)
+  return role === 'owner' || role === 'admin'
+}
+
 /** 注册 / 登录时自动加入默认工作区；首个用户成为默认工作区 owner。 */
 export async function joinDefaultWorkspace(userId: string): Promise<void> {
   const runtime = getDefaultWorkspaceRuntime()
@@ -180,15 +247,25 @@ export async function joinDefaultWorkspace(userId: string): Promise<void> {
   })
 }
 
-/** 当前用户可访问的工作区列表。 */
-export async function listWorkspacesForUser(userId: string): Promise<WorkspaceRecord[]> {
+/** 当前用户可访问的工作区列表（默认排除已归档）。 */
+export async function listWorkspacesForUser(
+  userId: string,
+  options: { includeArchived?: boolean } = {},
+): Promise<WorkspaceRecord[]> {
   const records = await readRegistry()
   return records
     .filter((item) => item.members.includes(userId))
-    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.createdAt.localeCompare(b.createdAt))
+    .filter((item) => options.includeArchived === true || item.archivedAt === null)
+    .sort(
+      (a, b) => Number(b.isDefault) - Number(a.isDefault) || a.createdAt.localeCompare(b.createdAt),
+    )
 }
 
-/** 为当前工作区添加成员（owner 专属）；按用户名查找全局账号。 */
+function assertNotArchived(record: WorkspaceRecord): void {
+  if (record.archivedAt !== null) throw new Error('工作区已归档，请先恢复')
+}
+
+/** 为工作区添加成员（所有者或管理员）；按用户名查找全局账号。 */
 export async function addMemberByUsername(
   workspaceId: string,
   actorId: string,
@@ -196,13 +273,106 @@ export async function addMemberByUsername(
 ): Promise<WorkspaceRecord> {
   const record = await getWorkspaceRecord(workspaceId)
   if (!record) throw new Error('工作区不存在')
-  if (record.ownerId !== actorId) throw new Error('只有工作区所有者可以添加成员')
+  if (!canManageWorkspace(record, actorId)) {
+    throw new Error('只有工作区所有者或管理员可以添加成员')
+  }
+  assertNotArchived(record)
   if (targetUserId === null) throw new Error('用户不存在')
   return enqueue(async () => {
     const records = await readRegistry()
     const current = records.find((item) => item.id === workspaceId)
     if (!current) throw new Error('工作区不存在')
     if (!current.members.includes(targetUserId)) current.members.push(targetUserId)
+    await writeRegistry(records)
+    return current
+  })
+}
+
+/** 设置成员角色（admin / member）；仅所有者可操作，且不能变更所有者。 */
+export async function updateWorkspaceMemberRole(
+  workspaceId: string,
+  actorId: string,
+  targetUserId: string,
+  role: 'admin' | 'member',
+): Promise<WorkspaceRecord> {
+  if (role !== 'admin' && role !== 'member') throw new Error('非法工作区成员角色')
+  return enqueue(async () => {
+    const records = await readRegistry()
+    const current = records.find((item) => item.id === workspaceId)
+    if (!current) throw new Error('工作区不存在')
+    if (current.ownerId !== actorId) throw new Error('只有工作区所有者可以调整成员角色')
+    if (targetUserId === current.ownerId) throw new Error('不能变更工作区所有者的角色')
+    if (!current.members.includes(targetUserId)) throw new Error('该用户不是工作区成员')
+    const has = current.admins.includes(targetUserId)
+    if (role === 'admin' && !has) current.admins.push(targetUserId)
+    if (role === 'member' && has) current.admins = current.admins.filter((id) => id !== targetUserId)
+    await writeRegistry(records)
+    return current
+  })
+}
+
+/** 移除成员（所有者或管理员；管理员不能移除所有者或其他管理员）。 */
+export async function removeWorkspaceMember(
+  workspaceId: string,
+  actorId: string,
+  targetUserId: string,
+): Promise<WorkspaceRecord> {
+  return enqueue(async () => {
+    const records = await readRegistry()
+    const current = records.find((item) => item.id === workspaceId)
+    if (!current) throw new Error('工作区不存在')
+    const actorRole = workspaceMemberRole(current, actorId)
+    if (actorRole !== 'owner' && actorRole !== 'admin') {
+      throw new Error('只有工作区所有者或管理员可以移除成员')
+    }
+    if (targetUserId === current.ownerId) throw new Error('不能移除工作区所有者')
+    if (!current.members.includes(targetUserId)) throw new Error('该用户不是工作区成员')
+    if (actorRole === 'admin' && current.admins.includes(targetUserId)) {
+      throw new Error('工作区管理员不能移除其他管理员')
+    }
+    current.members = current.members.filter((id) => id !== targetUserId)
+    current.admins = current.admins.filter((id) => id !== targetUserId)
+    await writeRegistry(records)
+    return current
+  })
+}
+
+/** 转让工作区所有权（仅当前所有者；新所有者必须是成员）。 */
+export async function transferWorkspaceOwnership(
+  workspaceId: string,
+  actorId: string,
+  newOwnerId: string,
+): Promise<WorkspaceRecord> {
+  return enqueue(async () => {
+    const records = await readRegistry()
+    const current = records.find((item) => item.id === workspaceId)
+    if (!current) throw new Error('工作区不存在')
+    if (current.ownerId !== actorId) throw new Error('只有工作区所有者可以转让所有权')
+    if (newOwnerId === actorId) throw new Error('新所有者不能是当前所有者')
+    if (!current.members.includes(newOwnerId)) throw new Error('新所有者必须是工作区成员')
+    current.ownerId = newOwnerId
+    current.admins = current.admins.filter((id) => id !== newOwnerId)
+    await writeRegistry(records)
+    return current
+  })
+}
+
+/** 归档 / 恢复工作区（软归档，不删除数据）。归档需为所有者；恢复允许所有者或实例管理员。 */
+export async function setWorkspaceArchived(
+  workspaceId: string,
+  actor: { id: string; isInstanceAdmin: boolean },
+  archived: boolean,
+): Promise<WorkspaceRecord> {
+  return enqueue(async () => {
+    const records = await readRegistry()
+    const current = records.find((item) => item.id === workspaceId)
+    if (!current) throw new Error('工作区不存在')
+    if (current.isDefault && archived) throw new Error('默认工作区不能归档')
+    const allowed = archived
+      ? current.ownerId === actor.id
+      : current.ownerId === actor.id || actor.isInstanceAdmin
+    if (!allowed) throw new Error('只有工作区所有者可以归档或恢复该工作区')
+    current.archivedAt = archived ? new Date().toISOString() : null
     await writeRegistry(records)
     return current
   })
@@ -228,7 +398,9 @@ export async function createWorkspace(
     dataDir: runtime.dataDir,
     ownerId,
     members: [ownerId],
+    admins: [],
     isDefault: false,
+    archivedAt: null,
     createdAt: new Date().toISOString(),
   }
   await enqueue(async () => {
@@ -238,4 +410,3 @@ export async function createWorkspace(
   })
   return record
 }
-

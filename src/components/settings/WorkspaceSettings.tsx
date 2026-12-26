@@ -19,6 +19,7 @@ import type { Project } from '@/domain/workspace'
 import { researchUri as buildResearchUri } from '@/domain/research'
 import { useT } from '@/i18n'
 import { SettingsSection } from './SettingsShared'
+import { WorkspaceAgentAdminGate } from './WorkspaceAgentAdminSection'
 import { WorkspacesSection } from './WorkspacesSection'
 import { CopyUri, ResearchDialog } from './WorkspaceParts'
 
@@ -140,6 +141,7 @@ export function WorkspaceSettings() {
   return (
     <div className="space-y-6">
       <WorkspacesSection />
+      <WorkspaceAgentAdminGate />
       {loading && <p className="text-[12px] text-muted-foreground">{t('正在读取工作区…')}</p>}
 
       {!loading && info === null && (

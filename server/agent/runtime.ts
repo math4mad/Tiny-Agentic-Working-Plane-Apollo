@@ -38,6 +38,7 @@ import {
   type AgentRunRecord,
   type AgentRunStatus,
 } from './runs'
+import { getWorkspaceAgentPolicy, resolveEffectiveAgentConfig } from './policy'
 import { resolveAgentForTask, resolveDefaultAgent } from './team'
 import { createAgentTools } from './tools'
 
@@ -133,7 +134,11 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
   }
 
   const contextTaskId = task !== null ? task.id : `project:${project?.id ?? ''}`
-  const role = task !== null ? resolveAgentForTask(task, input.role) : resolveDefaultAgent(input.role)
+  const baseRole = task !== null ? resolveAgentForTask(task, input.role) : resolveDefaultAgent(input.role)
+  // 工作区 Agent 策略（模型 allowlist / 角色开关 / 步数上限 / 审批）叠加到模板解析结果上。
+  const workspacePolicy = await getWorkspaceAgentPolicy()
+  const effectiveConfig = resolveEffectiveAgentConfig(baseRole, workspacePolicy)
+  const role = effectiveConfig.definition
   const { workspaceId } = await workspaceInfo()
   const { resourceId, threadId } = agentMemoryKeys(workspaceId, contextTaskId, role.role)
   const runId = randomUUID()
@@ -174,6 +179,9 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     memoId: null,
     submissionId: null,
     reviewId: null,
+    roleTemplateVersion: effectiveConfig.roleTemplateVersion,
+    modelSource: effectiveConfig.modelSource,
+    policySnapshot: effectiveConfig.policySnapshot as unknown as Record<string, unknown>,
   })
 
   await emitAgentRunEvent({
@@ -201,6 +209,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       taskTitle: task?.title ?? project?.name ?? 'Project chat',
       runId,
       signal: controller.signal,
+      role: role.role,
+      policy: effectiveConfig.policy,
       onFileWrite: (relativePath, content) => {
         changedFiles.set(relativePath, content)
       },

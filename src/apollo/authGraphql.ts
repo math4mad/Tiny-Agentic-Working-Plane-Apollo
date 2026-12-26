@@ -6,6 +6,9 @@ const USER_FIELDS = gql`
     username
     name
     createdAt
+    role
+    isInstanceAdmin
+    disabledAt
   }
 `
 

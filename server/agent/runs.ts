@@ -7,6 +7,7 @@
  */
 import { join } from 'node:path'
 import { enqueue, getDataDir, readJsonOrNull, writeTextAtomic } from '../storage'
+import { recordRunInStats } from './stats'
 
 export type AgentRunStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 
@@ -35,6 +36,12 @@ export interface AgentRunRecord {
   memoId: string | null
   submissionId: string | null
   reviewId: string | null
+  /** 运行时生效的角色模板版本（旧记录为 null）。 */
+  roleTemplateVersion?: string | null
+  /** 模型来源：task_team / workspace_policy / instance_default（旧记录为 null）。 */
+  modelSource?: string | null
+  /** 生效策略快照（allowlist、步数、放行工具等；不含任何密钥）。 */
+  policySnapshot?: Record<string, unknown> | null
 }
 
 interface RunsIndex {
@@ -108,8 +115,19 @@ export async function finishAgentRun(
     const runs = await readIndex()
     const target = runs.find((item) => item.runId === runId)
     if (target === undefined) return
+    const wasRunning = target.status === 'running'
     Object.assign(target, patch)
     await writeIndex(runs)
+    if (wasRunning && target.status !== 'running') {
+      try {
+        await recordRunInStats(target)
+      } catch (cause) {
+        console.warn(
+          `[agent] 统计写入失败（run ${runId.slice(0, 8)}）:`,
+          cause instanceof Error ? cause.message : String(cause),
+        )
+      }
+    }
   })
 }
 

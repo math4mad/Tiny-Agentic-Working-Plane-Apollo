@@ -11,6 +11,8 @@ import { enqueue, readJsonOrNull, writeTextAtomic, workspaceInfo } from './stora
 
 const AGENTS_FILE = join(homedir(), '.agentworking-plane', 'agents.json')
 const TOKEN_PREFIX = 'wp_agent_'
+/** lastUsedAt 落盘节流间隔（毫秒）。 */
+const LAST_USED_THROTTLE_MS = 60 * 1000
 
 /** Agent Token 可授予的权限范围。 */
 export const AGENT_SCOPES = [
@@ -35,12 +37,19 @@ export interface PublicAgent {
   scopes: AgentScope[]
   createdAt: string
   createdBy: string
+  /** 最近一次使用时间（节流更新）；从未使用为 null。 */
+  lastUsedAt: string | null
 }
 
 interface AgentRecord extends PublicAgent {
   workspaceId: string
   tokenHash: string
   tokenPrefix: string
+}
+
+/** 跨工作区盘点用记录（不含 token 哈希）。 */
+export interface WorkspaceAgentRecord extends PublicAgent {
+  workspaceId: string
 }
 
 interface AgentsFile {
@@ -54,16 +63,21 @@ function sha256(value: string): string {
 async function readAgents(): Promise<AgentRecord[]> {
   const parsed = (await readJsonOrNull(AGENTS_FILE)) as Partial<AgentsFile> | null
   if (parsed === null || typeof parsed !== 'object' || !Array.isArray(parsed.agents)) return []
-  return parsed.agents.filter(
-    (item): item is AgentRecord =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof item.id === 'string' &&
-      typeof item.workspaceId === 'string' &&
-      typeof item.name === 'string' &&
-      typeof item.tokenHash === 'string' &&
-      typeof item.createdAt === 'string',
-  )
+  return parsed.agents
+    .filter(
+      (item): item is AgentRecord =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof item.id === 'string' &&
+        typeof item.workspaceId === 'string' &&
+        typeof item.name === 'string' &&
+        typeof item.tokenHash === 'string' &&
+        typeof item.createdAt === 'string',
+    )
+    .map((item) => ({
+      ...item,
+      lastUsedAt: typeof item.lastUsedAt === 'string' ? item.lastUsedAt : null,
+    }))
 }
 
 async function writeAgents(agents: AgentRecord[]): Promise<void> {
@@ -74,7 +88,11 @@ async function writeAgents(agents: AgentRecord[]): Promise<void> {
 function normalizeScopes(value: unknown): AgentScope[] {
   if (!Array.isArray(value)) return []
   const valid = new Set<string>(AGENT_SCOPES)
-  return [...new Set(value.filter((item): item is AgentScope => typeof item === 'string' && valid.has(item)))]
+  return [
+    ...new Set(
+      value.filter((item): item is AgentScope => typeof item === 'string' && valid.has(item)),
+    ),
+  ]
 }
 
 function toPublicAgent(record: AgentRecord): PublicAgent {
@@ -88,7 +106,12 @@ function toPublicAgent(record: AgentRecord): PublicAgent {
     scopes,
     createdAt: record.createdAt,
     createdBy: record.createdBy,
+    lastUsedAt: record.lastUsedAt ?? null,
   }
+}
+
+function toWorkspaceAgentRecord(record: AgentRecord): WorkspaceAgentRecord {
+  return { ...toPublicAgent(record), workspaceId: record.workspaceId }
 }
 
 /** 当前工作区的 Agent 列表。 */
@@ -99,6 +122,14 @@ export async function listAgents(): Promise<PublicAgent[]> {
     .filter((item) => item.workspaceId === workspaceId)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(toPublicAgent)
+}
+
+/** 全部工作区的 Agent 记录（实例管理台跨工作区盘点用，不含 token 哈希）。 */
+export async function listAllAgentRecords(): Promise<WorkspaceAgentRecord[]> {
+  const agents = await readAgents()
+  return agents
+    .map(toWorkspaceAgentRecord)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
 /** 创建 Agent Token（明文 token 仅返回这一次）。 */
@@ -136,6 +167,7 @@ export async function createAgentToken(
     scopes,
     createdAt: new Date().toISOString(),
     createdBy,
+    lastUsedAt: null,
     tokenHash: sha256(token),
     tokenPrefix: token.slice(0, TOKEN_PREFIX.length + 8),
   }
@@ -147,7 +179,7 @@ export async function createAgentToken(
   })
 }
 
-/** 吊销（删除）一个 Agent Token。 */
+/** 吊销（删除）当前工作区的一个 Agent Token。 */
 export async function revokeAgentToken(id: string): Promise<boolean> {
   const { workspaceId } = await workspaceInfo()
   return enqueue(async () => {
@@ -156,6 +188,19 @@ export async function revokeAgentToken(id: string): Promise<boolean> {
     if (next.length === agents.length) return false
     await writeAgents(next)
     return true
+  })
+}
+
+/** 跨工作区吊销（实例管理员应急操作）；返回被吊销记录的摘要。 */
+export async function revokeAgentById(
+  id: string,
+): Promise<{ id: string; workspaceId: string; name: string } | null> {
+  return enqueue(async () => {
+    const agents = await readAgents()
+    const target = agents.find((item) => item.id === id)
+    if (!target) return null
+    await writeAgents(agents.filter((item) => item.id !== id))
+    return { id: target.id, workspaceId: target.workspaceId, name: target.name }
   })
 }
 
@@ -168,7 +213,21 @@ export async function resolveAgentToken(token: string): Promise<PublicAgent | nu
   const record = agents.find(
     (item) => item.workspaceId === workspaceId && item.tokenHash === tokenHash,
   )
-  return record ? toPublicAgent(record) : null
+  if (!record) return null
+  const nowMs = Date.now()
+  const lastMs = record.lastUsedAt !== null ? Date.parse(record.lastUsedAt) : 0
+  if (!Number.isFinite(lastMs) || nowMs - lastMs > LAST_USED_THROTTLE_MS) {
+    const nowIso = new Date(nowMs).toISOString()
+    await enqueue(async () => {
+      const current = await readAgents()
+      const target = current.find((item) => item.id === record.id)
+      if (!target) return
+      target.lastUsedAt = nowIso
+      await writeAgents(current)
+    })
+    record.lastUsedAt = nowIso
+  }
+  return toPublicAgent(record)
 }
 
 /**

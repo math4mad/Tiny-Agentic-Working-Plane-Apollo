@@ -89,12 +89,25 @@ export const typeDefs = /* GraphQL */ `
     visibleUserIds: [ID!]!
   }
 
+  """实例账号角色：实例所有者 / 实例管理员 / 普通成员。"""
+  enum UserRole {
+    instance_owner
+    instance_admin
+    member
+  }
+
   """工作区成员（对外暴露信息，不含密码）。"""
   type User {
     id: ID!
     username: String!
     name: String!
     createdAt: String!
+    """实例角色。"""
+    role: UserRole!
+    """是否拥有实例管理权限（instance_owner 或 instance_admin）。"""
+    isInstanceAdmin: Boolean!
+    """账号禁用时间；正常账号为 null。"""
+    disabledAt: String
   }
 
   input RegisterInput {
@@ -132,6 +145,10 @@ export const typeDefs = /* GraphQL */ `
     scopes: [AgentScope!]!
     createdAt: String!
     createdBy: ID!
+    """最近一次使用时间（从未使用为 null）。"""
+    lastUsedAt: String
+    """创建人账号已禁用 / 已离开当前工作区，需要管理者复核吊销。"""
+    ownerless: Boolean!
   }
 
   """创建 Agent Token 的返回；token 仅返回这一次。"""
@@ -298,6 +315,16 @@ export const typeDefs = /* GraphQL */ `
     isDefault: Boolean!
     ownerId: ID!
     createdAt: String!
+    """工作区管理员 user id 列表（不含所有者）。"""
+    admins: [ID!]!
+    """归档时间；未归档为 null。"""
+    archivedAt: String
+  }
+
+  """工作区成员角色（可设置的角色；所有者通过转让变更）。"""
+  enum WorkspaceMemberRole {
+    admin
+    member
   }
 
   input CreateWorkspaceInput {
@@ -659,6 +686,12 @@ export const typeDefs = /* GraphQL */ `
     memoId: ID
     submissionId: ID
     reviewId: ID
+    """运行时生效的角色模板版本。"""
+    roleTemplateVersion: String
+    """模型来源：task_team / workspace_policy / instance_default。"""
+    modelSource: String
+    """生效策略快照（JSON 字符串；不含密钥）。"""
+    policySnapshot: String
   }
 
   """Mastra Observability trace 中的单个 span 摘要。"""
@@ -694,6 +727,205 @@ export const typeDefs = /* GraphQL */ `
     outputTokens: Int
     durationMs: Int
     createdAt: String!
+  }
+
+  # —— 实例管理（实例所有者 / 实例管理员） ——
+
+  """注册策略：开放注册或关闭注册。"""
+  enum RegistrationMode {
+    open
+    closed
+  }
+
+  """模型配置摘要（只读；不暴露任何密钥）。"""
+  type ModelConfigSummary {
+    source: String!
+    configPath: String
+    provider: String
+    model: String
+    apiKeyEnv: String
+    apiKeyConfigured: Boolean!
+    detail: String!
+  }
+
+  """实例概览指标。"""
+  type InstanceOverview {
+    totalUsers: Int!
+    activeUsers: Int!
+    disabledUsers: Int!
+    instanceOwnerCount: Int!
+    totalWorkspaces: Int!
+    archivedWorkspaces: Int!
+    totalAgentTokens: Int!
+    ownerlessAgentTokens: Int!
+    totalAgentRuns: Int!
+    agentRunsLast24h: Int!
+    registration: RegistrationMode!
+    autoJoinDefaultWorkspace: Boolean!
+    modelConfig: ModelConfigSummary!
+  }
+
+  """实例级设置。"""
+  type InstanceSettings {
+    registration: RegistrationMode!
+    autoJoinDefaultWorkspace: Boolean!
+  }
+
+  input UpdateInstanceSettingsInput {
+    registration: RegistrationMode
+    autoJoinDefaultWorkspace: Boolean
+  }
+
+  """实例用户列表项（含活动统计与资源计数）。"""
+  type InstanceUser {
+    id: ID!
+    username: String!
+    name: String!
+    role: UserRole!
+    createdAt: String!
+    disabledAt: String
+    sessionCount: Int!
+    lastActiveAt: String
+    workspaceCount: Int!
+    agentTokenCount: Int!
+  }
+
+  """实例工作区列表项（仅元数据）。"""
+  type InstanceWorkspace {
+    id: ID!
+    name: String!
+    isDefault: Boolean!
+    ownerId: ID!
+    ownerName: String
+    memberCount: Int!
+    adminCount: Int!
+    agentTokenCount: Int!
+    archivedAt: String
+    createdAt: String!
+  }
+
+  """实例 Agent Fleet 列表项（跨工作区；不含 Token 哈希）。"""
+  type InstanceAgentToken {
+    id: ID!
+    workspaceId: String!
+    workspaceName: String!
+    name: String!
+    modelId: String
+    description: String!
+    scopes: [AgentScope!]!
+    createdAt: String!
+    createdBy: ID!
+    createdByName: String!
+    lastUsedAt: String
+    ownerless: Boolean!
+  }
+
+  enum AuditActorKind {
+    human
+    agent
+    system
+  }
+
+  """一条实例审计事件。"""
+  type AuditEvent {
+    id: ID!
+    at: String!
+    actorId: String
+    actorName: String!
+    actorKind: AuditActorKind!
+    action: String!
+    targetType: String!
+    targetId: String!
+    workspaceId: String
+    detail: String
+  }
+
+  type InstanceAuditLog {
+    events: [AuditEvent!]!
+    total: Int!
+  }
+
+  # —— 工作区 Agent 策略与运行看板 ——
+
+  input RoleModelInput {
+    role: String!
+    model: String!
+  }
+
+  input RoleStepsInput {
+    role: String!
+    maxSteps: Int!
+  }
+
+  input RoleToolsInput {
+    role: String!
+    tools: [String!]!
+  }
+
+  input WorkspaceAgentPolicyInput {
+    """模型 allowlist；空数组表示不额外限制。省略字段保持不变。"""
+    allowedModels: [String!]
+    """工作区默认模型；null 表示继承实例默认模型。"""
+    defaultModel: String
+    roleModels: [RoleModelInput!]
+    roleMaxSteps: [RoleStepsInput!]
+    disabledRoles: [String!]
+    approvedTools: [String!]
+    perRoleApprovedTools: [RoleToolsInput!]
+  }
+
+  type WorkspaceRoleModel {
+    role: String!
+    model: String!
+  }
+
+  type WorkspaceRoleSteps {
+    role: String!
+    maxSteps: Int!
+  }
+
+  type WorkspaceRoleTools {
+    role: String!
+    tools: [String!]!
+  }
+
+  """工作区 Agent 策略（生效值；未保存时返回空策略，exists=false）。"""
+  type WorkspaceAgentPolicy {
+    exists: Boolean!
+    allowedModels: [String!]!
+    defaultModel: String
+    roleModels: [WorkspaceRoleModel!]!
+    roleMaxSteps: [WorkspaceRoleSteps!]!
+    disabledRoles: [String!]!
+    approvedTools: [String!]!
+    perRoleApprovedTools: [WorkspaceRoleTools!]!
+    """实例环境变量 WORKING_PLANE_AGENT_APPROVED_TOOLS 放行上限。"""
+    instanceApprovedTools: [String!]!
+  }
+
+  type AgentStatsBucket {
+    runs: Int!
+    completed: Int!
+    failed: Int!
+    cancelled: Int!
+    durationMs: Int!
+    inputTokens: Int!
+    outputTokens: Int!
+  }
+
+  type AgentStatsEntry {
+    key: String!
+    stats: AgentStatsBucket!
+  }
+
+  """工作区 Agent 运行看板。"""
+  type WorkspaceAgentStats {
+    totals: AgentStatsBucket!
+    byRole: [AgentStatsEntry!]!
+    byModel: [AgentStatsEntry!]!
+    byDay: [AgentStatsEntry!]!
+    periodDays: Int
+    recentRuns: [AgentRunRecord!]!
   }
 
   type Subscription {
@@ -733,8 +965,8 @@ export const typeDefs = /* GraphQL */ `
     reviewBody(id: ID!): String!
     """当前工作区信息。"""
     workspace: WorkspaceInfo!
-    """当前用户可访问的工作区列表（多工作区隔离）。"""
-    myWorkspaces: [WorkspaceSummary!]!
+    """当前用户可访问的工作区列表（多工作区隔离；默认排除已归档）。"""
+    myWorkspaces(includeArchived: Boolean): [WorkspaceSummary!]!
     """当前工作区的 Area / Project 组织信息。"""
     workspaceOrg: WorkspaceOrganization!
     """重建并返回上下文地图。"""
@@ -765,6 +997,24 @@ export const typeDefs = /* GraphQL */ `
     agentRuns(taskId: ID, limit: Int): [AgentRunRecord!]!
     """读取一次运行的 Mastra Observability trace（span 树）；运行不存在返回 null。"""
     agentRunTrace(runId: ID!): AgentRunTrace
+    """实例概览指标（仅实例所有者 / 管理员）。"""
+    instanceOverview: InstanceOverview!
+    """实例全部账号（仅实例所有者 / 管理员）。"""
+    instanceUsers: [InstanceUser!]!
+    """实例全部工作区元数据（仅实例所有者 / 管理员；不读取工作区内容）。"""
+    instanceWorkspaces: [InstanceWorkspace!]!
+    """实例 Agent Fleet（跨工作区 Token 元数据；仅实例所有者 / 管理员）。"""
+    instanceAgentTokens: [InstanceAgentToken!]!
+    """实例审计日志（仅实例所有者 / 管理员；按时间倒序分页）。"""
+    instanceAuditLog(action: String, workspaceId: ID, targetId: String, limit: Int, offset: Int): InstanceAuditLog!
+    """实例设置（仅实例所有者 / 管理员）。"""
+    instanceSettings: InstanceSettings!
+    """当前工作区 Agent 策略（工作区所有者 / 管理员或实例管理员）。"""
+    workspaceAgentPolicy: WorkspaceAgentPolicy!
+    """当前工作区 Agent 运行统计与最近运行（工作区所有者 / 管理员或实例管理员）。"""
+    workspaceAgentStats(days: Int): WorkspaceAgentStats!
+    """当前工作区审计日志（工作区所有者 / 管理员或实例管理员）。"""
+    workspaceAuditLog(action: String, limit: Int, offset: Int): InstanceAuditLog!
   }
 
   type Mutation {
@@ -800,8 +1050,32 @@ export const typeDefs = /* GraphQL */ `
     deleteActivity(kind: ActivityKind!, id: ID!): Boolean!
     """新建独立工作区（创建者成为所有者与成员；数据目录由服务端自动分配并隔离）。"""
     createWorkspace(input: CreateWorkspaceInput!): WorkspaceSummary!
-    """向当前工作区添加成员（仅工作区所有者，按用户名）。"""
+    """向当前工作区添加成员（工作区所有者或管理员，按用户名）。"""
     addWorkspaceMember(workspaceId: ID!, username: String!): WorkspaceSummary!
+    """设置工作区成员角色（admin / member；仅工作区所有者）。"""
+    updateWorkspaceMemberRole(workspaceId: ID!, userId: ID!, role: WorkspaceMemberRole!): WorkspaceSummary!
+    """移除工作区成员（所有者或管理员；管理员不能移除所有者或其他管理员）。"""
+    removeWorkspaceMember(workspaceId: ID!, userId: ID!): WorkspaceSummary!
+    """转让工作区所有权（仅当前所有者；新所有者必须是成员）。"""
+    transferWorkspaceOwnership(workspaceId: ID!, newOwnerId: ID!): WorkspaceSummary!
+    """归档工作区（软归档；仅所有者；默认工作区不可归档）。"""
+    archiveWorkspace(workspaceId: ID!): WorkspaceSummary!
+    """恢复已归档工作区（所有者或实例管理员）。"""
+    restoreWorkspace(workspaceId: ID!): WorkspaceSummary!
+    """修改账号的实例角色（仅实例所有者）。"""
+    setUserRole(userId: ID!, role: UserRole!): User!
+    """禁用 / 启用账号（实例所有者 / 管理员；管理员不能操作实例所有者）。"""
+    setUserDisabled(userId: ID!, disabled: Boolean!): User!
+    """强制下线账号（清理其全部会话），返回清理的会话数。"""
+    forceLogoutUser(userId: ID!): Int!
+    """重置账号密码并返回一次性临时密码（不写入审计）。"""
+    resetUserPassword(userId: ID!): String!
+    """实例管理台跨工作区应急吊销 Agent Token。"""
+    revokeAgentTokenAsAdmin(id: ID!): Boolean!
+    """更新实例设置（仅实例所有者）。"""
+    updateInstanceSettings(input: UpdateInstanceSettingsInput!): InstanceSettings!
+    """更新当前工作区 Agent 策略（仅工作区所有者 / 管理员）。"""
+    updateWorkspaceAgentPolicy(input: WorkspaceAgentPolicyInput!): WorkspaceAgentPolicy!
     """新建 Area（工作区内项目分组）。"""
     createArea(name: String!): Area!
     """新建 Project（工作区内任务容器）。"""

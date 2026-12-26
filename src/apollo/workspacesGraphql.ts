@@ -7,6 +7,8 @@ const WORKSPACE_SUMMARY_FIELDS = gql`
     isDefault
     ownerId
     createdAt
+    admins
+    archivedAt
   }
 `
 

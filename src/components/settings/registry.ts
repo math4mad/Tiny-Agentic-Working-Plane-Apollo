@@ -1,12 +1,12 @@
 /**
  * 设置面板的分区注册表：导航与搜索都从这里读取，新增分区只需追加一项。
  */
-import { Languages, MonitorCog, Plug, Settings2, type LucideIcon } from 'lucide-react'
+import { Languages, MonitorCog, Plug, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
 import type { TranslateTextFn } from '@/i18n'
 import type { SettingsSectionId } from '@/store/uiSlice'
 
 /** 设置分区的分组 id。 */
-export type SettingsGroupId = 'preferences' | 'workspace' | 'integration'
+export type SettingsGroupId = 'preferences' | 'workspace' | 'integration' | 'instance'
 
 /** 导航分组定义。 */
 export interface SettingsGroupDef {
@@ -23,6 +23,8 @@ export interface SettingsSectionDef {
   icon: LucideIcon
   /** 搜索命中的补充关键词（例如「深色」「主题」「MCP」）。 */
   keywords: string[]
+  /** 仅实例所有者 / 实例管理员可见。 */
+  adminOnly?: boolean
 }
 
 /** 导航分组顺序。 */
@@ -30,6 +32,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroupDef> = [
   { id: 'preferences', label: '偏好' },
   { id: 'workspace', label: '工作区' },
   { id: 'integration', label: '集成' },
+  { id: 'instance', label: '实例' },
 ]
 
 /** 全部设置分区。 */
@@ -66,13 +69,45 @@ export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionDef> = [
     icon: Plug,
     keywords: ['MCP', 'Agent', 'Token', '连接', '工具', '权限', 'scope', '配置', '调用'],
   },
+  {
+    id: 'instance',
+    label: '实例管理',
+    group: 'instance',
+    hint: '账号、工作区、Agent Fleet、审计与实例设置',
+    icon: ShieldCheck,
+    keywords: [
+      '实例',
+      '管理员',
+      '所有者',
+      '账号',
+      '用户',
+      '禁用',
+      '审计',
+      'Fleet',
+      'Token',
+      '注册',
+      'instance',
+      'admin',
+      'audit',
+    ],
+    adminOnly: true,
+  },
 ]
 
+/** 按权限过滤可见分区。 */
+export function visibleSettingsSections(canAdmin: boolean): SettingsSectionDef[] {
+  return SETTINGS_SECTIONS.filter((section) => section.adminOnly !== true || canAdmin)
+}
+
 /** 按关键词过滤设置分区；空查询返回全部分区（按当前语言翻译后匹配）。 */
-export function filterSettingsSections(query: string, t: TranslateTextFn): SettingsSectionDef[] {
+export function filterSettingsSections(
+  query: string,
+  t: TranslateTextFn,
+  sections: ReadonlyArray<SettingsSectionDef> = SETTINGS_SECTIONS,
+): SettingsSectionDef[] {
   const keyword = query.trim().toLowerCase()
-  if (keyword.length === 0) return [...SETTINGS_SECTIONS]
-  return SETTINGS_SECTIONS.filter((section) => {
+  if (keyword.length === 0) return [...sections]
+  return sections.filter((section) => {
     const haystack = [section.label, section.hint, ...section.keywords]
       .map((text) => t(text))
       .join(' ')

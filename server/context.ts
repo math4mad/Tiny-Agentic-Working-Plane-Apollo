@@ -8,12 +8,17 @@ import { isWorkspaceMember } from './workspaces'
 /**
  * GraphQL context：HTTP 与 WebSocket（Subscriptions）共用。
  *
- * 两种认证主体：
- * - Human：HTTP-only Cookie 会话（`user` + actor kind human），且必须是当前工作区成员；
+ * 认证主体：
+ * - Human 账号（`account`）：HTTP-only Cookie 会话解析出的有效账号（已禁用账号会被拒绝）；
+ *   不要求是当前工作区成员，供实例管理 / 工作区管理接口使用；
+ * - Human 工作区成员（`user`）：`account` 同时是当前工作区成员时才设置；
  * - Agent：`Authorization: Bearer wp_agent_...`（`agent` + actor kind agent），按 Token 所属工作区隔离。
  * 请求目标工作区由 server/index 或 graphql-ws context 通过 `runWithWorkspace` 绑定。
  */
 export interface GraphQLContext {
+  /** 已认证的有效账号（不论是否为当前工作区成员）。 */
+  account: PublicUser | null
+  /** 当前工作区的 Human 成员（数据访问权限用）。 */
   user: PublicUser | null
   agent: PublicAgent | null
   actor: Actor
@@ -24,6 +29,7 @@ export interface GraphQLContext {
 
 /** 根据请求解析会话或 Agent Token 并派生 actor。 */
 export async function resolveContextParts(req: IncomingMessage): Promise<{
+  account: PublicUser | null
   user: PublicUser | null
   agent: PublicAgent | null
   actor: Actor
@@ -37,6 +43,7 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
     const agent = match ? await resolveAgentToken(match[1].trim()) : null
     if (agent !== null) {
       return {
+        account: null,
         user: null,
         agent,
         actor: { kind: 'agent', name: agent.name, modelId: agent.modelId },
@@ -44,6 +51,7 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
       }
     }
     return {
+      account: null,
       user: null,
       agent: null,
       actor: { kind: 'agent', name: 'Anonymous Agent', modelId: null },
@@ -52,11 +60,12 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
   }
 
   const candidate = await resolveUserFromRequest(req)
+  const account = candidate
   const user = candidate !== null && (await isWorkspaceMember(workspaceId, candidate.id)) ? candidate : null
   const actor: Actor = user
     ? { kind: 'human', name: user.name || user.username, modelId: null }
     : { kind: 'human', name: 'Anonymous', modelId: null }
-  return { user, agent: null, actor, workspaceId }
+  return { account, user, agent: null, actor, workspaceId }
 }
 
 /** 构造 Apollo Server HTTP context。 */

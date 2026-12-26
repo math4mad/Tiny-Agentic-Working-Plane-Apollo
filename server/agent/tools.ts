@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { createMemo } from '../activity'
 import { assertToolApproved } from './approval'
 import { emitAgentRunEvent } from './events'
+import type { WorkspaceAgentPolicy } from './policy'
 import {
   dispatchPiRpc,
   listWorkspaceFiles,
@@ -27,6 +28,10 @@ export interface AgentToolContext {
   taskTitle: string
   runId: string
   signal: AbortSignal
+  /** 本次运行的角色（用于工作区按角色工具审批）。 */
+  role?: string
+  /** 当前工作区 Agent 策略；null 表示没有策略文件（保持历史行为）。 */
+  policy?: WorkspaceAgentPolicy | null
   /** 记录通过 write_file 写入的文件（相对路径 → 内容），供 coding 角色生成 Submission。 */
   onFileWrite: (relativePath: string, content: string) => void
 }
@@ -92,7 +97,7 @@ export function createAgentTools(ctx: AgentToolContext) {
       content: z.string().describe('完整文件内容（UTF-8 文本）'),
     }),
     execute: async ({ path, content }) => {
-      assertToolApproved('write_file')
+      assertToolApproved('write_file', { role: ctx.role, policy: ctx.policy ?? null })
       const result = await writeWorkspaceFile({ path, content })
       ctx.onFileWrite(result.path, content)
       return `已写入 ${result.path}（${result.bytes} 字节${result.created ? '，新建文件' : '，覆盖已有文件'}）。`
@@ -109,7 +114,7 @@ export function createAgentTools(ctx: AgentToolContext) {
       timeoutMs: z.number().int().min(100).max(120_000).optional(),
     }),
     execute: async ({ command, args, timeoutMs }) => {
-      assertToolApproved('run_command')
+      assertToolApproved('run_command', { role: ctx.role, policy: ctx.policy ?? null })
       const result = await runWorkspaceCommand({
         command,
         args: args ?? [],
@@ -137,7 +142,7 @@ export function createAgentTools(ctx: AgentToolContext) {
       timeoutMs: z.number().int().min(1000).max(600_000).optional(),
     }),
     execute: async ({ agent, prompt, model, timeoutMs }) => {
-      assertToolApproved('dispatch_cli_agent')
+      assertToolApproved('dispatch_cli_agent', { role: ctx.role, policy: ctx.policy ?? null })
       const subRunId = randomUUID()
       const modelLabel = model?.trim() || 'pi-default'
       const startedAt = Date.now()
