@@ -7,6 +7,8 @@
  * - 创建模式：初始备忘（可选）、提交信息（可选）、评论 / 时间轴提示
  * - 编辑模式：复用 TaskActivityPanel（备忘 / 提交信息 / 评论 / 时间轴）
  * - 样式展示 Snapshot：实时任务卡片预览（标题 / 元信息 / 标签 / 描述）
+ * - 快速添加模式（`quick`）：两列布局，左列设置、右列备注与备忘录；
+ *   隐藏提交信息、评论、时间轴、Snapshot 等未填写的区块。
  */
 import { useEffect, useState } from 'react'
 import { CalendarDays, Flag, MessageCircle, Send, Sparkles, StickyNote } from 'lucide-react'
@@ -30,6 +32,7 @@ import type { Proposal } from '@/domain/proposal'
 import type { TaskTemplate } from '@/domain/taskTemplates'
 import type { Task, TaskBucket, TaskPriority, TaskStatus } from '@/domain/task'
 import { parseTags } from '@/domain/validation'
+import { cn } from '@/lib/utils'
 import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
@@ -47,6 +50,8 @@ export interface TaskFormDialogProps {
   template?: TaskTemplate
   /** 已存在的任务（编辑 / 显示模式）。 */
   task?: Task
+  /** 快速添加模式：两列布局，只保留设置、备注与备忘录。 */
+  quick?: boolean
   onClose: () => void
   onCreated?: (task: Task) => void
   onSaved?: (task: Task) => void
@@ -57,6 +62,7 @@ export function TaskFormDialog({
   defaultProjectId,
   template,
   task,
+  quick = false,
   onClose,
   onCreated,
   onSaved,
@@ -192,19 +198,23 @@ export function TaskFormDialog({
     }
   }
 
-  const modalTitle = editing
-    ? `${t('任务表单')} · ${tText(STATUS_META[status].label)}`
-    : `${t('添加任务')} · ${template !== undefined ? tText(template.name) : t('空白表单')}`
-  const modalSubtitle = editing
-    ? `workingplane://workspace/${workspaceId}/task/${task.id}`
-    : template?.description
+  const modalTitle = quick
+    ? t('快速添加任务')
+    : editing
+      ? `${t('任务表单')} · ${tText(STATUS_META[status].label)}`
+      : `${t('添加任务')} · ${template !== undefined ? tText(template.name) : t('空白表单')}`
+  const modalSubtitle = quick
+    ? project?.name
+    : editing
+      ? `workingplane://workspace/${workspaceId}/task/${task.id}`
+      : template?.description
 
   return (
     <Modal
       title={modalTitle}
       subtitle={modalSubtitle}
-      subtitleMono={editing}
-      widthClass="max-w-5xl"
+      subtitleMono={!quick && editing}
+      widthClass={quick ? 'max-w-4xl' : 'max-w-5xl'}
       onClose={onClose}
       footer={
         <>
@@ -214,7 +224,11 @@ export function TaskFormDialog({
             </span>
           ) : (
             <span className="mr-auto text-[11px] text-muted-foreground">
-              {editing ? t('编辑并保存任务信息') : t('创建后可在表单中继续添加备忘、提交与评论')}
+              {quick
+                ? t('快速创建任务；稍后可在任务表单中继续添加提交、评论与时间轴')
+                : editing
+                  ? t('编辑并保存任务信息')
+                  : t('创建后可在表单中继续添加备忘、提交与评论')}
             </span>
           )}
           <Button variant="ghost" size="sm" onClick={onClose}>
@@ -226,9 +240,18 @@ export function TaskFormDialog({
         </>
       }
     >
-      <div className="flex max-h-[72vh] flex-col gap-3 overflow-y-auto pr-1">
-        {/* 1. 标题 + 宏信息 */}
-        <section className="rounded-xl border border-border/70 bg-background/35 p-3">
+      <div
+        className={cn(
+          'max-h-[72vh] overflow-y-auto pr-1',
+          quick ? 'grid grid-cols-1 items-start gap-3 md:grid-cols-2' : 'flex flex-col gap-3',
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-3">
+          {quick && (
+            <h3 className="px-0.5 text-[12px] font-semibold">{t('设置')}</h3>
+          )}
+          {/* 1. 标题 + 宏信息 */}
+          <section className="rounded-xl border border-border/70 bg-background/35 p-3">
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-medium text-muted-foreground">{t('标题')}</span>
             <Input
@@ -358,7 +381,12 @@ export function TaskFormDialog({
             </label>
           </div>
         </section>
+        </div>
 
+        <div className="flex min-w-0 flex-col gap-3">
+        {quick && (
+          <h3 className="px-0.5 text-[12px] font-semibold">{t('备注和备忘录')}</h3>
+        )}
         {/* 2. 任务描述 */}
         <section className="rounded-xl border border-border/70 bg-background/35 p-3">
           <div className="mb-2">
@@ -406,40 +434,43 @@ export function TaskFormDialog({
               </div>
             </section>
 
-            <section className="rounded-xl border border-border/70 bg-background/35 p-3">
-              <div className="mb-2 flex items-center gap-1.5">
-                <Send className="size-3.5 text-muted-foreground" />
-                <h3 className="text-[12.5px] font-semibold">{t('提交信息（可选）')}</h3>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <Input
-                  value={subHash}
-                  onChange={(event) => setSubHash(event.target.value)}
-                  placeholder={t('提交 hash')}
-                  aria-label={t('提交 hash')}
-                  className="h-8 text-[12px]"
-                />
-                <Input
-                  value={subMachine}
-                  onChange={(event) => setSubMachine(event.target.value)}
-                  placeholder={t('提交机器')}
-                  aria-label={t('提交机器')}
-                  className="h-8 text-[12px]"
-                />
-                <Input
-                  value={subNote}
-                  onChange={(event) => setSubNote(event.target.value)}
-                  placeholder={t('说明（可选）')}
-                  aria-label={t('说明（可选）')}
-                  className="h-8 text-[12px]"
-                />
-              </div>
-            </section>
+            {!quick && (
+              <section className="rounded-xl border border-border/70 bg-background/35 p-3">
+                <div className="mb-2 flex items-center gap-1.5">
+                  <Send className="size-3.5 text-muted-foreground" />
+                  <h3 className="text-[12.5px] font-semibold">{t('提交信息（可选）')}</h3>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <Input
+                    value={subHash}
+                    onChange={(event) => setSubHash(event.target.value)}
+                    placeholder={t('提交 hash')}
+                    aria-label={t('提交 hash')}
+                    className="h-8 text-[12px]"
+                  />
+                  <Input
+                    value={subMachine}
+                    onChange={(event) => setSubMachine(event.target.value)}
+                    placeholder={t('提交机器')}
+                    aria-label={t('提交机器')}
+                    className="h-8 text-[12px]"
+                  />
+                  <Input
+                    value={subNote}
+                    onChange={(event) => setSubNote(event.target.value)}
+                    placeholder={t('说明（可选）')}
+                    aria-label={t('说明（可选）')}
+                    className="h-8 text-[12px]"
+                  />
+                </div>
+              </section>
+            )}
           </>
         )}
 
-        {/* 3. 样式展示 Snapshot */}
-        <section className="rounded-xl border border-border/70 bg-background/35 p-3">
+        {/* 3. 样式展示 Snapshot（快速添加模式隐藏） */}
+        {!quick && (
+          <section className="rounded-xl border border-border/70 bg-background/35 p-3">
           <div className="mb-2 flex items-center gap-1.5">
             <Sparkles className="size-3.5 text-muted-foreground" />
             <h3 className="text-[12.5px] font-semibold">{t('样式展示 Snapshot')}</h3>
@@ -494,14 +525,16 @@ export function TaskFormDialog({
               )}
             </div>
           </div>
-        </section>
+          </section>
+        )}
 
-        {!editing && (
+        {!quick && !editing && (
           <section className="flex items-center gap-2 rounded-xl border border-dashed border-border/70 px-3 py-2.5 text-[11px] text-muted-foreground">
             <MessageCircle className="size-3.5 shrink-0" />
             {t('评论与时间轴：创建任务后会显示在任务表单中。')}
           </section>
         )}
+        </div>
       </div>
     </Modal>
   )

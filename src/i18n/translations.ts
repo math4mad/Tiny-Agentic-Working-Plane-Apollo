@@ -733,6 +733,10 @@ export const en = {
   '已创建任务「{{title}}」': 'Created task “{{title}}”',
   '已保存任务「{{title}}」': 'Saved task “{{title}}”',
   '从模板创建': 'from template',
+  '快速添加任务': 'Quick add task',
+  '备注和备忘录': 'Notes & memo',
+  '快速创建任务；稍后可在任务表单中继续添加提交、评论与时间轴':
+    'Created quickly; add submissions, reviews and timeline later in the task form',
   '任务表单': 'Task form',
   '空白表单': 'Blank form',
   '编辑并保存任务信息': 'Edit and save task information',

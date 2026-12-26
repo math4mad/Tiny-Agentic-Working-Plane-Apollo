@@ -302,6 +302,7 @@ export function ProjectPage() {
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null)
   const [doneExpanded, setDoneExpanded] = useState(false)
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
+  const [quickAddOpen, setQuickAddOpen] = useState(false)
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [proposalsLoaded, setProposalsLoaded] = useState(false)
   const { tabs: visibleTabs, addTab, removeTab, moveTab, reorderTabs } = useProjectTabs(projectId)
@@ -432,6 +433,15 @@ export function ProjectPage() {
     switchTab(id)
   }
 
+  /** Board 视图的添加入口直接打开快速添加弹窗，不再跳转到 Forms 表单页签。 */
+  const openAddTask = (): void => {
+    if (tab === 'board') {
+      setQuickAddOpen(true)
+      return
+    }
+    switchTab('forms')
+  }
+
   const removeVisibleTab = (id: ProjectTabId): void => {
     if (visibleTabs.length <= 1) return
     const index = visibleTabs.indexOf(id)
@@ -504,7 +514,7 @@ export function ProjectPage() {
             <Button
               size="sm"
               className="h-8 gap-1"
-              onClick={() => switchTab('forms')}
+              onClick={openAddTask}
               aria-label={t('添加任务')}
             >
               <Plus className="size-3.5" />
@@ -685,7 +695,7 @@ export function ProjectPage() {
                           {column.status === 'open' && (
                             <button
                               type="button"
-                              onClick={() => switchTab('forms')}
+                              onClick={() => setQuickAddOpen(true)}
                               className="mb-1 flex h-8 items-center justify-center gap-1 rounded-lg border border-dashed border-border/70 text-[11.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
                             >
                               <Plus className="size-3.5" />
@@ -795,6 +805,15 @@ export function ProjectPage() {
           task={selectedTask}
           onClose={closeTask}
           onExpand={(task) => setExpandedTaskId(task.id)}
+        />
+      )}
+
+      {quickAddOpen && (
+        <TaskFormDialog
+          key="quick-add"
+          defaultProjectId={projectId}
+          quick
+          onClose={() => setQuickAddOpen(false)}
         />
       )}
 
