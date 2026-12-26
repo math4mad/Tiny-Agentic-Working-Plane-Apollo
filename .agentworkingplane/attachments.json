@@ -220,6 +220,45 @@
       "kind": "general",
       "title": "SCR-20261226-iikm.png",
       "summary": ""
+    },
+    {
+      "id": "1811554c-8ea1-4890-8511-9ec2a44f51b5",
+      "projectId": "project-working-plane",
+      "filename": "SCR-20261226-jmtt.png",
+      "mimeType": "image/png",
+      "size": 83131,
+      "uploadedBy": "math4mad",
+      "createdAt": "2026-12-26T02:23:50.687Z",
+      "storageName": "1811554c-8ea1-4890-8511-9ec2a44f51b5.bin",
+      "kind": "general",
+      "title": "SCR-20261226-jmtt.png",
+      "summary": ""
+    },
+    {
+      "id": "e224aeb4-711b-4859-b815-c4ae972dc9e9",
+      "projectId": "project-working-plane",
+      "filename": "SCR-20261226-jkvg.png",
+      "mimeType": "image/png",
+      "size": 73014,
+      "uploadedBy": "math4mad",
+      "createdAt": "2026-12-26T02:23:50.709Z",
+      "storageName": "e224aeb4-711b-4859-b815-c4ae972dc9e9.bin",
+      "kind": "general",
+      "title": "SCR-20261226-jkvg.png",
+      "summary": ""
+    },
+    {
+      "id": "c4f696d7-af7d-422a-9788-adcfb8a0a34f",
+      "projectId": "project-working-plane",
+      "filename": "SCR-20261226-jkps.png",
+      "mimeType": "image/png",
+      "size": 21528,
+      "uploadedBy": "math4mad",
+      "createdAt": "2026-12-26T02:23:50.721Z",
+      "storageName": "c4f696d7-af7d-422a-9788-adcfb8a0a34f.bin",
+      "kind": "general",
+      "title": "SCR-20261226-jkps.png",
+      "summary": ""
     }
   ]
 }

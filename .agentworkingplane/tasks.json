@@ -1,5 +1,32 @@
 [
   {
+    "id": "43c0d3fa-0152-4006-b3fe-d00406079dfa",
+    "title": "Task卡片的改建",
+    "notes": "![SCR-20261226-jmtt.png](/attachments/1811554c-8ea1-4890-8511-9ec2a44f51b5)\n\n现在多人工作，参照Jira卡片需要显示负责人和经办人图标。 进行中，应增加Agent标识。 Agent接收任务后， 要连带修改Task 状态和添加接收信息。 ",
+    "bucket": "inbox",
+    "status": "completed",
+    "priority": "medium",
+    "projectId": "project-working-plane",
+    "proposalId": null,
+    "dueDate": null,
+    "tags": [
+      "Feature"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-26T02:20:31.219Z",
+    "completedAt": "2026-12-26T02:43:14.173Z",
+    "team": [],
+    "assigneeId": "95f3777c-f3aa-436d-9365-24b0a2789f89",
+    "reporterId": "f0954b10-b86a-4c7e-ae7d-2f5848d5375b",
+    "version": 6,
+    "updatedAt": "2026-12-26T02:43:14.173Z",
+    "claimedBy": null,
+    "claimedAt": null,
+    "blockedBy": [],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
     "id": "4f7cfa46-2a7f-45f6-b344-90e6b56e0265",
     "title": "SideBar 添加隐藏功能",
     "notes": "提案:SideBar 添加隐藏功能\n\n问题: 在 13 寸  m1  Macbook Pro 上视图太小\n\n建议改建方法:  SideBar 添加隐藏功能, 增加典型 icon比标识\n\n经验:  根据这两天的使用感受, 基本离不开项目主页, 其他的区域使用频率不大,可以隐藏",

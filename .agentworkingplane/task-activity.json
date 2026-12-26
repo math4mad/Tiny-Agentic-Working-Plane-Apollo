@@ -713,6 +713,19 @@
       "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
       "note": "SideBar 隐藏/折叠功能：侧栏顶部新增折叠/展开按钮（PanelLeftClose/PanelLeftOpen 图标），折叠后收窄为 52px 图标栏，视图仅显示彩色图标与选中/计数标识，项目入口显示文件夹图标并使用 title/aria-label 提示完整名称，隐藏分组标题、标签列表和新建按钮，底部保留紧凑用户区与设置入口；折叠偏好持久化到 localStorage；补充中英文案。typecheck/build 通过。git commit 5d59ec4",
       "createdAt": "2026-12-26T02:06:03.096Z"
+    },
+    {
+      "id": "c99ada23-0409-4b3a-9766-cb95901f57f0",
+      "taskId": "43c0d3fa-0152-4006-b3fe-d00406079dfa",
+      "actor": {
+        "kind": "agent",
+        "name": "opencode-agent",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:f2057490b3491620d6117833f80a9b608174a55bb712b993838dec5ca3ac8cfa",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Task 卡片改建：新增 TaskPeople 组件，在看板卡片、列表任务行、Chat 右侧任务卡的右下角显示负责人/上报人头像与进行中 Agent 徽标；悬停通过 Portal 浮层显示角色、姓名与模型且不拦截卡片 hover/click；TaskDetail 支持显示 Agent 认领人；Agent ClaimTask 接收任务时自动流转 open→in_progress 并写入接收信息 Submission、发布活动变更；更新 Agent 提示词与 SKILL 文档。按 review 意见将图标移至右下角并修复悬停详情。typecheck/build 通过。git commit cb9d9a3",
+      "createdAt": "2026-12-26T02:43:14.173Z"
     }
   ],
   "reviews": [
@@ -789,6 +802,21 @@
       "summary": "测试 TailScale 能力",
       "createdAt": "2026-12-26T01:25:19.687Z",
       "body": "测试 TailScale 能力",
+      "file": null
+    },
+    {
+      "id": "6bc1a850-747b-4f31-9448-ed5d2ea1231d",
+      "taskId": "43c0d3fa-0152-4006-b3fe-d00406079dfa",
+      "actor": {
+        "kind": "human",
+        "name": "math4mad",
+        "modelId": null
+      },
+      "rating": 4,
+      "kind": "short",
+      "summary": "把图标移动到右下角。 另外看看Pople hover显示详情和原卡片的hover是否有冲突",
+      "createdAt": "2026-12-26T02:38:48.999Z",
+      "body": "把图标移动到右下角。 另外看看Pople hover显示详情和原卡片的hover是否有冲突",
       "file": null
     }
   ]
