@@ -307,6 +307,20 @@
       "createdAt": "2026-12-25T14:54:50.786Z",
       "updatedAt": "2026-12-25T14:54:50.786Z",
       "file": "Memo/9935da53-33b5-4a83-9da7-f9200d9f236b.md"
+    },
+    {
+      "id": "8c7ab61f-84af-455c-92e3-75a54baa04fc",
+      "taskId": "099423c0-2637-4bb9-9925-1d30a9ae5d12",
+      "title": "项目主页改进意见",
+      "summary": "这张 Chat 视图的核心问题在于 “信息重复密度过高、层级边界模糊、系统状态与对话流混杂” 。目前页面同时承担了项目概览、Agent 会话、任务绑定、日志终端…",
+      "actor": {
+        "kind": "human",
+        "name": "math4mad",
+        "modelId": null
+      },
+      "createdAt": "2026-12-26T01:34:01.591Z",
+      "updatedAt": "2026-12-26T01:34:01.591Z",
+      "file": "Memo/8c7ab61f-84af-455c-92e3-75a54baa04fc.md"
     }
   ],
   "submissions": [
@@ -660,6 +674,32 @@
       "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
       "note": "快速任务弹窗样式改进：标题提升为顶部通栏主视觉并加项目/状态/优先级/到期日上下文胶囊；两列布局减弱边框、备忘录默认折叠；下拉框统一向下箭头+图标/色点；项目全宽与完整名称提示；到期日快捷 chips（今天/明天/本周）；标签改为 Chip 输入（回车/逗号确认、建议标签）；Markdown 编辑器去除横向滚动条并前置格式工具栏；底部固定操作栏新增 ⌘/Ctrl+Enter 提示、空标题禁用与「创建并继续添加」；补充中英文案。typecheck/build 通过。git commit a56513d",
       "createdAt": "2026-12-26T01:14:29.403Z"
+    },
+    {
+      "id": "cd931464-6c3d-459a-a31a-31cdee335209",
+      "taskId": "099423c0-2637-4bb9-9925-1d30a9ae5d12",
+      "actor": {
+        "kind": "agent",
+        "name": "opencode-agent",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:48860a894a3a2c425d990a0972aa104189b4e91ed13d26b2d0cff50e1aeda4c8",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "项目 Chat 视图改建：按 Memo 收敛顶部 Header（会话控制移入页签栏右侧、紧凑统计与标签下拉）、简化消息头并去重任务标签、失败/取消改为紧凑 System Event（合并连续失败、重试与查看日志）、输入区改为实线容器并将上下文 chips 下沉、Terminal 默认折叠为状态条、右侧栏去环境状态并收紧任务卡；新增 retryChatMessage 与 ChatSessionControls。分支 feat/project-chat-redesign 提交 22e7418，已合并到 main。typecheck/build 通过。",
+      "createdAt": "2026-12-26T01:55:20.465Z"
+    },
+    {
+      "id": "fe56386f-34c1-474e-bb6a-7b091e5269d5",
+      "taskId": "4d1c6d54-76af-4ade-95ec-2d31b51d46dd",
+      "actor": {
+        "kind": "agent",
+        "name": "opencode-agent",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:79144ac1e05bd0fcc5d4b682011e27f072bf66011899883a5a60e40026057881",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "无任务卡直接对话：Chat 输入区在未关联任务卡时可直接输入发送；服务端 RunAgent / RunTeamPipeline 支持 projectId（项目上下文 + 独立记忆线程 + 不写回任务协作记录/工具），前端支持项目对话重试、停止与日志，更新 GraphQL/MCP schema 与中英文案。分支 feat/project-chat-redesign 提交 d443c23，已合并到 main。typecheck/build 通过。",
+      "createdAt": "2026-12-26T01:55:20.465Z"
     }
   ],
   "reviews": [
@@ -722,6 +762,21 @@
       "createdAt": "2026-12-25T10:27:35.026Z",
       "body": null,
       "file": "Review/36e4b21a-7f7e-47d2-baf7-2c0ea81fb941.md"
+    },
+    {
+      "id": "163b4792-ee6c-4be2-a92d-c2ae62a94ad1",
+      "taskId": "099423c0-2637-4bb9-9925-1d30a9ae5d12",
+      "actor": {
+        "kind": "human",
+        "name": "chora",
+        "modelId": null
+      },
+      "rating": 4,
+      "kind": "short",
+      "summary": "测试 TailScale 能力",
+      "createdAt": "2026-12-26T01:25:19.687Z",
+      "body": "测试 TailScale 能力",
+      "file": null
     }
   ]
 }

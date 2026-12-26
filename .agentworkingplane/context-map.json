@@ -1,7 +1,37 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T15:19:36.249Z",
+  "generatedAt": "2026-12-26T01:22:51.688Z",
   "entries": [
+    {
+      "id": "task:099423c0-2637-4bb9-9925-1d30a9ae5d12",
+      "kind": "task-note",
+      "taskId": "099423c0-2637-4bb9-9925-1d30a9ae5d12",
+      "title": "项目Chat视图改建-web-dsh4.1 提供",
+      "summary": "这张 Chat 视图的核心问题在于 “信息重复密度过高、层级边界模糊、系统状态与对话流混杂” 。目前页面同时承担了项目概览、Agent 会话、任务绑定、日志终端四层信息，导致视觉噪音很大。 以下是分模…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/099423c0-2637-4bb9-9925-1d30a9ae5d12",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-26T01:17:53.401Z"
+    },
+    {
+      "id": "task:c4b24793-9804-48bf-a1df-8da1dad9b11b",
+      "kind": "task-note",
+      "taskId": "c4b24793-9804-48bf-a1df-8da1dad9b11b",
+      "title": "快速任务弹窗样式改进-web-dsh4.1 提供意见",
+      "summary": "这张“快速添加任务”弹窗整体结构清晰，但在 视觉层级、空间利用、控件细节和“快速”效率 上确实显得比较简陋（像原型阶段的表单平铺）。以下是针对性的改进意见： 1. 布局与空间利用（解决“左空右挤”） …",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/c4b24793-9804-48bf-a1df-8da1dad9b11b",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-26T00:49:56.566Z"
+    },
+    {
+      "id": "task:46292b1b-38a1-4728-bbcb-68b6443c9043",
+      "kind": "task-note",
+      "taskId": "46292b1b-38a1-4728-bbcb-68b6443c9043",
+      "title": "在项目 Borad视图里的添加，设为快速添加不要跳转到表单视图",
+      "summary": "在项目 Borad视图里的添加，设为快速添加不要跳转到表单视图， 直接弹窗， 卡片没有填写的内容部分， 提交信息， 评论，时间轴可以不显示。 两列布局， 一列设置部分， 一列备注和备忘录",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/46292b1b-38a1-4728-bbcb-68b6443c9043",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-26T00:27:58.627Z"
+    },
     {
       "id": "memo:9935da53-33b5-4a83-9da7-f9200d9f236b",
       "kind": "memo",
