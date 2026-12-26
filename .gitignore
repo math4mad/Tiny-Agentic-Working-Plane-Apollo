@@ -1,6 +1,7 @@
 node_modules
 dist
 docs/api
+site/dist
 *.local
 # 本机模型 API Key 配置（不要提交到仓库）
 model-config.txt

@@ -11,6 +11,7 @@ export default tseslint.config(
       'node_modules/**',
       'dist/**',
       'dist-server/**',
+      'site/dist/**',
       '.agentworkingplane/**',
       'docs/**',
       'workspaces/**',
@@ -20,7 +21,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}', 'site/src/**/*.{ts,tsx}'],
     languageOptions: {
       globals: { ...globals.browser },
     },
@@ -38,7 +39,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['server/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs', '*.config.ts'],
+    files: ['server/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs', '*.config.ts', 'site/vite.config.ts'],
     languageOptions: {
       globals: { ...globals.node },
     },

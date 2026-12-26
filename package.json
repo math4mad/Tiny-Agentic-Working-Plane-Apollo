@@ -18,7 +18,11 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"server/**/*.ts\" \"tests/**/*.ts\" \"scripts/**/*.mjs\" \"*.{ts,mjs,json}\"",
     "check:runtime": "node scripts/check-runtime-data.mjs",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm check:runtime",
-    "docs": "node --import ./scripts/typedoc-register.mjs node_modules/typedoc/bin/typedoc"
+    "docs": "node --import ./scripts/typedoc-register.mjs node_modules/typedoc/bin/typedoc",
+    "site:dev": "vite --config site/vite.config.ts",
+    "site:typecheck": "tsc -p site/tsconfig.json",
+    "site:build": "pnpm run docs && tsc -p site/tsconfig.json && vite build --config site/vite.config.ts",
+    "site:preview": "vite preview --config site/vite.config.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

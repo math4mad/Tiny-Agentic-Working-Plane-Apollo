@@ -63,11 +63,25 @@ Settings → Agent Connection 的「Agent 提示词」也可以直接复制带�
 - [备选方案（暂不实施）：服务端常驻 pi Agent](./.agentworkingplane/Stage/backlog-resident-pi-agent.md)
 - [部署指南](./.agentworkingplane/Stage/deployment.md)
 
+## 项目主页（GitHub Pages）
+
+项目主页源码在 [`site/`](./site)，线上地址：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/>。站点使用 React 19 + Vite + Tailwind CSS，资源走相对路径以兼容 GitHub Pages 子路径；构建时先运行 TypeDoc 生成 `docs/api`，再复制到 `site/dist/api`，同时把 `README.md` 与 `docs/*.md` 发布为稳定 Markdown 直链（`llms.txt` 存在时一并复制）并写入 `.nojekyll`。`site/dist` 与 `docs/api` 均为生成物，不入库。
+
+```bash
+pnpm site:dev        # 本地开发主页: http://localhost:5180
+pnpm site:typecheck  # 站点 TypeScript 检查
+pnpm site:build      # TypeDoc + 站点类型检查 + Vite 构建 → site/dist
+pnpm site:preview    # 本地预览构建产物: http://localhost:4180
+```
+
+站点发布在 `gh-pages` 分支，由该分支根目录提供页面（Settings → Pages → Source: Deploy from a branch → `gh-pages` / `(root)`）。
+
 ## 目录结构
 
 ```
 server/            Node B/S 服务（Apollo Server / graphql-ws / 存储 / 鉴权 / 工作区）
 src/               前端（React 19 + TanStack Router + Redux UI 状态 + Apollo Client）
+site/              项目主页（React + Vite + Tailwind 落地页，构建产物 site/dist 不入库）
 mcp/               Apollo MCP Server 配置、schema 与 GraphQL 操作文件
 .agentworkingplane/Stage/  Stage 阶段报告（统一存放，Agent 写入路径）
 .agentworkingplane/Research/  Research 调研报告（统一存放，Agent 写入路径）
