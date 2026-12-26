@@ -29,22 +29,15 @@ import {
   type ChatMessage,
   type ChatRoleChoice,
 } from '@/domain/agentChat'
-
-const STORAGE_PREFIX = 'working-plane.agent-chat.v1.'
-const MAX_LOGS = 240
-const PERSIST_MESSAGES = 80
-const PERSIST_LOGS = 120
-const HISTORY_LIMIT = 12
-const RUN_START_DELAY_MS = 180
-
-const ROLE_CHOICES: readonly ChatRoleChoice[] = [
-  'plan',
-  'coding',
-  'test',
-  'reviewer',
-  'research',
-  'team',
-]
+import {
+  HISTORY_LIMIT,
+  MAX_LOGS,
+  ROLE_CHOICES,
+  RUN_START_DELAY_MS,
+  emptyState,
+  hydrateState,
+  schedulePersist,
+} from './agentChatPersistence'
 
 /** 会话仓库的只读订阅接口。 */
 export interface AgentChatStore {
@@ -79,117 +72,6 @@ function newId(prefix: string): string {
   } catch {
     return `${prefix}:${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   }
-}
-
-function emptyState(): AgentChatState {
-  return {
-    attachedTaskIds: [],
-    roleChoice: 'plan',
-    messages: [],
-    logs: [],
-    running: false,
-    activeRunId: null,
-    activeTaskId: null,
-    activeRole: null,
-    statusText: null,
-    error: null,
-    historyLoadingTaskIds: [],
-  }
-}
-
-function storageKey(key: string): string {
-  return `${STORAGE_PREFIX}${key}`
-}
-
-/** 从 localStorage 恢复会话（损坏或不可用时回退空状态）。 */
-function hydrateState(session: ChatSession): void {
-  if (typeof window === 'undefined') return
-  try {
-    const raw = window.localStorage.getItem(storageKey(session.key))
-    if (raw === null) return
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return
-    const record = parsed as Record<string, unknown>
-
-    if (Array.isArray(record.attachedTaskIds)) {
-      session.state.attachedTaskIds = record.attachedTaskIds.filter(
-        (id): id is string => typeof id === 'string' && id.length > 0,
-      )
-    }
-    if (typeof record.roleChoice === 'string' && ROLE_CHOICES.includes(record.roleChoice as ChatRoleChoice)) {
-      session.state.roleChoice = record.roleChoice as ChatRoleChoice
-    }
-    if (Array.isArray(record.messages)) {
-      const messages: ChatMessage[] = []
-      for (const item of record.messages) {
-        if (typeof item !== 'object' || item === null) continue
-        const rawMessage = item as Record<string, unknown>
-        if (rawMessage.kind !== 'user' && rawMessage.kind !== 'agent') continue
-        if (typeof rawMessage.id !== 'string' || typeof rawMessage.text !== 'string') continue
-        if (typeof rawMessage.createdAt !== 'string') continue
-        const message = rawMessage as unknown as ChatMessage
-        if (message.kind === 'agent' && message.status === 'streaming') {
-          // 页面刷新后流式连接已断开：保留已生成内容并标记为已中断。
-          message.status = 'cancelled'
-          message.error = null
-        }
-        if (message.kind === 'agent' && typeof message.runId === 'string') {
-          session.knownRunIds.add(message.runId)
-        }
-        messages.push(message)
-      }
-      session.state.messages = sortChatMessages(messages)
-    }
-    if (Array.isArray(record.logs)) {
-      const logs: ChatLogLine[] = []
-      for (const item of record.logs) {
-        if (typeof item !== 'object' || item === null) continue
-        const rawLine = item as Record<string, unknown>
-        if (
-          typeof rawLine.id !== 'string' ||
-          typeof rawLine.text !== 'string' ||
-          typeof rawLine.at !== 'string'
-        ) {
-          continue
-        }
-        if (
-          rawLine.kind !== 'cmd' &&
-          rawLine.kind !== 'info' &&
-          rawLine.kind !== 'ok' &&
-          rawLine.kind !== 'warn' &&
-          rawLine.kind !== 'error'
-        ) {
-          continue
-        }
-        logs.push(rawLine as unknown as ChatLogLine)
-      }
-      session.state.logs = logs.slice(-MAX_LOGS)
-    }
-  } catch {
-    // 存储不可用或内容损坏：从空状态开始。
-  }
-}
-
-function persistSession(session: ChatSession): void {
-  session.persistTimer = null
-  if (typeof window === 'undefined') return
-  try {
-    const payload = {
-      attachedTaskIds: session.state.attachedTaskIds,
-      roleChoice: session.state.roleChoice,
-      messages: session.state.messages.slice(-PERSIST_MESSAGES),
-      logs: session.state.logs.slice(-PERSIST_LOGS),
-    }
-    window.localStorage.setItem(storageKey(session.key), JSON.stringify(payload))
-  } catch {
-    // 超出配额或隐私模式：忽略持久化失败，不影响会话使用。
-  }
-}
-
-function schedulePersist(session: ChatSession): void {
-  if (typeof window === 'undefined') return
-  if (session.persistTimer !== null) window.clearTimeout(session.persistTimer)
-  session.persistTimer = window.setTimeout(() => persistSession(session), 350)
 }
 
 function notify(session: ChatSession): void {
