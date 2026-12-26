@@ -36,7 +36,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
   - `ACTIVITY_WRITE` — create/update memo, submission, review, delete activity
   - `WORKSPACE_READ` — workspace organization, context map, research, users
   - `WORKSPACE_WRITE` — create Area / Project (and research reports)
-  - `REPO_READ` — read-only Stage/README/Git information
+  - `REPO_READ` — read-only Stage (`.agentworkingplane/Stage/*.md`) / README / Git information
 
 ## 3. Core Concepts
 
@@ -53,7 +53,8 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - **Task status hooks**: subscribe to GraphQL `taskStatusChanged(projectId, from, to, reason)` over WebSocket (e.g. `from: open, to: in_progress, reason: "claim"` for `todo->doing`, or `from: in_progress, to: review` for `doing->review`), or configure server env `WORKING_PLANE_TASK_HOOK_URLS` (comma-separated HTTP endpoints) to receive the same event as a JSON webhook POST (`x-working-plane-event: task:status-changed`).
 - **Dependencies**: `blockedBy: [taskId]` is stored; `blockers` is computed dynamically (number of unfinished prerequisites). Complete prerequisites with `UpdateTask` status `completed`.
 - **Proposal（提案）**: 把多个任务聚合成一张总卡片（`id`, `projectId`, `title`, `goal`, `status`: `backlog | drafting | active | done | archived`, `version`, `uri`）；任务通过 `proposalId` 归属提案，完成度由名下任务实时推导。读取用 `ListProposals(projectId?)` / `GetProposal(id)`，维护用 `CreateProposal` / `UpdateProposal` / `DeleteProposal`。
-- **Research（研究报告）**: 两种来源共用同一套稳定标识：项目附件 `kind: "research"`（UploadAttachment / ListAttachments，id 为附件 id）与旧 `.agentworkingplane/Research` 报告（`researchReports` / `researchBody`）。`researchReport(id)` / MCP `GetResearch` 可按 id 读取元数据（`title`, `summary`, `uri`, `bodyUrl`）；`bodyUrl` 非空（Research 附件）时直接请求该地址读取 Markdown 正文，否则调用 `researchBody(id)`（旧报告）。
+- **Stage（阶段报告）**: 阶段报告统一存放在工作区数据目录 `.agentworkingplane/Stage/*.md`（不再使用 `docs/` 或仓库根 `Stage/`；`docs/` 仅用于项目文档）。GraphQL `stages` / `stageBody`（`REPO_READ`）读取这些文件；Stage 页签还会合并 `kind: "stage"` 的 `.md` 项目附件。Agent 编写 Stage 文件时统一写入 `.agentworkingplane/Stage/<name>.md`（服务端 `write_file` 工具允许写入 `.agentworkingplane` 的路径之一，仅接受 `.md`）。
+- **Research（研究报告）**: 两种来源共用同一套稳定标识：项目附件 `kind: "research"`（UploadAttachment / ListAttachments，id 为附件 id）与 `.agentworkingplane/Research/*.md` 报告（目录中的 `.md` 文件即使未登记索引也会被 `researchReports` / `researchBody` 发现；旧索引 `research.json` 继续兼容）。`researchReport(id)` / MCP `GetResearch` 可按 id 读取元数据（`title`, `summary`, `uri`, `bodyUrl`）；`bodyUrl` 非空（Research 附件）时直接请求该地址读取 Markdown 正文，否则调用 `researchBody(id)`。Agent 编写调研报告时统一写入 `.agentworkingplane/Research/<name>.md`（不再写入 `docs/`）。
 - **URI**:
   - Task: `workingplane://workspace/<workspaceId>/task/<taskId>`; activity items have URI suffix `/memo/<id>`, `/submission/<id>`, `/review/<id>`.
   - Proposal: `workingplane://workspace/<workspaceId>/proposal/<proposalId>`; GraphQL `Proposal.uri` / MCP `GetProposal` 返回该 URI；Web 页面链接为 `/projects/<projectId>?tab=proposals&proposal=<proposalId>`。Canonical URI 与 id 不随标题 / 状态修改而变化，可直接在 Human / Agent 之间拷贝引用。

@@ -104,7 +104,7 @@ export const PROJECT_TAB_DEFS: ReadonlyArray<ProjectTabDef> = [
   {
     id: 'stage',
     label: 'Stage 阶段总结',
-    hint: '读取工作区 Stage/*.md 阶段文档',
+    hint: '读取 .agentworkingplane/Stage/*.md 阶段文档',
     icon: ScrollText,
   },
   {

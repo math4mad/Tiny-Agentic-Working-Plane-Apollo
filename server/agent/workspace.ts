@@ -4,6 +4,8 @@
  * 安全边界：
  * - 所有路径必须相对于当前工作区根目录（`activeWorkspace().rootDir`），拒绝绝对路径 / `..` / 符号链接逃逸；
  * - 禁止访问 `.agentworkingplane`、`.git`、`node_modules` 与顶层 `workspaces`（避免跨工作区读取）；
+ *   唯一例外：允许读写 `.agentworkingplane/Stage/<name>.md` 与 `.agentworkingplane/Research/<name>.md`
+ *   （Stage / Research 报告统一存放目录）；
  * - 子进程不继承模型 API Key 等敏感环境变量，只保留最小环境；
  * - 命令 / CLI 白名单、超时与 AbortSignal 取消；Office 高风险工具由 `approval.ts` 审批。
  */
@@ -23,6 +25,15 @@ export class WorkspaceAccessError extends Error {
 
 /** 无论读写都禁止访问的顶层目录。 */
 const FORBIDDEN_TOP_LEVEL = new Set(['.agentworkingplane', '.git', 'node_modules', 'workspaces'])
+/** 受保护数据目录中允许 Agent 访问的 Stage / Research 报告路径。 */
+function isAllowedReportDataPath(segments: string[]): boolean {
+  if (segments[0] !== '.agentworkingplane') return false
+  if (segments[1] !== 'Stage' && segments[1] !== 'Research') return false
+  if (segments.length === 2) return true
+  if (segments.length !== 3) return false
+  const name = segments[2]
+  return !name.startsWith('.') && /^[^/\\]+\.md$/i.test(name)
+}
 /** 遍历 / 搜索时额外跳过的目录。 */
 const SKIP_WALK_DIRS = new Set([...FORBIDDEN_TOP_LEVEL, 'dist', 'dist-server', '.venv', 'coverage'])
 
@@ -70,7 +81,11 @@ export async function resolveWorkspacePath(inputPath: string): Promise<ResolvedW
     throw new WorkspaceAccessError(`路径越界：${inputPath}`)
   }
   const segments = rel.length === 0 ? [] : rel.split(sep)
-  if (segments.length > 0 && FORBIDDEN_TOP_LEVEL.has(segments[0])) {
+  if (
+    segments.length > 0 &&
+    FORBIDDEN_TOP_LEVEL.has(segments[0]) &&
+    !isAllowedReportDataPath(segments)
+  ) {
     throw new WorkspaceAccessError(`禁止访问受保护目录：${segments[0]}`)
   }
 

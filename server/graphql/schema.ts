@@ -745,7 +745,7 @@ export const typeDefs = /* GraphQL */ `
     researchReport(id: ID!): ResearchReport
     """读取研究报告正文。"""
     researchBody(id: ID!): String!
-    """Stage 目录中的 Markdown 文档。"""
+    """Stage 文档目录（.agentworkingplane/Stage）中的 Markdown 文档。"""
     stages: [StageFile!]!
     """读取一份 Stage 文档正文。"""
     stageBody(name: String!): String!

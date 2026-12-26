@@ -1,6 +1,6 @@
 /**
  * Stage 页签：读取当前项目的 stage 附件（方案 A，上传 .md 阶段文档）并兼容
- * 默认工作区本地 `Stage/*.md` 旧数据；支持上传、排序、分页展开、正文弹窗与删除上传文档。
+ * 工作区数据目录 `.agentworkingplane/Stage/*.md` 阶段文档；支持上传、排序、分页展开、正文弹窗与删除上传文档。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollText, Trash2, Upload } from 'lucide-react'
@@ -72,7 +72,7 @@ export interface StagePanelProps {
   projectId: string
 }
 
-/** Stage：项目 stage 附件 + 本地 `Stage/*.md` 兼容。 */
+/** Stage：项目 stage 附件 + 工作区 `.agentworkingplane/Stage/*.md` 文档。 */
 export function StagePanel({ projectId }: StagePanelProps) {
   const { t } = useT()
   const [items, setItems] = useState<StageItem[]>([])
@@ -243,7 +243,11 @@ export function StagePanel({ projectId }: StagePanelProps) {
       {reading !== null && (
         <BodyDialog
           title={reading.title}
-          uri={`Stage/${reading.name}`}
+          uri={
+            reading.source === 'attachment' && reading.url !== null
+              ? reading.url
+              : `.agentworkingplane/Stage/${reading.name}`
+          }
           load={() =>
             reading.source === 'attachment' && reading.url !== null
               ? fetchAttachmentText(reading.url)

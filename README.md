@@ -30,7 +30,7 @@ pnpm start           # 单端口 http://127.0.0.1:4000/ （可用 HOST/PORT 覆�
 
 - 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DIST`、`REDIS_URL`
 - 健康检查：`GET /health`
-- 部署说明（Docker / Nginx / 多实例）：[docs/deployment.md](./docs/deployment.md)
+- 部署说明（Docker / Nginx / 多实例）：[`.agentworkingplane/Stage/deployment.md`](./.agentworkingplane/Stage/deployment.md)
 
 ## Apollo MCP Server（Agent）
 
@@ -46,21 +46,21 @@ Settings → Agent Connection 的「Agent 提示词」也可以直接复制带�
 
 ## 文档索引
 
-- [Step 1：可行性评测报告](./docs/step1-feasibility-report.md)
-- [Step 2：最小实现（Task/Team + Apollo）](./docs/step2-minimal-implementation.md)
-- [Step 3：Activity / Workspace / Repo + actor context](./docs/step3-graphql-coverage.md)
-- [Step 4：多用户基础（Cookie 会话 / 六字段 / 乐观锁 / 认领）](./docs/step4-multi-user.md)
-- [Step 5：实时同步（Subscriptions）](./docs/step5-realtime.md)
-- [Step 6：Agent API Token + Apollo MCP Server](./docs/step6-agent-mcp.md)
-- [Step 7：Agent 权限 Scope](./docs/step7-agent-scopes.md)
-- [Step 8：任务可见性 / 多工作区隔离](./docs/step8-workspace-isolation.md)
-- [Step 9：多实例 Redis PubSub](./docs/step9-redis-pubsub.md)
-- [Step 10：静态部署与打包](./docs/step10-deployment.md)
-- [Step 11：桌面端 TinyJS 桥退场](./docs/step11-tinyjs-retirement.md)
-- [Step 12：Area / Project 迁移到服务端 GraphQL](./docs/step12-projects-graphql.md)
-- [Step 13：按 Jira 模式收敛工作区模型](./docs/step13-jira-workspace-model.md)
-- [备选方案（暂不实施）：服务端常驻 pi Agent](./docs/backlog-resident-pi-agent.md)
-- [部署指南](./docs/deployment.md)
+- [Step 1：可行性评测报告](./.agentworkingplane/Stage/step1-feasibility-report.md)
+- [Step 2：最小实现（Task/Team + Apollo）](./.agentworkingplane/Stage/step2-minimal-implementation.md)
+- [Step 3：Activity / Workspace / Repo + actor context](./.agentworkingplane/Stage/step3-graphql-coverage.md)
+- [Step 4：多用户基础（Cookie 会话 / 六字段 / 乐观锁 / 认领）](./.agentworkingplane/Stage/step4-multi-user.md)
+- [Step 5：实时同步（Subscriptions）](./.agentworkingplane/Stage/step5-realtime.md)
+- [Step 6：Agent API Token + Apollo MCP Server](./.agentworkingplane/Stage/step6-agent-mcp.md)
+- [Step 7：Agent 权限 Scope](./.agentworkingplane/Stage/step7-agent-scopes.md)
+- [Step 8：任务可见性 / 多工作区隔离](./.agentworkingplane/Stage/step8-workspace-isolation.md)
+- [Step 9：多实例 Redis PubSub](./.agentworkingplane/Stage/step9-redis-pubsub.md)
+- [Step 10：静态部署与打包](./.agentworkingplane/Stage/step10-deployment.md)
+- [Step 11：桌面端 TinyJS 桥退场](./.agentworkingplane/Stage/step11-tinyjs-retirement.md)
+- [Step 12：Area / Project 迁移到服务端 GraphQL](./.agentworkingplane/Stage/step12-projects-graphql.md)
+- [Step 13：按 Jira 模式收敛工作区模型](./.agentworkingplane/Stage/step13-jira-workspace-model.md)
+- [备选方案（暂不实施）：服务端常驻 pi Agent](./.agentworkingplane/Stage/backlog-resident-pi-agent.md)
+- [部署指南](./.agentworkingplane/Stage/deployment.md)
 
 ## 目录结构
 
@@ -68,7 +68,9 @@ Settings → Agent Connection 的「Agent 提示词」也可以直接复制带�
 server/            Node B/S 服务（Apollo Server / graphql-ws / 存储 / 鉴权 / 工作区）
 src/               前端（React 19 + TanStack Router + Redux UI 状态 + Apollo Client）
 mcp/               Apollo MCP Server 配置、schema 与 GraphQL 操作文件
-docs/              各阶段评测、实现报告与部署文档
+.agentworkingplane/Stage/  Stage 阶段报告（统一存放，Agent 写入路径）
+.agentworkingplane/Research/  Research 调研报告（统一存放，Agent 写入路径）
+docs/              项目文档（预留，入口 docs/README.md；不再存放 Stage / Research 报告）
 dist/              前端构建产物（pnpm build:web）
 dist-server/       服务端单文件包（pnpm build:server）
 ```

@@ -18,6 +18,7 @@ const MEMO_DIR = 'Memo'
 const REVIEW_DIR = 'Review'
 const RESEARCH_DIR = 'Research'
 const ATTACHMENT_DIR = 'Attachments'
+const STAGE_DIR = 'Stage'
 /** B/S 模式默认工作区的根目录偏好（放在用户主目录，不属于任何工作区仓库）。 */
 const SERVER_CONFIG_FILE = join(homedir(), '.agentworking-plane', 'server.json')
 
@@ -201,6 +202,7 @@ async function prepareWorkspace(runtime: {
     mkdir(join(dataDir, REVIEW_DIR), { recursive: true }),
     mkdir(join(dataDir, RESEARCH_DIR), { recursive: true }),
     mkdir(join(dataDir, ATTACHMENT_DIR), { recursive: true }),
+    mkdir(join(dataDir, STAGE_DIR), { recursive: true }),
   ])
   const defaults: Array<[string, string]> = [
     [join(dataDir, 'tasks.json'), '[]\n'],

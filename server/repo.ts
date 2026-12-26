@@ -1,7 +1,7 @@
 /**
  * B/S 模式的项目视图数据：Stage 文档、README 与 Git 仓库信息。
  *
- * Stage：`<workspace root>/Stage/*.md`（只读）。
+ * Stage：`<workspace dataDir>/Stage/*.md`（只读；通常是 `<root>/.agentworkingplane/Stage/`）。
  * Git：在工作区根目录执行 `git`，参数以数组传入，不经过 shell。
  */
 import { execFile } from 'node:child_process'
@@ -16,7 +16,7 @@ import type {
   ReadmeResult,
   StageFile,
 } from '../src/shared/repoApi'
-import { getRootDir } from './storage'
+import { getDataDir, getRootDir } from './storage'
 
 const execFileAsync = promisify(execFile)
 
@@ -25,7 +25,7 @@ const MAX_COMMITS = 30
 const FIELD = '\x1f'
 
 function stageDir(): string {
-  return join(getRootDir(), STAGE_FOLDER)
+  return join(getDataDir(), STAGE_FOLDER)
 }
 
 /** 校验文件名，阻止路径穿越。 */

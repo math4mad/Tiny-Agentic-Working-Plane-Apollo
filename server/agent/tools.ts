@@ -41,7 +41,7 @@ export function createAgentTools(ctx: AgentToolContext) {
   const listFiles = createTool({
     id: 'list_files',
     description:
-      '列出当前工作区内的文件（相对路径）。可选 dir（相对目录，默认工作区根目录）与 maxDepth（0-6）。自动跳过 .git / node_modules / .agentworkingplane 等目录。',
+      '列出当前工作区内的文件（相对路径）。可选 dir（相对目录，默认工作区根目录）与 maxDepth（0-6）。自动跳过 .git / node_modules / .agentworkingplane 等目录（Stage / Research 报告位于 .agentworkingplane/Stage/*.md 与 .agentworkingplane/Research/*.md，可用 read_file 直接读取）。',
     inputSchema: z.object({
       dir: z.string().optional().describe('相对工作区根目录的目录，默认 "."'),
       maxDepth: z.number().int().min(0).max(6).optional().describe('最大遍历深度，默认 3'),
@@ -86,7 +86,7 @@ export function createAgentTools(ctx: AgentToolContext) {
   const writeFile = createTool({
     id: 'write_file',
     description:
-      '向工作区内写入文本文件（需要审批）。path 必须相对于工作区根目录；自动创建父目录；禁止写入 .agentworkingplane / .git / node_modules / workspaces 等受保护目录。写入的文件会被运行时记录并用于生成 Submission。',
+      '向工作区内写入文本文件（需要审批）。path 必须相对于工作区根目录；自动创建父目录；禁止写入 .agentworkingplane / .git / node_modules / workspaces 等受保护目录（例外：Stage / Research 报告统一写入 .agentworkingplane/Stage/<name>.md 或 .agentworkingplane/Research/<name>.md）。写入的文件会被运行时记录并用于生成 Submission。',
     inputSchema: z.object({
       path: z.string().describe('相对工作区根目录的文件路径'),
       content: z.string().describe('完整文件内容（UTF-8 文本）'),

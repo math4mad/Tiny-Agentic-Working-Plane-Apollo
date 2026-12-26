@@ -1,9 +1,10 @@
 /**
  * B/S 模式的研究报告存储。
  *
- * 布局：`<workspace>/.agentworkingplane/Research/<id>.md`，索引在 `research.json`。
+ * 布局：`<workspace>/.agentworkingplane/Research/*.md`，索引在 `research.json`（可选）。
+ * 目录中的 `.md` 文件即使未登记在索引中也会被发现（标题 / 摘要取自正文与文件元数据）。
  */
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { summarizeMarkdown } from '../src/domain/activity'
 import type { ResearchReport } from '../src/shared/workspaceApi'
@@ -25,6 +26,10 @@ const RESEARCH_DIR = 'Research'
 
 function indexPath(): string {
   return join(getDataDir(), INDEX_FILE)
+}
+
+function researchDir(): string {
+  return join(getDataDir(), RESEARCH_DIR)
 }
 
 /** 读取索引；缺失或损坏时返回空集合。 */
@@ -50,10 +55,58 @@ async function writeIndex(index: ResearchIndex): Promise<void> {
   await writeTextAtomic(indexPath(), `${JSON.stringify(index, null, 2)}\n`)
 }
 
-/** 全部研究报告（按时间倒序）。 */
+/** 全部研究报告（索引 + Research 目录中的 Markdown 文件，按时间倒序）。 */
 export async function listResearch(): Promise<ResearchReport[]> {
   const index = await readIndex()
-  return [...index.reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const indexedByFile = new Map(index.reports.map((report) => [report.file.replace(/\\/g, '/'), report]))
+  const reports: ResearchReport[] = []
+  const seenIds = new Set(index.reports.map((report) => report.id))
+
+  let names: string[] = []
+  try {
+    names = await readdir(researchDir())
+  } catch {
+    names = []
+  }
+
+  for (const name of names) {
+    if (!name.toLowerCase().endsWith('.md') || name.startsWith('.')) continue
+    const file = `${RESEARCH_DIR}/${name}`
+    const indexed = indexedByFile.get(file)
+    if (indexed !== undefined) {
+      reports.push(indexed)
+      continue
+    }
+    try {
+      const path = join(researchDir(), name)
+      const info = await stat(path)
+      if (!info.isFile()) continue
+      const body = await readFile(path, 'utf8')
+      const base = name.replace(/\.md$/i, '')
+      let id = base
+      let suffix = 2
+      while (seenIds.has(id)) {
+        id = `${base}-${suffix}`
+        suffix += 1
+      }
+      seenIds.add(id)
+      const heading = /^#\s+(.+)$/m.exec(body)
+      reports.push({
+        id,
+        title: heading === null ? base : heading[1].trim(),
+        summary: summarizeMarkdown(body),
+        file,
+        createdAt: info.mtime.toISOString(),
+      })
+    } catch {
+      // 单个文件读取失败不影响列表。
+    }
+  }
+
+  for (const report of index.reports) {
+    if (!reports.some((item) => item.id === report.id)) reports.push(report)
+  }
+  return reports.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
 /** 新建研究报告：正文写入 Research 文件夹。 */
@@ -82,16 +135,15 @@ export async function createResearch(input: { title: string; body: string }): Pr
   })
 }
 
-/** 按 id 读取旧 Research 报告元数据。 */
+/** 按 id 读取旧 Research 报告元数据（兼容未写入索引的 Research/*.md）。 */
 export async function getResearch(id: string): Promise<ResearchReport | null> {
-  const index = await readIndex()
-  return index.reports.find((item) => item.id === id) ?? null
+  const reports = await listResearch()
+  return reports.find((item) => item.id === id) ?? null
 }
 
 /** 读取报告正文。 */
 export async function readResearchBody(id: string): Promise<string> {
-  const index = await readIndex()
-  const report = index.reports.find((item) => item.id === id)
+  const report = await getResearch(id)
   if (!report) throw new Error('研究报告不存在或已被删除')
   return readFile(join(getDataDir(), report.file), 'utf8')
 }

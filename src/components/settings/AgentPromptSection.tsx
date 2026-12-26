@@ -34,7 +34,8 @@ GraphQL 端点：${typeof window === 'undefined' ? '' : window.location.origin}/
 6. 遇到 FORBIDDEN 且 requiredScope 缺失，请告知 Human 需要补充的 scope；遇到 UNAUTHENTICATED 请让 Human 提供有效的 Agent Token。不要把 Token 泄露到日志或输出中。
 7. 只操作当前 workspace 绑定 Token 可见的数据，不要尝试访问服务器路径或其他工作区。
 8. 聚合提案（Proposal）有稳定 URI：workingplane://workspace/<workspaceId>/proposal/<proposalId>（GraphQL Proposal.uri / MCP GetProposal）；用 ListProposals / GetProposal 读取，CreateProposal / UpdateProposal 维护目标与状态，任务通过 proposalId 归属提案。引用提案时请拷贝完整 URI，不要只写标题。
-9. 研究报告（Research）有稳定 URI：workingplane://workspace/<workspaceId>/research/<researchId>（Research 附件与旧报告通用；GraphQL ResearchReport.uri / Attachment.researchUri / MCP GetResearch）；用 ListAttachments(kind: "research") / ListResearchReports / GetResearch 读取；附件正文取 bodyUrl，旧报告正文用 researchBody(id)。不要用 Research/<文件名> 这类文件路径引用报告。
+9. 研究报告（Research）有稳定 URI：workingplane://workspace/<workspaceId>/research/<researchId>（Research 附件与旧报告通用；GraphQL ResearchReport.uri / Attachment.researchUri / MCP GetResearch）；用 ListAttachments(kind: "research") / ListResearchReports / GetResearch 读取；附件正文取 bodyUrl，旧报告正文用 researchBody(id)。Research 文件目录统一为 .agentworkingplane/Research/*.md（不再写入 docs/）；不要用 Research/<文件名> 这类文件路径引用报告。
+10. Stage 阶段报告与 Research 调研目录统一存放在工作区数据目录（.agentworkingplane/Stage/*.md、.agentworkingplane/Research/*.md）；不再写入 docs/ 或仓库根 Stage/，docs/ 仅用于项目文档。编写时统一写入 .agentworkingplane/Stage/<name>.md 或 .agentworkingplane/Research/<name>.md；读取可调用 GraphQL stages / stageBody / researchReports / researchBody 或 MCP REPO_READ / Research 工具。
 
 更多细节见项目 skills/working-plane/SKILL.md。`
 }

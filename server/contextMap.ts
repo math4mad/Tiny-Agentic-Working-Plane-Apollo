@@ -77,7 +77,12 @@ export async function rebuildContextMap(): Promise<ContextMap> {
     })
   }
 
+  const researchTitles = new Set(
+    researchAttachments.map((attachment) => (attachment.title || attachment.filename).trim().toLowerCase()),
+  )
   for (const report of reports) {
+    // 历史 Research/*.md 与 Research 附件标题相同时优先展示附件，避免上下文地图重复。
+    if (researchTitles.has(report.title.trim().toLowerCase())) continue
     entries.push({
       id: `research:${report.id}`,
       kind: 'research',
