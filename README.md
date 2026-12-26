@@ -74,7 +74,7 @@ pnpm site:build      # TypeDoc + 站点类型检查 + Vite 构建 → site/dist
 pnpm site:preview    # 本地预览构建产物: http://localhost:4180
 ```
 
-站点发布在 `gh-pages` 分支，由该分支根目录提供页面（Settings → Pages → Source: Deploy from a branch → `gh-pages` / `(root)`）。
+站点发布在 `gh-pages` 分支，由该分支根目录提供页面（Settings → Pages → Source: Deploy from a branch → `gh-pages` / `(root)`）。`push main`（改动 `site/**`、`README.md`、`docs/**/*.md`、`src/**`、TypeDoc 配置或依赖等路径时）或手动触发 `.github/workflows/pages.yml`（Actions → Deploy project site to GitHub Pages → Run workflow）会自动运行 `pnpm site:build`，再用 `peaceiris/actions-gh-pages@v4` 把 `site/dist` 强制 orphan 推送到 `gh-pages` 分支；不需要配置任何额外密钥，使用仓库默认的 `GITHUB_TOKEN`。
 
 ## 目录结构
 
