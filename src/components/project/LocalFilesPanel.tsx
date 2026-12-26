@@ -10,10 +10,8 @@
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { Eye, FileText, Files, FolderOpen, Search, Upload } from 'lucide-react'
-import { MarkdownView } from '@/components/MarkdownView'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Modal } from '@/components/ui/modal'
 import { fetchAttachments, uploadAttachment } from '@/api/attachments'
 import { MAX_ATTACHMENT_SIZE, type Attachment, type AttachmentKind } from '@/shared/attachmentApi'
 import { useT, type MessageKey } from '@/i18n'
@@ -34,7 +32,6 @@ import {
   getDropLegacyEntry,
   isAbortError,
   isMarkdownFilename,
-  isTextFile,
   LOCAL_MAX_FILES,
   queryDirectoryPermission,
   requestDirectoryPermission,
@@ -47,45 +44,15 @@ import {
   type LocalFileEntry,
 } from '@/lib/localFiles'
 import { Hint, PanelShell, PanelToolbar, SortToggle } from './ProjectPanels'
-
-/** 本地文件来源模式。 */
-type LocalSourceMode = 'directory-handle' | 'directory-snapshot' | 'files'
-
-/** 导入分类选项。 */
-const KIND_OPTIONS: ReadonlyArray<{ value: AttachmentKind; label: MessageKey }> = [
-  { value: 'general', label: '普通附件' },
-  { value: 'stage', label: 'Stage 文档' },
-  { value: 'research', label: 'Research 报告' },
-]
-
-/** 本地文件来源可读标签（i18n key）。 */
-function sourceModeLabel(mode: LocalSourceMode): MessageKey {
-  if (mode === 'directory-handle') return 'File System Access API（只读）'
-  if (mode === 'directory-snapshot') return '文件夹快照（只读）'
-  return '已选文件'
-}
-
-/** 本地文件是否可内联预览（Markdown / 文本）。 */
-function isPreviewableText(entry: LocalFileEntry): boolean {
-  return isTextFile(entry.file)
-}
-
-/** 计算 Blob / File 的 SHA-256（导入去重校验）。 */
-async function digestOfBlob(blob: Blob): Promise<string> {
-  if (typeof crypto === 'undefined' || typeof crypto.subtle === 'undefined') {
-    throw new Error('当前环境不支持 Web Crypto')
-  }
-  const buffer = await blob.arrayBuffer()
-  const digest = await crypto.subtle.digest('SHA-256', buffer)
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('')
-}
-
-/** 本地文件的去重签名（文件名小写 + 大小）。 */
-function dedupeSignature(name: string, size: number): string {
-  return `${name.toLowerCase()}::${size}`
-}
+import {
+  KIND_OPTIONS,
+  dedupeSignature,
+  digestOfBlob,
+  isPreviewableText,
+  sourceModeLabel,
+  type LocalSourceMode,
+} from './localFilesPanelUtils'
+import { LocalFilePreviewDialog } from './LocalFilePreviewDialog'
 
 /** Local Files 页签属性。 */
 export interface LocalFilesPanelProps {
@@ -885,54 +852,15 @@ export function LocalFilesPanel({ projectId }: LocalFilesPanelProps) {
         )}
       </PanelShell>
 
-      {preview !== null && (
-        <Modal
-          title={preview.name}
-          subtitle={preview.relativePath}
-          widthClass="max-w-3xl"
-          onClose={() => setPreview(null)}
-          footer={
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="gap-1.5"
-                disabled={busy}
-                onClick={() => void importEntries([preview])}
-              >
-                <Upload className="size-3.5" />
-                {t('导入为项目附件')}
-              </Button>
-              <Button size="sm" onClick={() => setPreview(null)}>
-                {t('关闭')}
-              </Button>
-            </>
-          }
-        >
-          {!isPreviewableText(preview) ? (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border/70 px-4 py-10 text-center">
-              <FileText className="size-7 text-muted-foreground/50" />
-              <p className="text-[13px] font-medium">{t('该文件类型不支持在线预览，可导入为项目附件后查看。')}</p>
-              <p className="text-[11.5px] text-muted-foreground">
-                {formatFileSize(preview.size)}
-                {preview.file.type.length > 0 ? ` · ${preview.file.type}` : ''}
-              </p>
-            </div>
-          ) : previewError !== null ? (
-            <p className="text-[12px] text-destructive">{previewError}</p>
-          ) : previewLoading ? (
-            <p className="text-[12px] text-muted-foreground">{t('正在读取本地文件内容…')}</p>
-          ) : isMarkdownFilename(preview.name) ? (
-            <div className="max-h-[66vh] overflow-auto rounded-lg border border-border/60 bg-background p-4">
-              <MarkdownView markdown={previewText ?? ''} />
-            </div>
-          ) : (
-            <pre className="max-h-[66vh] overflow-auto rounded-lg border border-border/60 bg-muted/30 p-3 font-mono text-[11.5px] leading-5 whitespace-pre-wrap">
-              {previewText ?? ''}
-            </pre>
-          )}
-        </Modal>
-      )}
+      <LocalFilePreviewDialog
+        preview={preview}
+        text={previewText}
+        loading={previewLoading}
+        error={previewError}
+        busy={busy}
+        onImport={(entry) => void importEntries([entry])}
+        onClose={() => setPreview(null)}
+      />
     </div>
   )
 }
