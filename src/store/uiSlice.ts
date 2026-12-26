@@ -38,6 +38,8 @@ export interface UiState {
   settingsOpen: boolean
   /** 设置面板当前分区；重新打开时停留在上一次查看的分区。 */
   settingsSection: SettingsSectionId
+  /** 侧栏是否折叠为图标栏（持久化到 localStorage）。 */
+  sidebarCollapsed: boolean
 }
 
 const THEME_STORAGE_KEY = 'working-plane.theme'
@@ -45,6 +47,7 @@ const PALETTE_STORAGE_KEY = 'working-plane.palette'
 const TEXT_SCALE_STORAGE_KEY = 'working-plane.text-scale'
 const CONTRAST_STORAGE_KEY = 'working-plane.contrast'
 const LANGUAGE_STORAGE_KEY = 'working-plane.language'
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'working-plane.sidebar-collapsed'
 
 const PALETTES: readonly PalettePreference[] = ['sand', 'blue', 'ocean', 'ember']
 const TEXT_SCALES: readonly TextScale[] = ['default', 'large', 'xlarge']
@@ -136,6 +139,24 @@ export function persistContrastPreference(contrast: ContrastPreference): void {
   }
 }
 
+/** 读取侧栏折叠偏好；默认展开。 */
+export function loadSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** 持久化侧栏折叠偏好。 */
+export function persistSidebarCollapsed(collapsed: boolean): void {
+  try {
+    localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed ? '1' : '0')
+  } catch {
+    // 忽略存储异常。
+  }
+}
+
 /** 持久化语言偏好。 */
 export function persistLanguagePreference(language: LanguageMode): void {
   try {
@@ -153,6 +174,7 @@ const initialState: UiState = {
   language: loadLanguagePreference(),
   settingsOpen: false,
   settingsSection: 'appearance',
+  sidebarCollapsed: loadSidebarCollapsed(),
 }
 
 export const uiSlice = createSlice({
@@ -191,6 +213,14 @@ export const uiSlice = createSlice({
     /** 切换设置面板当前分区。 */
     settingsSectionChanged(state, action: PayloadAction<SettingsSectionId>) {
       state.settingsSection = action.payload
+    },
+    /** 切换侧栏折叠 / 展开。 */
+    sidebarCollapsedToggled(state) {
+      state.sidebarCollapsed = !state.sidebarCollapsed
+    },
+    /** 设置侧栏折叠状态。 */
+    sidebarCollapsedChanged(state, action: PayloadAction<boolean>) {
+      state.sidebarCollapsed = action.payload
     },
   },
 })

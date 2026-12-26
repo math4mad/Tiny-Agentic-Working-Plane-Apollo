@@ -12,7 +12,7 @@ interface MeData {
 }
 
 /** 显示当前登录用户，点击按钮退出登录并刷新页面。 */
-export function UserMenu() {
+export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { t } = useT()
   const { data } = useQuery<MeData>(ME_QUERY, { fetchPolicy: 'cache-first' })
   const user = data?.me ?? null
@@ -27,6 +27,29 @@ export function UserMenu() {
     } finally {
       window.location.reload()
     }
+  }
+
+  if (compact) {
+    return (
+      <div className="flex flex-col items-center gap-0.5 py-0.5">
+        <span
+          title={label}
+          aria-label={label}
+          className="flex size-7 items-center justify-center rounded-md text-sidebar-foreground/80"
+        >
+          <UserRound className="size-3.5 shrink-0 text-muted-foreground/80" />
+        </span>
+        <button
+          type="button"
+          aria-label={t('退出登录')}
+          title={t('退出登录')}
+          onClick={() => void handleLogout()}
+          className="flex size-7 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-foreground"
+        >
+          <LogOut className="size-3" />
+        </button>
+      </div>
+    )
   }
 
   return (

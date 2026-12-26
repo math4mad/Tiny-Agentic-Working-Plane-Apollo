@@ -76,6 +76,8 @@ export const en = {
 
   // —— 侧栏 / 通用组件 ——
   'Human · Agent 协作工作台': 'Human · Agent workspace',
+  '收起侧栏': 'Collapse sidebar',
+  '展开侧栏': 'Expand sidebar',
   '新建 Area': 'New Area',
   '新建项目': 'New project',
   '暂无项目': 'No projects yet',

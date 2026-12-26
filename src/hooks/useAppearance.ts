@@ -10,6 +10,7 @@ import {
   persistContrastPreference,
   persistLanguagePreference,
   persistPalettePreference,
+  persistSidebarCollapsed,
   persistTextScale,
   persistThemePreference,
 } from '@/store/uiSlice'
@@ -21,6 +22,7 @@ export function useAppearance(): void {
   const textScale = useAppSelector((state) => state.ui.textScale)
   const contrast = useAppSelector((state) => state.ui.contrast)
   const language = useAppSelector((state) => state.ui.language)
+  const sidebarCollapsed = useAppSelector((state) => state.ui.sidebarCollapsed)
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -56,4 +58,8 @@ export function useAppearance(): void {
     document.documentElement.lang = resolveLanguage(language)
     persistLanguagePreference(language)
   }, [language])
+
+  useEffect(() => {
+    persistSidebarCollapsed(sidebarCollapsed)
+  }, [sidebarCollapsed])
 }

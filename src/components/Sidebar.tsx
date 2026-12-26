@@ -12,6 +12,8 @@ import {
   FolderPlus,
   Inbox,
   Layers,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings,
   Star,
@@ -62,19 +64,30 @@ function SidebarLink({
   view,
   count,
   active,
+  collapsed,
 }: {
   view: ViewId
   count: number
   active: boolean
+  collapsed: boolean
 }) {
   const Icon = VIEW_ICONS[view]
   const { tText } = useT()
+  const label = tText(VIEW_META[view].label)
+  const accessibleLabel = count > 0 ? `${label} · ${count}` : label
   return (
     <Link
       to="/$view"
       params={{ view }}
       search={{}}
-      className="relative flex h-8 items-center gap-2.5 rounded-[7px] px-2.5 text-[13.5px] text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground"
+      title={collapsed ? accessibleLabel : undefined}
+      aria-label={collapsed ? accessibleLabel : undefined}
+      className={cn(
+        'relative flex items-center rounded-[7px] text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground',
+        collapsed
+          ? 'h-9 w-full justify-center px-0'
+          : 'h-8 gap-2.5 px-2.5 text-[13.5px]',
+      )}
     >
       {active && (
         <motion.span
@@ -84,8 +97,9 @@ function SidebarLink({
         />
       )}
       <Icon className={cn('relative size-4 shrink-0', VIEW_ICON_CLASS[view])} strokeWidth={2.2} />
-      <span className="relative truncate">{tText(VIEW_META[view].label)}</span>
-      {count > 0 &&
+      {!collapsed && <span className="relative truncate">{label}</span>}
+      {!collapsed &&
+        count > 0 &&
         (view === 'today' ? (
           <span className="relative ml-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-flag px-1 text-[10px] font-semibold text-white tabular-nums">
             {count}
@@ -95,18 +109,42 @@ function SidebarLink({
             {count}
           </span>
         ))}
+      {collapsed && count > 0 && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'absolute top-1.5 right-1.5 size-1.5 rounded-full',
+            view === 'today' ? 'bg-flag' : 'bg-primary/70',
+          )}
+        />
+      )}
     </Link>
   )
 }
 
 /** 项目入口。 */
-function ProjectLink({ project, active }: { project: Project; active: boolean }) {
+function ProjectLink({
+  project,
+  active,
+  collapsed,
+}: {
+  project: Project
+  active: boolean
+  collapsed: boolean
+}) {
   return (
     <Link
       to="/projects/$projectId"
       params={{ projectId: project.id }}
       search={{}}
-      className="relative flex h-7 items-center gap-2 rounded-[7px] px-2.5 text-[12.5px] text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground"
+      title={collapsed ? project.name : undefined}
+      aria-label={collapsed ? project.name : undefined}
+      className={cn(
+        'relative flex items-center rounded-[7px] text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground',
+        collapsed
+          ? 'h-9 w-full justify-center px-0'
+          : 'h-7 gap-2 px-2.5 text-[12.5px]',
+      )}
     >
       {active && (
         <motion.span
@@ -116,7 +154,7 @@ function ProjectLink({ project, active }: { project: Project; active: boolean })
         />
       )}
       <Folder className="relative size-3.5 shrink-0 text-muted-foreground/80" strokeWidth={2.2} />
-      <span className="relative truncate">{project.name}</span>
+      {!collapsed && <span className="relative truncate">{project.name}</span>}
     </Link>
   )
 }
@@ -176,6 +214,7 @@ export function Sidebar() {
   const counts = viewCounts(tasks, todayIso())
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
+  const collapsed = useAppSelector((state) => state.ui.sidebarCollapsed)
   const [dialog, setDialog] = useState<WorkspaceDialogMode | null>(null)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const activeTag = useRouterState(
@@ -215,63 +254,121 @@ export function Sidebar() {
     (project) => project.areaId === null || !areas.some((area) => area.id === project.areaId),
   )
 
+  const toggleCollapsed = (): void => {
+    dispatch(uiActions.sidebarCollapsedToggled())
+  }
+
   return (
-    <aside className="flex w-59 shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
+    <aside
+      className={cn(
+        'flex shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out',
+        collapsed ? 'w-[52px]' : 'w-59',
+      )}
+    >
       {/* 无边框桌面窗口：顶部留出 44px 拖拽区，避开左上角红绿灯按钮。 */}
       <div data-tiny-drag className="h-11 shrink-0" />
-      <div data-tiny-drag className="flex items-center gap-2.5 px-4 pt-0.5 pb-3">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-          <CheckCircle2 className="size-4.5" strokeWidth={2.4} />
+      {collapsed ? (
+        <div data-tiny-drag className="flex flex-col items-center gap-1.5 px-2 pt-0.5 pb-2">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+            <CheckCircle2 className="size-4.5" strokeWidth={2.4} />
+          </div>
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={t('展开侧栏')}
+            title={t('展开侧栏')}
+            className="flex size-7 items-center justify-center rounded-md text-muted-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            <PanelLeftOpen className="size-3.5" />
+          </button>
         </div>
-        <div className="min-w-0">
-          <p className="truncate text-[13.5px] leading-tight font-semibold">Working Plane</p>
-          <p className="mt-0.5 truncate text-[10.5px] text-muted-foreground/75">
-            {workspaceName.length > 0 ? workspaceName : t('Human · Agent 协作工作台')}
-          </p>
+      ) : (
+        <div data-tiny-drag className="flex items-center gap-2.5 px-4 pt-0.5 pb-3">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+            <CheckCircle2 className="size-4.5" strokeWidth={2.4} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13.5px] leading-tight font-semibold">Working Plane</p>
+            <p className="mt-0.5 truncate text-[10.5px] text-muted-foreground/75">
+              {workspaceName.length > 0 ? workspaceName : t('Human · Agent 协作工作台')}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={t('收起侧栏')}
+            title={t('收起侧栏')}
+            className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            <PanelLeftClose className="size-3.5" />
+          </button>
         </div>
-      </div>
+      )}
 
       <ScrollArea className="min-h-0 flex-1 px-2">
-        <nav className="flex flex-col gap-px pb-2">
+        <nav className={cn('flex flex-col', collapsed ? 'gap-0.5' : 'gap-px pb-2')}>
           {VIEW_IDS.map((view) => (
             <SidebarLink
               key={view}
               view={view}
               count={counts[view]}
               active={activeView === view}
+              collapsed={collapsed}
             />
           ))}
         </nav>
 
-        <div className="mt-1.5 border-t border-sidebar-border/70 px-1 pt-2">
-          <div className="flex items-center justify-between px-1.5 pb-1">
-            <span className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground/70 uppercase">
-              {t('项目')}
-            </span>
-            <div className="flex items-center">
-              <button
-                type="button"
-                aria-label={t('新建 Area')}
-                title={t('新建 Area')}
-                className="flex size-6 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-foreground"
-                onClick={() => setDialog('area')}
-              >
-                <Plus className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label={t('新建项目')}
-                title={t('新建项目')}
-                className="flex size-6 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-foreground"
-                onClick={() => setDialog('project')}
-              >
-                <FolderPlus className="size-3.5" />
-              </button>
+        <div
+          className={cn(
+            'mt-1.5 border-t border-sidebar-border/70',
+            collapsed ? 'px-0 pt-1.5' : 'px-1 pt-2',
+          )}
+        >
+          {!collapsed && (
+            <div className="flex items-center justify-between px-1.5 pb-1">
+              <span className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground/70 uppercase">
+                {t('项目')}
+              </span>
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  aria-label={t('新建 Area')}
+                  title={t('新建 Area')}
+                  className="flex size-6 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-foreground"
+                  onClick={() => setDialog('area')}
+                >
+                  <Plus className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('新建项目')}
+                  title={t('新建项目')}
+                  className="flex size-6 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-foreground"
+                  onClick={() => setDialog('project')}
+                >
+                  <FolderPlus className="size-3.5" />
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {areas.map((area) => {
             const areaProjects = projects.filter((project) => project.areaId === area.id)
+            if (collapsed) {
+              if (areaProjects.length === 0) return null
+              return (
+                <div key={area.id} className="mb-0.5">
+                  {areaProjects.map((project) => (
+                    <ProjectLink
+                      key={project.id}
+                      project={project}
+                      active={normalizedPath === `/projects/${project.id}`}
+                      collapsed
+                    />
+                  ))}
+                </div>
+              )
+            }
             return (
               <div key={area.id} className="mb-1">
                 <p className="px-2.5 py-1 text-[11px] font-medium text-muted-foreground/80">
@@ -285,6 +382,7 @@ export function Sidebar() {
                       key={project.id}
                       project={project}
                       active={normalizedPath === `/projects/${project.id}`}
+                      collapsed={false}
                     />
                   ))
                 )}
@@ -293,47 +391,70 @@ export function Sidebar() {
           })}
 
           {ungrouped.length > 0 && (
-            <div className="mb-1">
-              <p className="px-2.5 py-1 text-[11px] font-medium text-muted-foreground/80">{t('未分组')}</p>
+            <div className={collapsed ? 'mb-0.5' : 'mb-1'}>
+              {!collapsed && (
+                <p className="px-2.5 py-1 text-[11px] font-medium text-muted-foreground/80">
+                  {t('未分组')}
+                </p>
+              )}
               {ungrouped.map((project) => (
                 <ProjectLink
                   key={project.id}
                   project={project}
                   active={normalizedPath === `/projects/${project.id}`}
+                  collapsed={collapsed}
                 />
               ))}
             </div>
           )}
         </div>
 
-        <div className="mt-1 border-t border-sidebar-border/70 px-1 pt-2 pb-3">
-          <p className="px-1.5 pb-1 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground/70 uppercase">
-            {t('标签')}
-          </p>
-          {tagRows.map((tag) => (
-            <TagLink
-              key={tag.name}
-              name={tag.name}
-              emoji={tag.emoji}
-              dotClass={tag.dotClass}
-              count={tag.count}
-              view={currentView}
-              active={activeTag === tag.name}
-            />
-          ))}
-        </div>
+        {!collapsed && (
+          <div className="mt-1 border-t border-sidebar-border/70 px-1 pt-2 pb-3">
+            <p className="px-1.5 pb-1 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground/70 uppercase">
+              {t('标签')}
+            </p>
+            {tagRows.map((tag) => (
+              <TagLink
+                key={tag.name}
+                name={tag.name}
+                emoji={tag.emoji}
+                dotClass={tag.dotClass}
+                count={tag.count}
+                view={currentView}
+                active={activeTag === tag.name}
+              />
+            ))}
+          </div>
+        )}
       </ScrollArea>
 
-      <div className="flex flex-col gap-0.5 border-t border-sidebar-border p-2">
-        <UserMenu />
+      <div
+        className={cn(
+          'flex flex-col border-t border-sidebar-border',
+          collapsed ? 'items-center gap-0.5 p-1.5' : 'gap-0.5 p-2',
+        )}
+      >
+        <UserMenu compact={collapsed} />
         <button
           type="button"
           onClick={() => dispatch(uiActions.settingsOpened())}
-          className="flex h-8 items-center gap-2 rounded-[7px] px-1.5 text-[12px] text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+          aria-label={collapsed ? t('设置') : undefined}
+          title={collapsed ? `${t('设置')} · ⌘,` : undefined}
+          className={cn(
+            'flex items-center rounded-[7px] text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
+            collapsed
+              ? 'size-8 justify-center'
+              : 'h-8 w-full gap-2 px-1.5 text-[12px]',
+          )}
         >
-          <Settings className="size-3.5" strokeWidth={2.2} />
-          {t('设置')}
-          <span className="ml-auto text-[10px] text-muted-foreground/60">⌘,</span>
+          <Settings className="size-3.5 shrink-0" strokeWidth={2.2} />
+          {!collapsed && (
+            <>
+              <span>{t('设置')}</span>
+              <span className="ml-auto text-[10px] text-muted-foreground/60">⌘,</span>
+            </>
+          )}
         </button>
       </div>
 
