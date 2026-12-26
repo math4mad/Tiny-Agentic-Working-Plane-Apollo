@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { normalizeTask, type Task } from '../src/domain/task'
 import type { WorkspaceInfo } from '../src/shared/workspaceApi'
 
@@ -153,6 +153,15 @@ export function normalizeRoot(path: string): string {
   return trimmed
 }
 
+/** 规范化独立数据目录（允许位于仓库外，必须是绝对路径）。 */
+export function normalizeDataDir(path: string): string {
+  const trimmed = path.trim().replace(/\/+$/, '')
+  if (trimmed.length === 0) throw new Error('数据目录不能为空')
+  if (!isAbsolute(trimmed)) throw new Error('数据目录必须是绝对路径')
+  if (trimmed === '/') throw new Error('数据目录不能是文件系统根目录')
+  return trimmed
+}
+
 /** 读取工作区身份；缺失或损坏时重建（可指定复用已有 workspaceId）。 */
 async function ensureMeta(runtime: {
   rootDir: string
@@ -226,10 +235,13 @@ async function prepareWorkspace(runtime: {
 /** 初始化任意工作区目录（首次创建或复用已有数据），返回运行目录信息。 */
 export async function initWorkspaceData(
   root: string,
-  options: { workspaceId?: string; name?: string } = {},
+  options: { workspaceId?: string; name?: string; dataDir?: string } = {},
 ): Promise<WorkspaceRuntime> {
   const rootDir = normalizeRoot(root)
-  const dataDir = join(rootDir, WORKSPACE_DIR)
+  const dataDir =
+    options.dataDir !== undefined && options.dataDir.trim().length > 0
+      ? normalizeDataDir(options.dataDir)
+      : join(rootDir, WORKSPACE_DIR)
   const meta = await prepareWorkspace({
     rootDir,
     dataDir,
@@ -244,26 +256,42 @@ export async function initWorkspaceData(
   }
 }
 
-/** 读取上次通过页面保存的根目录偏好（环境变量优先，不覆盖）。 */
-async function loadSavedRoot(): Promise<string | null> {
-  if (rootFromEnv.length > 0) return null
-  const parsed = (await readJsonOrNull(SERVER_CONFIG_FILE)) as { root?: unknown } | null
-  if (parsed === null || typeof parsed !== 'object') return null
-  if (typeof parsed.root !== 'string' || !parsed.root.trim().startsWith('/')) return null
-  return parsed.root.trim()
+/** 读取上次保存的根目录与数据目录偏好（环境变量优先，不覆盖）。 */
+async function loadSavedConfig(): Promise<{ root: string | null; dataDir: string | null }> {
+  const parsed = (await readJsonOrNull(SERVER_CONFIG_FILE)) as {
+    root?: unknown
+    dataDir?: unknown
+  } | null
+  if (parsed === null || typeof parsed !== 'object') return { root: null, dataDir: null }
+  const savedRoot =
+    typeof parsed.root === 'string' && parsed.root.trim().startsWith('/')
+      ? parsed.root.trim()
+      : null
+  const savedDataDir =
+    typeof parsed.dataDir === 'string' && parsed.dataDir.trim().startsWith('/')
+      ? parsed.dataDir.trim()
+      : null
+  return {
+    root: rootFromEnv.length > 0 ? null : savedRoot,
+    dataDir: savedDataDir,
+  }
 }
 
-/** 保存根目录偏好（仅当未通过 WORKING_PLANE_ROOT 固定时）。 */
+/** 保存根目录偏好（仅当未通过 WORKING_PLANE_ROOT 固定时）；保留已有 dataDir 配置。 */
 export async function saveRootPreference(root: string): Promise<void> {
   if (rootFromEnv.length > 0) return
-  await writeTextAtomic(SERVER_CONFIG_FILE, `${JSON.stringify({ root }, null, 2)}\n`)
+  const existing = (await readJsonOrNull(SERVER_CONFIG_FILE)) as Record<string, unknown> | null
+  const next = existing !== null && typeof existing === 'object' ? { ...existing, root } : { root }
+  await writeTextAtomic(SERVER_CONFIG_FILE, `${JSON.stringify(next, null, 2)}\n`)
 }
 
 /** 确保默认工作区数据目录、任务/协作/研究索引与身份文件存在。 */
 export async function initStorage(): Promise<void> {
-  const saved = await loadSavedRoot()
-  const baseRoot = saved ?? (rootFromEnv || process.cwd())
-  defaultRuntime = await initWorkspaceData(baseRoot)
+  const saved = await loadSavedConfig()
+  const baseRoot = saved.root ?? (rootFromEnv || process.cwd())
+  const envDataDir = process.env.WORKING_PLANE_DATA_DIR?.trim() ?? ''
+  const dataDir = envDataDir.length > 0 ? envDataDir : (saved.dataDir ?? undefined)
+  defaultRuntime = await initWorkspaceData(baseRoot, { dataDir })
 }
 
 /** 工作区信息（供 GraphQL `workspace` 查询与界面展示）。 */

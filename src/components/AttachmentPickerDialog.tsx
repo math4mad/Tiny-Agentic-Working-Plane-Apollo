@@ -40,7 +40,7 @@ export function AttachmentPickerDialog({ onPick, onClose }: AttachmentPickerDial
     return () => {
       alive = false
     }
-  }, [])
+  }, [t])
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()

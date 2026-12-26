@@ -124,6 +124,12 @@ export function LocalFilesPanel({ projectId }: LocalFilesPanelProps) {
   const dragDepth = useRef(0)
   const previewSeq = useRef(0)
   const digestCacheRef = useRef(new Map<string, string>())
+  const openDirectoryHandleRef = useRef<
+    (
+      handle: LocalDirectoryHandleLike,
+      options: { remember: boolean; preserveSelection?: boolean },
+    ) => Promise<void>
+  >(async () => undefined)
 
   // webkitdirectory 不在 React 的 JSX 类型里，挂载时通过原生属性设置。
   useEffect(() => {
@@ -193,6 +199,8 @@ export function LocalFilesPanel({ projectId }: LocalFilesPanelProps) {
     }
   }
 
+  openDirectoryHandleRef.current = openDirectoryHandle
+
   // 恢复上次记住的本地文件夹：权限仍有效则自动读取，否则显示「重新连接」按钮。
   useEffect(() => {
     if (!canUseDirectoryPicker) return
@@ -203,13 +211,12 @@ export function LocalFilesPanel({ projectId }: LocalFilesPanelProps) {
       setSavedDirectory(saved)
       const permission = await queryDirectoryPermission(saved.handle, 'read')
       if (!alive || permission !== 'granted') return
-      await openDirectoryHandle(saved.handle, { remember: false })
+      await openDirectoryHandleRef.current(saved.handle, { remember: false })
     })()
     return () => {
       alive = false
     }
-    // 只在项目切换时恢复一次；openDirectoryHandle 使用最新闭包即可。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 只在项目切换时恢复一次；通过 ref 使用最新的 openDirectoryHandle 闭包。
   }, [projectId, canUseDirectoryPicker])
 
   // 监听当前目录句柄的变化（Chrome 133+ FileSystemObserver），仅提示，不自动上传。

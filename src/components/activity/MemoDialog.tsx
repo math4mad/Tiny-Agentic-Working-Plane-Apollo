@@ -45,7 +45,7 @@ export function MemoDialog({ taskId, memo, onClose }: MemoDialogProps) {
     return () => {
       alive = false
     }
-  }, [memo])
+  }, [memo, t])
 
   const submit = (): void => {
     const nextTitle = title.trim()

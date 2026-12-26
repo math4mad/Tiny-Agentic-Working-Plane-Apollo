@@ -28,7 +28,8 @@ pnpm build           # dist/（前端）+ dist-server/index.mjs（服务端包�
 pnpm start           # 单端口 http://127.0.0.1:4000/ （可用 HOST/PORT 覆盖）
 ```
 
-- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DIST`、`REDIS_URL`
+- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DATA_DIR`、`WORKING_PLANE_DIST`、`REDIS_URL`
+- 数据目录隔离：默认数据目录为 `<WORKING_PLANE_ROOT>/.agentworkingplane`；可设置 `WORKING_PLANE_DATA_DIR=/absolute/path`（或在 `~/.agentworking-plane/server.json` 写入 `{"dataDir":"/absolute/path"}`）将运行数据放到仓库外。切换后如需保留现有任务 / 附件 / Stage / Research 数据，可将原 `.agentworkingplane/` 内容复制到新的数据目录。
 - 健康检查：`GET /health`
 - 部署说明（Docker / Nginx / 多实例）：[`.agentworkingplane/Stage/deployment.md`](./.agentworkingplane/Stage/deployment.md)
 

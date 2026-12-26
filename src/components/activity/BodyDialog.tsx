@@ -43,7 +43,7 @@ export function BodyDialog({ title, uri, load, onClose }: BodyDialogProps) {
     return () => {
       alive = false
     }
-  }, [uri])
+  }, [uri, t])
 
   return (
     <Modal

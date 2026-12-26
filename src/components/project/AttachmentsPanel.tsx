@@ -77,7 +77,7 @@ function AttachmentPreviewDialog({
     return () => {
       alive = false
     }
-  }, [attachment.url, isText])
+  }, [attachment.url, isText, t])
 
   return (
     <Modal
@@ -196,7 +196,7 @@ export function AttachmentsPanel({ projectId }: AttachmentsPanelProps) {
         setError(cause instanceof Error ? cause.message : t('读取附件失败'))
       })
       .finally(() => setLoading(false))
-  }, [projectId])
+  }, [projectId, t])
 
   useEffect(() => {
     load()
