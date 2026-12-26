@@ -12,6 +12,16 @@ export default defineConfig({
     },
   },
   server: {
+    // 运行数据 / 构建产物变化不应触发 dev server 全页刷新（其他客户端写入任务时保持当前页面状态）。
+    watch: {
+      ignored: [
+        '**/.agentworkingplane/**',
+        '**/workspaces/**',
+        '**/dist/**',
+        '**/dist-server/**',
+        '**/coverage/**',
+      ],
+    },
     // 允许经 Tailscale Serve / MagicDNS（*.ts.net）反代访问开发服务器（默认只允许 localhost）。
     allowedHosts: ['.ts.net'],
     // 浏览器经 Vite 开发服务器同源访问 Node Apollo Server。
