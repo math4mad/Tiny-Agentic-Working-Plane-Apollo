@@ -24,6 +24,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { AGENT_ROLES_QUERY } from '@/apollo/agentRuntimeGraphql'
+import { ChatAgentStatus } from '@/components/project/chat/ChatAgentStatus'
 import { ChatComposer } from '@/components/project/chat/ChatComposer'
 import { ChatMessageItem } from '@/components/project/chat/ChatMessageItem'
 import { ChatTaskRail, type ChatRailTab } from '@/components/project/chat/ChatTaskRail'
@@ -365,6 +366,8 @@ export function ProjectChatPanel({
             onStop={() => cancelChatRun(sessionKey)}
             onShowTasks={() => setRailTab('tasks')}
           />
+
+          <ChatAgentStatus projectId={project.id} />
 
           <ChatTerminalPanel
             logs={chat.logs}

@@ -63,7 +63,7 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
   const store = useMemo(() => getChatStore(sessionKey), [sessionKey])
   const chat = useSyncExternalStore(store.subscribe, store.getSnapshot)
 
-  const { data, loading, error, refetch } = useQuery<AgentRolesData>(AGENT_ROLES_QUERY, {
+  const { data, loading, refetch } = useQuery<AgentRolesData>(AGENT_ROLES_QUERY, {
     fetchPolicy: 'cache-first',
   })
   const roles = useMemo(() => {
@@ -81,7 +81,6 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
     () => (expertsData?.experts ?? []).filter((expert) => expert.enabled && expert.canUse),
     [expertsData],
   )
-  const selectedRole = roles.find((role) => role.role === chat.roleChoice) ?? null
   const selectedExpert =
     chat.expertId === null ? null : (experts.find((expert) => expert.id === chat.expertId) ?? null)
   const isTeam = chat.roleChoice === 'team'
@@ -92,7 +91,6 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
       : isTeam
         ? t('Team 流水线')
         : chat.roleChoice
-  const modelLabel = selectedExpert?.model ?? selectedRole?.model ?? (isTeam ? 'team pipeline' : null)
 
   useEffect(() => {
     if (chat.running || expertsLoading) return
@@ -114,14 +112,6 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
       setChatRoleChoice(sessionKey, expert.baseRole as ChatRoleChoice)
     }
   }
-  const statusDotClass = chat.running
-    ? 'bg-amber-500 animate-pulse'
-    : error !== null && error !== undefined
-      ? 'bg-destructive'
-      : ready
-        ? 'bg-emerald-500'
-        : 'bg-muted-foreground/40'
-
   const refresh = (): void => {
     void refetch()
     void reloadChatHistory(sessionKey)
@@ -226,14 +216,6 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <span className="ml-0.5 hidden min-w-0 items-center gap-1.5 text-[10.5px] text-muted-foreground xl:flex">
-        <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass)} />
-        <span className="max-w-44 truncate">
-          Mastra{modelLabel !== null ? ` · ${modelLabel}` : ''}
-          {chat.running ? ` · ${t('回答中')}` : ` · ${t('待命')}`}
-        </span>
-      </span>
 
       <Button
         variant="ghost"
