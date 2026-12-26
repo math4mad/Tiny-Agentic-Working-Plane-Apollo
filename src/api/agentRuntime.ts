@@ -9,14 +9,21 @@ import { apolloClient } from '@/apollo/client'
 import {
   AGENT_ROLES_QUERY,
   AGENT_RUNS_QUERY,
+  AGENT_RUN_LIST_QUERY,
+  AGENT_RUN_QUERY,
+  AGENT_RUN_TRACE_QUERY,
   CANCEL_AGENT_RUN_MUTATION,
+  RETRY_AGENT_RUN_MUTATION,
   RUN_AGENT_MUTATION,
   RUN_TEAM_PIPELINE_MUTATION,
 } from '@/apollo/agentRuntimeGraphql'
 import type {
   AgentRoleInfo,
+  AgentRunFailureCategory,
+  AgentRunLifecycleState,
   AgentRunRecord,
   AgentRunResult,
+  AgentRunTrace,
   TeamPipelineResult,
 } from '@/domain/agentChat'
 
@@ -26,6 +33,36 @@ interface AgentRolesData {
 
 interface AgentRunsData {
   agentRuns: AgentRunRecord[]
+}
+
+interface AgentRunData {
+  agentRun: AgentRunRecord | null
+}
+
+export interface AgentRunFilterInput {
+  projectId?: string | null
+  taskId?: string | null
+  lifecycleState?: AgentRunLifecycleState | null
+  status?: 'running' | 'completed' | 'failed' | 'cancelled' | null
+  failureCategory?: AgentRunFailureCategory | null
+  activeOnly?: boolean | null
+  from?: string | null
+  to?: string | null
+}
+
+export interface AgentRunListData {
+  total: number
+  limit: number
+  offset: number
+  records: AgentRunRecord[]
+}
+
+interface AgentRunListQueryData {
+  agentRunList: AgentRunListData
+}
+
+interface AgentRunTraceData {
+  agentRunTrace: AgentRunTrace | null
 }
 
 interface RunAgentData {
@@ -38,6 +75,10 @@ interface RunTeamPipelineData {
 
 interface CancelAgentRunData {
   cancelAgentRun: boolean
+}
+
+interface RetryAgentRunData {
+  retryAgentRun: AgentRunResult
 }
 
 /** 读取服务端 Agent 角色与模型配置。 */
@@ -57,6 +98,53 @@ export async function fetchAgentRuns(taskId: string, limit = 12): Promise<AgentR
     fetchPolicy: 'network-only',
   })
   return result.data?.agentRuns ?? []
+}
+
+/** 读取单次运行详情（不可见或不存在返回 null）。 */
+export async function fetchAgentRun(runId: string): Promise<AgentRunRecord | null> {
+  const result = await apolloClient.query<AgentRunData, { runId: string }>({
+    query: AGENT_RUN_QUERY,
+    variables: { runId },
+    fetchPolicy: 'network-only',
+  })
+  return result.data?.agentRun ?? null
+}
+
+/** 分页读取运行列表（项目 / 任务 / 生命周期 / 失败分类 / 时间范围）。 */
+export async function fetchAgentRunList(
+  filter: AgentRunFilterInput,
+  limit = 30,
+  offset = 0,
+): Promise<AgentRunListData> {
+  const result = await apolloClient.query<
+    AgentRunListQueryData,
+    { filter: AgentRunFilterInput; limit: number; offset: number }
+  >({
+    query: AGENT_RUN_LIST_QUERY,
+    variables: { filter, limit, offset },
+    fetchPolicy: 'network-only',
+  })
+  return (
+    result.data?.agentRunList ?? {
+      total: 0,
+      limit,
+      offset,
+      records: [],
+    }
+  )
+}
+
+/** 读取单次运行的 Trace（span 树，带 limit 截断）。 */
+export async function fetchAgentRunTrace(
+  runId: string,
+  limit = 200,
+): Promise<AgentRunTrace | null> {
+  const result = await apolloClient.query<AgentRunTraceData, { runId: string; limit: number }>({
+    query: AGENT_RUN_TRACE_QUERY,
+    variables: { runId, limit },
+    fetchPolicy: 'network-only',
+  })
+  return result.data?.agentRunTrace ?? null
 }
 
 /** 按角色运行服务端 Agent（同步等待完成；过程中通过订阅接收流式事件）。 */
@@ -98,4 +186,18 @@ export async function cancelAgentRun(runId: string): Promise<boolean> {
     variables: { runId },
   })
   return result.data?.cancelAgentRun === true
+}
+
+/** 重试一次已结束的运行（创建新 run，previousRunId 关联原 run）。 */
+export async function retryAgentRun(
+  runId: string,
+  extraInstructions?: string | null,
+): Promise<AgentRunResult> {
+  const result = await apolloClient.mutate<RetryAgentRunData, { runId: string; extraInstructions: string | null }>({
+    mutation: RETRY_AGENT_RUN_MUTATION,
+    variables: { runId, extraInstructions: extraInstructions ?? null },
+  })
+  const run = result.data?.retryAgentRun
+  if (!run) throw new Error('重试 Agent 运行失败：服务端未返回结果')
+  return run
 }

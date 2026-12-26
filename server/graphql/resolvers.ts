@@ -132,7 +132,12 @@ import {
 } from '../taskHooks'
 import { canViewTask } from '../taskAccess'
 import { isAgentRole, listAgentRoleInfos, type AgentRole } from '../agent/config'
-import { AGENT_RUN_EVENT, type AgentRunEventPayload } from '../agent/events'
+import {
+  AGENT_RUN_EVENT,
+  buildAgentRunResyncPayload,
+  type AgentRunEventPayload,
+} from '../agent/events'
+import { listDurableRunEvents } from '../agent/eventStore'
 import { runTeamPipeline } from '../agent/pipeline'
 import {
   getAgentRunTaskId,
@@ -142,7 +147,14 @@ import {
   runAgent,
   runPlanAgent,
 } from '../agent/runtime'
-import { getAgentRunRecord } from '../agent/runs'
+import {
+  assertAgentRunRetryable,
+  getAgentRunRecord,
+  getAgentRunRetriedBy,
+  isAgentRunRetryable,
+  listAllAgentRunRecordsFiltered,
+  type AgentRunListFilter,
+} from '../agent/runs'
 import { instanceEnvApprovedTools } from '../agent/approval'
 import {
   getWorkspaceAgentPolicyState,
@@ -369,6 +381,30 @@ function clampUsageLimit(raw: number | null | undefined): number {
   return Math.min(200, Math.max(1, Math.trunc(raw)))
 }
 
+function clampRunListLimit(raw: number | null | undefined): number {
+  if (raw === undefined || raw === null || !Number.isFinite(raw)) return 50
+  return Math.min(200, Math.max(1, Math.trunc(raw)))
+}
+
+function clampRunListOffset(raw: number | null | undefined): number {
+  if (raw === undefined || raw === null || !Number.isFinite(raw)) return 0
+  return Math.max(0, Math.trunc(raw))
+}
+
+/**
+ * 运行记录可见性：真实 taskId 需要任务仍存在且当前主体可见；项目运行 `project:<id>`
+ * 需要项目仍在当前工作区组织中。用于列表/详情/Trace/重试的统一权限过滤。
+ */
+async function isAgentRunVisible(taskId: string, context: GraphQLContext): Promise<boolean> {
+  if (taskId.startsWith('project:')) {
+    const projectId = taskId.slice('project:'.length)
+    const org = await getWorkspaceOrg()
+    return org.projects.some((project) => project.id === projectId)
+  }
+  const task = await getTask(taskId)
+  return task !== null && canViewTask(task, context)
+}
+
 function clampUsageOffset(raw: number | null | undefined): number {
   if (raw === undefined || raw === null || !Number.isFinite(raw)) return 0
   return Math.max(0, Math.trunc(raw))
@@ -390,6 +426,9 @@ export const resolvers = {
       record.policySnapshot === undefined || record.policySnapshot === null
         ? null
         : JSON.stringify(record.policySnapshot),
+    retriedBy: (record: { runId: string }) => getAgentRunRetriedBy(record.runId),
+    retryable: (record: { lifecycleState: Parameters<typeof isAgentRunRetryable>[0]['lifecycleState'] }) =>
+      isAgentRunRetryable(record),
   },
   ContextEntry: {
     // 领域层的 'task-note' 映射为合法 GraphQL 枚举值 task_note。
@@ -625,8 +664,7 @@ export const resolvers = {
       for (const record of records) {
         let visible = visibility.get(record.taskId)
         if (visible === undefined) {
-          const task = await getTask(record.taskId)
-          visible = task !== null && canViewTask(task, context)
+          visible = await isAgentRunVisible(record.taskId, context)
           visibility.set(record.taskId, visible)
         }
         if (visible) result.push(record)
@@ -634,7 +672,7 @@ export const resolvers = {
       }
       return result
     },
-    agentRunTrace: async (
+    agentRun: async (
       _parent: unknown,
       args: { runId: string },
       context: GraphQLContext,
@@ -642,8 +680,54 @@ export const resolvers = {
       requirePrincipal(context, 'TASKS_READ')
       const record = await getAgentRunRecord(args.runId)
       if (record === null) return null
-      await requireVisibleTarget(record.taskId, context)
-      return getAgentRunTrace(args.runId)
+      if (!(await isAgentRunVisible(record.taskId, context))) return null
+      return record
+    },
+    agentRunList: async (
+      _parent: unknown,
+      args: {
+        filter?: AgentRunListFilter | null
+        limit?: number | null
+        offset?: number | null
+      },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      let all: Awaited<ReturnType<typeof listAllAgentRunRecordsFiltered>>
+      try {
+        all = await listAllAgentRunRecordsFiltered(args.filter ?? {})
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      const visible: typeof all = []
+      const visibilityCache = new Map<string, boolean>()
+      for (const record of all) {
+        let visibleRecord = visibilityCache.get(record.taskId)
+        if (visibleRecord === undefined) {
+          visibleRecord = await isAgentRunVisible(record.taskId, context)
+          visibilityCache.set(record.taskId, visibleRecord)
+        }
+        if (visibleRecord) visible.push(record)
+      }
+      const limit = clampRunListLimit(args.limit)
+      const offset = clampRunListOffset(args.offset)
+      return {
+        total: visible.length,
+        limit,
+        offset,
+        records: visible.slice(offset, offset + limit),
+      }
+    },
+    agentRunTrace: async (
+      _parent: unknown,
+      args: { runId: string; limit?: number | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const record = await getAgentRunRecord(args.runId)
+      if (record === null) return null
+      if (!(await isAgentRunVisible(record.taskId, context))) return null
+      return getAgentRunTrace(args.runId, { limit: args.limit ?? null })
     },
     // —— 实例管理（实例所有者 / 实例管理员） ——
     instanceOverview: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
@@ -1559,25 +1643,136 @@ export const resolvers = {
       await requireVisibleTarget(taskId, context)
       return requestCancelAgentRun(args.runId)
     },
+    retryAgentRun: async (
+      _parent: unknown,
+      args: { runId: string; extraInstructions?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      requirePrincipal(context, 'ACTIVITY_WRITE')
+      const source = await getAgentRunRecord(args.runId)
+      if (source === null) {
+        throw new GraphQLError('运行记录不存在', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      await requireVisibleTarget(source.taskId, context)
+      try {
+        assertAgentRunRetryable(source)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      const role = source.role.trim().toLowerCase()
+      if (!isAgentRole(role)) {
+        throw new GraphQLError(`原运行角色不合法，无法重试：${source.role}`, {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      const isProjectRun = source.taskId.startsWith('project:')
+      const taskId = isProjectRun ? null : source.taskId
+      const projectId = isProjectRun ? source.taskId.slice('project:'.length) : null
+      const result = await runAgent({
+        taskId,
+        projectId,
+        role,
+        extraInstructions: args.extraInstructions ?? null,
+        previousRunId: source.runId,
+      })
+      if (taskId !== null) {
+        if (result.memo !== null) await publishActivityChange('MEMO_CREATED', taskId)
+        if (result.submission !== null) {
+          await publishActivityChange('SUBMISSION_CREATED', taskId)
+        }
+        if (result.review !== null) await publishActivityChange('REVIEW_CREATED', taskId)
+      }
+      return result
+    },
   },
   Subscription: {
     agentRunEvent: {
       subscribe: async (
         _parent: unknown,
-        args: { taskId: string },
+        args: { taskId: string; runId?: string | null; afterSeq?: number | null },
         context: GraphQLContext,
       ) => {
         requirePrincipal(context, 'TASKS_READ')
         await requireVisibleTarget(args.taskId, context)
         const taskId = args.taskId
+        const replayRunId = args.runId ?? null
+        const afterSeq = args.afterSeq ?? null
+        if (afterSeq !== null && replayRunId === null) {
+          throw new GraphQLError('afterSeq 需要同时提供 runId', {
+            extensions: { code: 'BAD_USER_INPUT' },
+          })
+        }
         const source = subscribe<AgentRunEventPayload>(AGENT_RUN_EVENT)
-        return filterAsyncIterable(
+        let replayEvents: AgentRunEventPayload[] = []
+        let lastReplaySeq = 0
+        if (replayRunId !== null && afterSeq !== null) {
+          const replay = await listDurableRunEvents(replayRunId, afterSeq)
+          const record = await getAgentRunRecord(replayRunId)
+          lastReplaySeq = replay.lastSeq
+          if (replay.resyncRequired) {
+            replayEvents = [
+              buildAgentRunResyncPayload({
+                workspaceId: context.workspaceId,
+                runId: replayRunId,
+                taskId: record?.taskId ?? taskId,
+                role: record?.role ?? '',
+                model: record?.model ?? '',
+                seq: replay.prunedBefore,
+                reason: 'event_history_window_exceeded',
+              }),
+            ]
+          } else {
+            replayEvents = replay.events
+              .filter((event) => event.taskId === taskId)
+              .map((event) => ({
+                workspaceId: event.workspaceId,
+                runId: event.runId,
+                taskId: event.taskId,
+                role: event.role,
+                type: event.type as AgentRunEventPayload['type'],
+                model: event.model,
+                delta: null,
+                error: event.error,
+                inputTokens: event.inputTokens,
+                outputTokens: event.outputTokens,
+                durationMs: event.durationMs,
+                seq: event.seq,
+                durable: true,
+                resyncRequired: false,
+                stepIndex: event.stepIndex,
+                toolName: event.toolName,
+                lifecycleState: event.lifecycleState,
+                reason: event.reason,
+                createdAt: event.at,
+              }))
+          }
+        }
+        const live = filterAsyncIterable(
           source,
           (payload) =>
             payload.workspaceId === context.workspaceId &&
             payload.taskId === taskId &&
-            (context.user !== null || context.agent !== null),
+            (context.user !== null || context.agent !== null) &&
+            (replayRunId === null || payload.runId === replayRunId),
         )
+        return (async function* stream(): AsyncIterableIterator<AgentRunEventPayload> {
+          for (const event of replayEvents) {
+            yield event
+          }
+          for await (const payload of live) {
+            // 重放/重连模式：跳过已包含在重放区间内的实时事件（按 runId + seq 去重）。
+            if (
+              replayRunId !== null &&
+              afterSeq !== null &&
+              payload.runId === replayRunId &&
+              payload.seq <= lastReplaySeq
+            ) {
+              continue
+            }
+            yield payload
+          }
+        })()
       },
       resolve: (payload: AgentRunEventPayload) => ({
         runId: payload.runId,
@@ -1590,6 +1785,13 @@ export const resolvers = {
         inputTokens: payload.inputTokens,
         outputTokens: payload.outputTokens,
         durationMs: payload.durationMs,
+        seq: payload.seq,
+        durable: payload.durable,
+        resyncRequired: payload.resyncRequired,
+        stepIndex: payload.stepIndex,
+        toolName: payload.toolName,
+        lifecycleState: payload.lifecycleState,
+        reason: payload.reason,
         createdAt: payload.createdAt,
       }),
     },

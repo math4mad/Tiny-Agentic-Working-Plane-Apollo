@@ -1,7 +1,10 @@
-query AgentRunTrace($runId: ID!) {
-  agentRunTrace(runId: $runId) {
+query AgentRunTrace($runId: ID!, $limit: Int) {
+  agentRunTrace(runId: $runId, limit: $limit) {
     runId
     traceId
+    totalSpans
+    truncated
+    limit
     spans {
       spanId
       parentSpanId

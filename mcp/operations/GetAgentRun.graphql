@@ -1,0 +1,45 @@
+query GetAgentRun($runId: ID!) {
+  agentRun(runId: $runId) {
+    runId
+    taskId
+    projectId
+    workspaceId
+    role
+    actorName
+    model
+    status
+    lifecycleState
+    transitions {
+      from
+      to
+      at
+      reason
+      actor
+      detail
+    }
+    startedAt
+    endedAt
+    durationMs
+    inputTokens
+    outputTokens
+    totalTokens
+    traceId
+    spanId
+    resourceId
+    threadId
+    changedFiles
+    error
+    failureCategory
+    errorSummary
+    memoId
+    submissionId
+    reviewId
+    previousRunId
+    retriedBy
+    retryable
+    orphanedAt
+    roleTemplateVersion
+    modelSource
+    policySnapshot
+  }
+}

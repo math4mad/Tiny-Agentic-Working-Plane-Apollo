@@ -22,15 +22,48 @@ export interface AgentRoleInfo {
   tools: string[]
 }
 
+export type AgentRunLifecycleState =
+  | 'queued'
+  | 'running'
+  | 'waiting_approval'
+  | 'waiting_input'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+
+export type AgentRunFailureCategory =
+  | 'model_error'
+  | 'tool_error'
+  | 'approval_denied'
+  | 'timeout'
+  | 'cancelled'
+  | 'empty_response'
+  | 'validation_error'
+  | 'server_restart'
+  | 'internal_error'
+  | 'unknown'
+
+export interface AgentRunTransition {
+  from: AgentRunLifecycleState | null
+  to: AgentRunLifecycleState
+  at: string
+  reason: string
+  actor: string
+  detail: string | null
+}
+
 /** 一次 Agent 运行的可观测记录（持久化在 agent-runs.json）。 */
 export interface AgentRunRecord {
   runId: string
   taskId: string
+  projectId: string | null
   workspaceId: string
   role: string
   actorName: string
   model: string
   status: 'running' | 'completed' | 'failed' | 'cancelled'
+  lifecycleState: AgentRunLifecycleState
+  transitions: AgentRunTransition[]
   startedAt: string
   endedAt: string | null
   durationMs: number | null
@@ -41,23 +74,55 @@ export interface AgentRunRecord {
   spanId: string | null
   changedFiles: string[]
   error: string | null
+  failureCategory: AgentRunFailureCategory | null
+  errorSummary: string | null
   memoId: string | null
   submissionId: string | null
   reviewId: string | null
+  previousRunId: string | null
+  retriedBy: string[]
+  retryable: boolean
+  orphanedAt: string | null
+  roleTemplateVersion?: string | null
+  modelSource?: string | null
+  policySnapshot?: string | null
 }
 
-/** Agent 流式运行事件（started / delta / completed / failed / cancelled）。 */
+/** Agent 流式运行事件（旧类型 + 生命周期/步骤/工具/重连控制事件）。 */
 export interface AgentRunEvent {
   runId: string
   taskId: string
   role: string
-  type: 'started' | 'delta' | 'completed' | 'failed' | 'cancelled'
+  type:
+    | 'started'
+    | 'delta'
+    | 'completed'
+    | 'failed'
+    | 'cancelled'
+    | 'state_changed'
+    | 'step_started'
+    | 'step_finished'
+    | 'tool_started'
+    | 'tool_finished'
+    | 'approval_requested'
+    | 'approval_resolved'
+    | 'waiting_input'
+    | 'waiting_resumed'
+    | 'role_changed'
+    | 'resync'
   model: string
   delta: string | null
   error: string | null
   inputTokens: number | null
   outputTokens: number | null
   durationMs: number | null
+  seq: number
+  durable: boolean
+  resyncRequired: boolean
+  stepIndex: number | null
+  toolName: string | null
+  lifecycleState: string | null
+  reason: string | null
   createdAt: string
 }
 
@@ -75,6 +140,27 @@ export interface AgentRunResult {
   memo: { id: string; title: string } | null
   submission: { id: string; hash: string } | null
   review: { id: string; rating: number; kind: string } | null
+  previousRunId: string | null
+}
+
+/** 一次运行的 trace（带上限截断元信息）。 */
+export interface AgentRunTrace {
+  runId: string
+  traceId: string | null
+  spans: Array<{
+    spanId: string
+    parentSpanId: string | null
+    name: string
+    spanType: string
+    startedAt: string
+    endedAt: string | null
+    durationMs: number | null
+    model: string | null
+    provider: string | null
+  }>
+  totalSpans: number
+  truncated: boolean
+  limit: number
 }
 
 /** Team 流水线运行结果。 */

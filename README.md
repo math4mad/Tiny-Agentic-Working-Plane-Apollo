@@ -11,6 +11,7 @@
 - **Agent 接入**：Agent API Token（7 个权限 Scope）、Apollo MCP Server 操作文件（任务 / 提案 / 协作记录 / Research / 用量账本等，见 `mcp/README.md`）
 - **用量与成本**：模型调用用量账本（仅元数据，不含正文/密钥）、可选定价表估算费用、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv` 查询与「设置 → 用量与成本」视图
 - **Task Card 互动计数**：Human / Agent 分别记录点击与阅读次数（`<dataDir>/task-engagement.json`，不改任务 version）；界面只显示 Human 点击次数；`taskEngagementChanged` 订阅实时刷新
+- **Agent 运行生命周期**：统一状态机与迁移记录、`seq` 事件流与 `runId + afterSeq` 重连重放、失败分类与错误脱敏、运行列表/详情/Trace/重试 API、重启孤儿运行显式标记（`server_restart`，不伪造成功）、项目页「Runs 运行」面板
 - **部署**：单端口托管前端静态文件 + GraphQL HTTP + WebSocket；提供 Dockerfile 与部署文档
 
 ## 快速开始（开发）

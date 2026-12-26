@@ -1,15 +1,37 @@
 /**
  * Agent 运行事件：复用现有 PubSub（内存 / Redis）与 GraphQL Subscription 通道，
- * 让浏览器或外部 Agent 能实时看到 started / delta / completed / failed。
+ * 让浏览器或外部 Agent 能实时看到运行生命周期 / 步骤 / 工具 / 输出 / 结果。
+ *
+ * - 每个 run 的事件分配单调递增 seq（进程内维护；重启后由持久化事件续接）；
+ * - 非 delta 事件落盘到 `<dataDir>/agent-run-events.json`（见 eventStore.ts）用于重连补齐；
+ * - 持久化失败只打印告警，不阻断运行；
+ * - 新增事件类型保持旧 started/delta/completed/failed/cancelled 语义不变。
  */
 import { publish } from '../pubsub'
 import { workspaceInfo } from '../storage'
+import { appendDurableAgentRunEvent, getLastDurableEventSeq } from './eventStore'
 
 export const AGENT_RUN_EVENT = 'AGENT_RUN_EVENT'
 
-export type AgentRunEventType = 'started' | 'delta' | 'completed' | 'failed' | 'cancelled'
+export type AgentRunEventType =
+  | 'started'
+  | 'delta'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'state_changed'
+  | 'step_started'
+  | 'step_finished'
+  | 'tool_started'
+  | 'tool_finished'
+  | 'approval_requested'
+  | 'approval_resolved'
+  | 'waiting_input'
+  | 'waiting_resumed'
+  | 'role_changed'
+  | 'resync'
 
-/** 事件 payload；`workspaceId` 用于订阅端按工作区隔离。 */
+/** 事件 payload；`workspaceId` 用于订阅端按工作区隔离，`seq` 为 run 内单调序号。 */
 export interface AgentRunEventPayload {
   workspaceId: string
   runId: string
@@ -22,6 +44,13 @@ export interface AgentRunEventPayload {
   inputTokens: number | null
   outputTokens: number | null
   durationMs: number | null
+  seq: number
+  durable: boolean
+  resyncRequired: boolean
+  stepIndex: number | null
+  toolName: string | null
+  lifecycleState: string | null
+  reason: string | null
   createdAt: string
 }
 
@@ -37,11 +66,35 @@ export interface AgentRunEventInput {
   inputTokens?: number | null
   outputTokens?: number | null
   durationMs?: number | null
+  stepIndex?: number | null
+  toolName?: string | null
+  lifecycleState?: string | null
+  reason?: string | null
 }
 
-/** 发布一条 Agent 运行事件。 */
-export async function emitAgentRunEvent(input: AgentRunEventInput): Promise<void> {
+const seqByRun = new Map<string, number>()
+
+/** 测试隔离：清空进程内 seq 缓存。 */
+export function resetAgentRunEventSeqForTests(): void {
+  seqByRun.clear()
+}
+
+async function nextEventSeq(runId: string): Promise<number> {
+  let current = seqByRun.get(runId)
+  if (current === undefined) {
+    current = await getLastDurableEventSeq(runId)
+  }
+  const next = current + 1
+  seqByRun.set(runId, next)
+  return next
+}
+
+/** 发布一条 Agent 运行事件；非 delta 事件先落盘再广播（落盘失败不阻断）。 */
+export async function emitAgentRunEvent(input: AgentRunEventInput): Promise<AgentRunEventPayload> {
   const { workspaceId } = await workspaceInfo()
+  const seq = await nextEventSeq(input.runId)
+  const createdAt = new Date().toISOString()
+  const durable = input.type !== 'delta'
   const payload: AgentRunEventPayload = {
     workspaceId,
     runId: input.runId,
@@ -54,7 +107,79 @@ export async function emitAgentRunEvent(input: AgentRunEventInput): Promise<void
     inputTokens: input.inputTokens ?? null,
     outputTokens: input.outputTokens ?? null,
     durationMs: input.durationMs ?? null,
-    createdAt: new Date().toISOString(),
+    seq,
+    durable,
+    resyncRequired: false,
+    stepIndex: input.stepIndex ?? null,
+    toolName: input.toolName ?? null,
+    lifecycleState: input.lifecycleState ?? null,
+    reason: input.reason ?? null,
+    createdAt,
+  }
+  if (durable) {
+    try {
+      await appendDurableAgentRunEvent({
+        seq,
+        runId: payload.runId,
+        taskId: payload.taskId,
+        workspaceId: payload.workspaceId,
+        type: payload.type,
+        role: payload.role,
+        model: payload.model,
+        at: createdAt,
+        delta: null,
+        error: payload.error,
+        inputTokens: payload.inputTokens,
+        outputTokens: payload.outputTokens,
+        durationMs: payload.durationMs,
+        stepIndex: payload.stepIndex,
+        toolName: payload.toolName,
+        lifecycleState: payload.lifecycleState,
+        reason: payload.reason,
+        resyncRequired: false,
+        durable: true,
+      })
+    } catch (cause) {
+      console.warn(
+        `[agent] 运行事件落盘失败（run ${input.runId.slice(0, 8)}）:`,
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    }
   }
   publish(AGENT_RUN_EVENT, payload)
+  return payload
+}
+
+/** 构造重连窗口不足时的 resync 控制事件（不落盘）。 */
+export function buildAgentRunResyncPayload(args: {
+  workspaceId: string
+  runId: string
+  taskId: string
+  role?: string
+  model?: string
+  seq?: number
+  reason?: string
+}): AgentRunEventPayload {
+  const now = new Date().toISOString()
+  return {
+    workspaceId: args.workspaceId,
+    runId: args.runId,
+    taskId: args.taskId,
+    role: args.role ?? '',
+    type: 'resync',
+    model: args.model ?? '',
+    delta: null,
+    error: null,
+    inputTokens: null,
+    outputTokens: null,
+    durationMs: null,
+    seq: args.seq ?? 0,
+    durable: false,
+    resyncRequired: true,
+    stepIndex: null,
+    toolName: null,
+    lifecycleState: null,
+    reason: args.reason ?? 'event_history_window_exceeded',
+    createdAt: now,
+  }
 }

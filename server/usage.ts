@@ -280,6 +280,7 @@ export function sanitizeUsageError(message: string | null | undefined, maxLength
   if (typeof message !== 'string') return null
   let text = message.replace(/\s+/g, ' ').trim()
   if (text.length === 0) return null
+  text = text.replace(/(\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^/\s:@]+):([^/\s@]+)@/g, '$1[redacted]@')
   text = text.replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1[redacted]')
   text = text.replace(/\b(?:sk|oc_sk|wp_agent|msl)_[A-Za-z0-9_-]{6,}\b/g, '[redacted]')
   text = text.replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]')

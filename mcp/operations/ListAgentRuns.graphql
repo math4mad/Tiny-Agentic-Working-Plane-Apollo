@@ -1,0 +1,45 @@
+query ListAgentRuns($filter: AgentRunFilterInput, $limit: Int, $offset: Int) {
+  agentRunList(filter: $filter, limit: $limit, offset: $offset) {
+    total
+    limit
+    offset
+    records {
+      runId
+      taskId
+      projectId
+      workspaceId
+      role
+      actorName
+      model
+      status
+      lifecycleState
+      transitions {
+        from
+        to
+        at
+        reason
+        actor
+        detail
+      }
+      startedAt
+      endedAt
+      durationMs
+      inputTokens
+      outputTokens
+      totalTokens
+      traceId
+      spanId
+      changedFiles
+      error
+      failureCategory
+      errorSummary
+      memoId
+      submissionId
+      reviewId
+      previousRunId
+      retriedBy
+      retryable
+      orphanedAt
+    }
+  }
+}

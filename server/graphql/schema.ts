@@ -654,6 +654,8 @@ export const typeDefs = /* GraphQL */ `
     review: Review
     """本次运行通过 write_file 写入的工作区相对路径。"""
     changedFiles: [String!]!
+    """若由重试创建，指向原 runId；否则为 null。"""
+    previousRunId: ID
   }
 
   """多角色 Team 流程串联的结果。"""
@@ -663,16 +665,27 @@ export const typeDefs = /* GraphQL */ `
     runs: [AgentRunResult!]!
   }
 
-  """Agent 运行事件类型。"""
+  """Agent 运行事件类型（新增事件保持旧 started/delta/completed/failed/cancelled 语义）。"""
   enum AgentRunEventType {
     started
     delta
     completed
     failed
     cancelled
+    state_changed
+    step_started
+    step_finished
+    tool_started
+    tool_finished
+    approval_requested
+    approval_resolved
+    waiting_input
+    waiting_resumed
+    role_changed
+    resync
   }
 
-  """Agent 运行记录状态。"""
+  """Agent 运行兼容状态（旧字段；非终态统一映射 running）。"""
   enum AgentRunStatus {
     running
     completed
@@ -680,15 +693,60 @@ export const typeDefs = /* GraphQL */ `
     cancelled
   }
 
+  """Agent 运行统一生命周期状态。"""
+  enum AgentLifecycleState {
+    queued
+    running
+    waiting_approval
+    waiting_input
+    completed
+    failed
+    cancelled
+  }
+
+  """Agent 运行失败分类。"""
+  enum AgentFailureCategory {
+    model_error
+    tool_error
+    approval_denied
+    timeout
+    cancelled
+    empty_response
+    validation_error
+    server_restart
+    internal_error
+    unknown
+  }
+
+  """一次运行状态迁移记录。"""
+  type AgentRunTransition {
+    """迁移前状态；初始化为 null。"""
+    from: AgentLifecycleState
+    to: AgentLifecycleState!
+    at: String!
+    """机器可读原因码（started / completed / model_error / server_restart 等）。"""
+    reason: String!
+    """system / agent / user。"""
+    actor: String!
+    detail: String
+  }
+
   """一次 Agent 运行的可观测记录（持久化到工作区 agent-runs.json，跨重启保留）。"""
   type AgentRunRecord {
     runId: ID!
     taskId: ID!
+    """未关联任务卡（项目对话）时为 null；新记录同时写入 projectId。"""
+    projectId: String
     workspaceId: String!
     role: String!
     actorName: String!
     model: String!
+    """兼容旧状态字段；精确状态见 lifecycleState。"""
     status: AgentRunStatus!
+    """统一生命周期状态。"""
+    lifecycleState: AgentLifecycleState!
+    """状态迁移历史（按时间追加）。"""
+    transitions: [AgentRunTransition!]!
     startedAt: String!
     endedAt: String
     durationMs: Int
@@ -703,10 +761,23 @@ export const typeDefs = /* GraphQL */ `
     """记忆线程：workspace:<id>/task:<id>/role:<role>。"""
     threadId: String!
     changedFiles: [String!]!
+    """脱敏后的错误信息（旧字段兼容）。"""
     error: String
+    """结构化失败分类（成功 / 进行中为 null）。"""
+    failureCategory: AgentFailureCategory
+    """脱敏后的短错误摘要。"""
+    errorSummary: String
     memoId: ID
     submissionId: ID
     reviewId: ID
+    """若由重试创建，指向原 runId。"""
+    previousRunId: ID
+    """重试本运行创建的新 runId 列表（升序）。"""
+    retriedBy: [ID!]!
+    """仅终态运行允许重试。"""
+    retryable: Boolean!
+    """服务重启时被标记为孤儿运行的时间。"""
+    orphanedAt: String
     """运行时生效的角色模板版本。"""
     roleTemplateVersion: String
     """模型来源：task_team / workspace_policy / instance_default。"""
@@ -728,11 +799,17 @@ export const typeDefs = /* GraphQL */ `
     provider: String
   }
 
-  """一次运行的 trace（来自 Mastra Observability / libsql span 存储）。"""
+  """一次运行的 trace（来自 Mastra Observability / libsql span 存储；带上限截断信息）。"""
   type AgentRunTrace {
     runId: ID!
     traceId: String
     spans: [AgentTraceSpan!]!
+    """截断前的 span 总数。"""
+    totalSpans: Int!
+    """spans 是否因 limit 被截断。"""
+    truncated: Boolean!
+    """本次查询生效的 span 上限。"""
+    limit: Int!
   }
 
   """Agent 流式运行事件（经现有 GraphQL Subscription 通道推送）。"""
@@ -747,7 +824,44 @@ export const typeDefs = /* GraphQL */ `
     inputTokens: Int
     outputTokens: Int
     durationMs: Int
+    """run 内单调递增序号。"""
+    seq: Int!
+    """是否已持久化（非 delta 事件可重放）。"""
+    durable: Boolean!
+    """重连补齐窗口不足时置 true（此时 type=resync，客户端应拉取快照）。"""
+    resyncRequired: Boolean!
+    """step_finished 等事件的步骤序号。"""
+    stepIndex: Int
+    """工具相关事件的工具名。"""
+    toolName: String
+    """state_changed 等事件的生命周期状态。"""
+    lifecycleState: String
+    """事件原因码。"""
+    reason: String
     createdAt: String!
+  }
+
+  """运行列表筛选条件；默认按开始时间倒序。"""
+  input AgentRunFilterInput {
+    projectId: ID
+    taskId: ID
+    lifecycleState: AgentLifecycleState
+    status: AgentRunStatus
+    failureCategory: AgentFailureCategory
+    """仅返回非终态运行（queued / running / waiting_*）。"""
+    activeOnly: Boolean
+    """开始时间下界（ISO，含）。"""
+    from: String
+    """开始时间上界（ISO，含）。"""
+    to: String
+  }
+
+  """分页运行列表。"""
+  type AgentRunList {
+    total: Int!
+    limit: Int!
+    offset: Int!
+    records: [AgentRunRecord!]!
   }
 
   # —— 模型调用用量账本（Usage Ledger / 成本可观测） ——
@@ -1085,8 +1199,10 @@ export const typeDefs = /* GraphQL */ `
   }
 
   type Subscription {
-    """Agent 运行流式事件；只接收指定任务的事件（需 TASKS_READ 且任务可见）。"""
-    agentRunEvent(taskId: ID!): AgentRunEvent!
+    """Agent 运行流式事件；只接收指定任务的事件（需 TASKS_READ 且任务可见）。
+    传 runId + afterSeq 时先重放该 run 序号大于 afterSeq 的持久化事件（delta 不重放），
+    历史窗口不足则先发 type=resync / resyncRequired=true 控制事件。"""
+    agentRunEvent(taskId: ID!, runId: ID, afterSeq: Int): AgentRunEvent!
     """任务创建 / 更新 / 删除 / 认领 / 释放事件（需登录）。"""
     taskChanged: TaskChange!
     """任务状态变化钩子：订阅 todo->doing 等状态迁移；可按项目 / from / to / reason 过滤。"""
@@ -1153,8 +1269,12 @@ export const typeDefs = /* GraphQL */ `
     agentRoles: [AgentRoleInfo!]!
     """Agent 运行记录（token / 耗时 / traceId / 记忆键）；可按 taskId 过滤，默认最近 20 条。"""
     agentRuns(taskId: ID, limit: Int): [AgentRunRecord!]!
-    """读取一次运行的 Mastra Observability trace（span 树）；运行不存在返回 null。"""
-    agentRunTrace(runId: ID!): AgentRunTrace
+    """按 id 读取单次运行详情（生命周期 / 迁移历史 / 失败分类 / 重试关系）；不可见或不存在返回 null。"""
+    agentRun(runId: ID!): AgentRunRecord
+    """运行列表（按项目 / 任务 / 生命周期状态 / 失败分类 / 活动项 / 时间范围筛选并分页）。"""
+    agentRunList(filter: AgentRunFilterInput, limit: Int, offset: Int): AgentRunList!
+    """读取一次运行的 Mastra Observability trace（span 树，limit 截断）；运行不存在返回 null。"""
+    agentRunTrace(runId: ID!, limit: Int): AgentRunTrace
     """实例概览指标（仅实例所有者 / 管理员）。"""
     instanceOverview: InstanceOverview!
     """实例全部账号（仅实例所有者 / 管理员）。"""
@@ -1276,5 +1396,7 @@ export const typeDefs = /* GraphQL */ `
     runTeamPipeline(input: RunTeamPipelineInput!): TeamPipelineResult!
     """取消一次运行中的 Agent（AbortSignal），成功返回 true。"""
     cancelAgentRun(runId: ID!): Boolean!
+    """重试一次已结束的运行：按原任务/项目与角色创建新 run，并记录 previousRunId 关联。"""
+    retryAgentRun(runId: ID!, extraInstructions: String): AgentRunResult!
   }
 `

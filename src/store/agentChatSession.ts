@@ -199,6 +199,16 @@ async function requestCancelRun(session: ChatSession, runId: string): Promise<vo
 
 /** 处理一条 Agent 流式事件。 */
 function handleRunEvent(session: ChatSession, event: AgentRunEvent): void {
+  // 新增的生命周期 / 步骤 / 工具 / 审批 / resync 事件不参与旧 Chat 流式消息合并，忽略即可。
+  if (
+    event.type !== 'started' &&
+    event.type !== 'delta' &&
+    event.type !== 'completed' &&
+    event.type !== 'failed' &&
+    event.type !== 'cancelled'
+  ) {
+    return
+  }
   const known = session.knownRunIds.has(event.runId)
   if (event.type === 'started') {
     if (!known) {

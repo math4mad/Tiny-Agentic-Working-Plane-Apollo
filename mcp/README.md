@@ -72,6 +72,10 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `ListUsageCalls` | Query | 分页列出模型调用明细（新→旧；limit 默认 20、最大 200） |
 | `ExportUsageCsv` | Query | 导出当前筛选条件的用量明细 CSV 文本 |
 | `GetUsageMeta` | Query | 用量账本与定价表元信息（版本 / 是否配置 / 币种 / 保留策略） |
+| `AgentRuns` / `GetAgentRun` / `ListAgentRuns` | Query | 读取 Agent 运行记录 / 单次运行详情（生命周期状态、迁移历史、失败分类与脱敏摘要、重试关系）/ 按项目、任务、生命周期、失败分类、活动项、时间范围筛选并分页的运行列表 |
+| `AgentRunTrace` | Query | 读取运行 Trace（span 树，带 `limit` 上限与 `totalSpans` / `truncated` / `limit` 元信息；默认 200，最大 1000） |
+| `RunAgent` / `RunPlanAgent` / `RunTeamPipeline` / `CancelAgentRun` | Mutation | 触发单角色 / Team Agent 运行与取消运行（需对应写权限 Scope） |
+| `RetryAgentRun` | Mutation | 重试已结束的运行：创建新 run 并记录 `previousRunId` 关联；原 run 保留；仅终态运行可重试（需 `TASKS_WRITE + ACTIVITY_WRITE`） |
 
 > 附件上传使用 GraphQL multipart request（浏览器端 `UploadHttpLink` → `uploadAttachment` mutation，需 `Apollo-Require-Preflight` 头）；二进制 `Upload` 变量不适合作为 MCP JSON 工具参数，因此 MCP 仅暴露列表与删除。
 
@@ -83,8 +87,8 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 
 | Scope | 允许操作 |
 | --- | --- |
-| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`agentRoles / agentRuns / agentRunTrace`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
-| `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask` |
+| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
+| `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`） |
 | `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody`、`activityChanged` 订阅 |
 | `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity` |
 | `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users` |

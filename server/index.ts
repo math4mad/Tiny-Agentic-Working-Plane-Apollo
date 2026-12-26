@@ -25,11 +25,18 @@ import {
 } from './context'
 import { ensureInstanceOwner } from './auth'
 import { hasWildcardInstanceApproval } from './agent/approval'
+import { sweepOrphanAgentRuns } from './agent/runs'
 import { resolvers } from './graphql/resolvers'
 import { typeDefs } from './graphql/schema'
 import { closePubSub, getPubSubKind, initPubSub } from './pubsub'
 import { initStorage, runWithWorkspace, workspacePaths } from './storage'
-import { initWorkspaceRegistry, resolveRequestWorkspace, withRequestWorkspace } from './workspaces'
+import {
+  initWorkspaceRegistry,
+  listAllWorkspaces,
+  resolveRequestWorkspace,
+  runtimeOf,
+  withRequestWorkspace,
+} from './workspaces'
 
 /**
  * B/S 模式服务入口：独立 Node.js 进程。
@@ -66,6 +73,32 @@ await initModelConfig()
 await initStorage()
 await initWorkspaceRegistry()
 await initPubSub()
+// 启动时孤儿运行清理：把上次进程残留的非终态运行显式标记为 server_restart 失败（不伪造成功）。
+try {
+  const workspaceRecords = await listAllWorkspaces()
+  for (const record of workspaceRecords) {
+    await runWithWorkspace(runtimeOf(record), async () => {
+      try {
+        const { marked } = await sweepOrphanAgentRuns()
+        if (marked.length > 0) {
+          console.log(
+            `[agent] 启动孤儿运行清理：工作区 ${record.name ?? record.id} 标记 ${marked.length} 条运行（server_restart）`,
+          )
+        }
+      } catch (cause) {
+        console.warn(
+          `[agent] 孤儿运行清理失败（工作区 ${record.id}）:`,
+          cause instanceof Error ? cause.message : String(cause),
+        )
+      }
+    })
+  }
+} catch (cause) {
+  console.warn(
+    '[agent] 孤儿运行清理初始化失败:',
+    cause instanceof Error ? cause.message : String(cause),
+  )
+}
 const bootstrappedOwners = await ensureInstanceOwner()
 if (bootstrappedOwners.length > 0) {
   console.log(`Instance owner bootstrap: promoted ${bootstrappedOwners.join(', ')}`)

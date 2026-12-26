@@ -1,0 +1,14 @@
+mutation RetryAgentRun($runId: ID!, $extraInstructions: String) {
+  retryAgentRun(runId: $runId, extraInstructions: $extraInstructions) {
+    runId
+    taskId
+    role
+    model
+    text
+    durationMs
+    inputTokens
+    outputTokens
+    changedFiles
+    previousRunId
+  }
+}

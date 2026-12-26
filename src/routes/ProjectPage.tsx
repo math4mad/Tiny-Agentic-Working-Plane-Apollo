@@ -49,6 +49,9 @@ const OverviewPanel = lazy(() =>
 const ProjectChatPanel = lazy(() =>
   import('@/components/project/ProjectChatPanel').then((module) => ({ default: module.ProjectChatPanel })),
 )
+const RunsPanel = lazy(() =>
+  import('@/components/project/RunsPanel').then((module) => ({ default: module.RunsPanel })),
+)
 const ProposalsPanel = lazy(() =>
   import('@/components/project/ProposalsPanel').then((module) => ({ default: module.ProposalsPanel })),
 )
@@ -463,6 +466,8 @@ export function ProjectPage() {
                 proposals={proposals}
                 onSwitchBoard={() => switchTab('board')}
               />
+            ) : tab === 'runs' ? (
+              <RunsPanel projectId={projectId} tasks={projectTasks} />
             ) : tab === 'timeline' ? (
               <TimelinePanel />
             ) : tab === 'stage' ? (

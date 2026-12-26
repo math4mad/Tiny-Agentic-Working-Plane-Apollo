@@ -60,11 +60,14 @@ function runFixture(patch: Partial<AgentRunRecord> = {}): AgentRunRecord {
   return {
     runId: 'run-1',
     taskId: 'task-1',
+    projectId: null,
     workspaceId: 'ws-default',
     role: 'coding',
     actorName: 'coding-agent',
     model: 'opencode-go/deepseek-v4.1-flash',
     status: 'completed',
+    lifecycleState: 'completed',
+    transitions: [],
     startedAt: '2026-12-26T10:00:00.000Z',
     endedAt: '2026-12-26T10:00:10.000Z',
     durationMs: 10_000,
@@ -77,9 +80,13 @@ function runFixture(patch: Partial<AgentRunRecord> = {}): AgentRunRecord {
     threadId: 'ws-default/task-1/coding',
     changedFiles: [],
     error: null,
+    failureCategory: null,
+    errorSummary: null,
     memoId: null,
     submissionId: null,
     reviewId: null,
+    previousRunId: null,
+    orphanedAt: null,
     ...patch,
   }
 }

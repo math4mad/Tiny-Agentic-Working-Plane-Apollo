@@ -23,13 +23,15 @@ import { getDataDir, workspaceInfo } from '../storage'
 import { recordModelUsage, type ModelUsageInput } from '../usage'
 import { getTask } from '../tasks'
 import { getWorkspaceOrg } from '../workspaceOrg'
+import { APPROVAL_REQUIRED_TOOLS, isToolApproved } from './approval'
 import type { AgentRole, AgentRoleDefinition } from './config'
 import {
   buildAgentContext,
   buildProjectChatContext,
   type AgentContextStats,
 } from './context'
-import { emitAgentRunEvent } from './events'
+import { emitAgentRunEvent, type AgentRunEventInput } from './events'
+import { buildAgentFailureDiagnostics, sanitizeAgentError } from './failure'
 import { agentMemoryKeys, getWorkspaceMastra } from './mastraRuntime'
 import {
   finishAgentRun,
@@ -40,7 +42,11 @@ import {
   type AgentRunStatus,
 } from './runs'
 import { resolveModelRuntimeConfig } from './modelConfig'
-import { getWorkspaceAgentPolicy, resolveEffectiveAgentConfig } from './policy'
+import {
+  getWorkspaceAgentPolicy,
+  resolveEffectiveAgentConfig,
+  type WorkspaceAgentPolicy,
+} from './policy'
 import { resolveAgentForTask, resolveDefaultAgent } from './team'
 import { createAgentTools } from './tools'
 import { buildFailureUsageInput, buildStepUsageInput, providerFromModel } from './usageCollector'
@@ -50,6 +56,8 @@ export interface RunAgentInput {
   projectId?: string | null
   role: AgentRole
   extraInstructions?: string | null
+  /** 若本次运行由重试创建，指向被重试的原 runId。 */
+  previousRunId?: string | null
 }
 
 export interface RunPlanAgentInput {
@@ -74,6 +82,8 @@ export interface AgentRunResult {
   review: Review | null
   /** 本次运行通过 write_file 写入的工作区相对路径。 */
   changedFiles: string[]
+  /** 重试来源 runId（非重试为 null）。 */
+  previousRunId: string | null
   context: AgentContextStats
 }
 
@@ -114,6 +124,76 @@ export function parseReviewRating(text: string): number {
   const match = /(?:评分|rating)\s*[：:]\s*\**\s*([1-5])\s*(?:\/\s*5)?/i.exec(text)
   if (!match) return 3
   return Math.min(5, Math.max(1, Number.parseInt(match[1], 10)))
+}
+
+interface ToolEventEmitInput {
+  type: 'tool_started' | 'tool_finished' | 'approval_requested' | 'approval_resolved'
+  toolName: string
+  durationMs?: number
+  error?: string | null
+  reason?: string | null
+}
+
+/**
+ * 为工具 execute 包一层事件记录：
+ * - 高风险审批工具记录 approval_requested / approval_resolved（当前为策略同步判定）；
+ * - 每次执行记录 tool_started / tool_finished（含耗时、脱敏错误摘要，不记录参数/结果正文）。
+ */
+function instrumentToolsWithEvents<T extends Record<string, unknown>>(
+  tools: T,
+  emit: (event: ToolEventEmitInput) => Promise<void>,
+  options: { role: string; policy: WorkspaceAgentPolicy | null },
+): T {
+  const wrapped: Record<string, unknown> = {}
+  for (const [name, tool] of Object.entries(tools)) {
+    if (typeof tool !== 'object' || tool === null) {
+      wrapped[name] = tool
+      continue
+    }
+    const originalExecute = (tool as { execute?: unknown }).execute
+    if (typeof originalExecute !== 'function') {
+      wrapped[name] = tool
+      continue
+    }
+    const execute = originalExecute as (input: unknown, context: unknown) => Promise<unknown>
+    wrapped[name] = {
+      ...(tool as Record<string, unknown>),
+      execute: async (input: unknown, context: unknown): Promise<unknown> => {
+        if (APPROVAL_REQUIRED_TOOLS.has(name)) {
+          const approved = isToolApproved(name, { role: options.role, policy: options.policy })
+          await emit({
+            type: 'approval_requested',
+            toolName: name,
+            reason: approved ? 'policy_check' : 'approval_required',
+          })
+          await emit({
+            type: 'approval_resolved',
+            toolName: name,
+            reason: approved ? 'approved' : 'denied',
+          })
+        }
+        const startedAt = Date.now()
+        await emit({ type: 'tool_started', toolName: name })
+        try {
+          const result = await execute(input, context)
+          await emit({ type: 'tool_finished', toolName: name, durationMs: Date.now() - startedAt })
+          return result
+        } catch (cause) {
+          const message =
+            sanitizeAgentError(cause instanceof Error ? cause.message : String(cause)) ??
+            '工具执行失败'
+          await emit({
+            type: 'tool_finished',
+            toolName: name,
+            durationMs: Date.now() - startedAt,
+            error: message,
+          })
+          throw cause
+        }
+      },
+    }
+  }
+  return wrapped as T
 }
 
 /** 运行指定角色的 Agent：装配上下文 → 工具循环 + 流式生成 → 写回 Memo / Submission / Review → 记录运行轨迹。 */
@@ -171,6 +251,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     model: role.model,
   }
   let activeStreamStartMs: number | null = null
+  let stepSequence = 0
+  let lastStepFailed = false
   const persistUsage = async (input: ModelUsageInput): Promise<void> => {
     try {
       await recordModelUsage(input)
@@ -182,18 +264,47 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       )
     }
   }
+  const emitEventSafely = async (input: AgentRunEventInput): Promise<void> => {
+    try {
+      await emitAgentRunEvent(input)
+    } catch (cause) {
+      console.warn(
+        `[agent] 运行事件发布失败（run ${runId.slice(0, 8)}）:`,
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    }
+  }
   const handleUsageStep = async (step: unknown): Promise<void> => {
-    await persistUsage(buildStepUsageInput(step, usageContext, Date.now()))
+    const built = buildStepUsageInput(step, usageContext, Date.now())
+    await persistUsage(built)
+    if (built.status === 'failed') lastStepFailed = true
+    stepSequence += 1
+    await emitEventSafely({
+      runId,
+      taskId: contextTaskId,
+      role: role.role,
+      type: 'step_finished',
+      model: role.model,
+      inputTokens: built.inputTokens,
+      outputTokens: built.outputTokens,
+      durationMs: built.durationMs,
+      stepIndex: stepSequence,
+      reason: built.status,
+      error: built.errorSummary,
+    })
   }
 
   await startAgentRun({
     runId,
     taskId: contextTaskId,
+    projectId: task?.projectId ?? project?.id ?? null,
     workspaceId,
     role: role.role,
     actorName: role.actorName,
     model: role.model,
     status: 'running',
+    lifecycleState: 'running',
+    transitions: [],
     startedAt,
     endedAt: null,
     durationMs: null,
@@ -206,9 +317,13 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     threadId,
     changedFiles: [],
     error: null,
+    failureCategory: null,
+    errorSummary: null,
     memoId: null,
     submissionId: null,
     reviewId: null,
+    previousRunId: input.previousRunId ?? null,
+    orphanedAt: null,
     roleTemplateVersion: effectiveConfig.roleTemplateVersion,
     modelSource: effectiveConfig.modelSource,
     policySnapshot: effectiveConfig.policySnapshot as unknown as Record<string, unknown>,
@@ -254,6 +369,24 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       }
     }
 
+    const instrumentedTools = instrumentToolsWithEvents(
+      selectedTools,
+      async (event) => {
+        await emitEventSafely({
+          runId,
+          taskId: contextTaskId,
+          role: role.role,
+          type: event.type,
+          model: role.model,
+          toolName: event.toolName,
+          durationMs: event.durationMs ?? null,
+          error: event.error ?? null,
+          reason: event.reason ?? null,
+        })
+      },
+      { role: role.role, policy: effectiveConfig.policy },
+    )
+
     workspaceMastra = getWorkspaceMastra(getDataDir())
     const agent = new Agent({
       id: role.name,
@@ -261,7 +394,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       instructions: role.instructions,
       model: resolveModelRuntimeConfig(role.model),
       memory: workspaceMastra.memory,
-      tools: Object.keys(selectedTools).length > 0 ? selectedTools : undefined,
+      tools: Object.keys(instrumentedTools).length > 0 ? instrumentedTools : undefined,
     })
     // 每次运行的 Agent 闭包绑定本次任务的工具 / 信号；注册到工作区 Mastra 实例以共享 storage / memory / observability。
     agentKey = `${role.role}:${runId}`
@@ -402,21 +535,27 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     const durationMs = Date.now() - startedAtMs
     const endedAt = new Date().toISOString()
 
-    await finishAgentRun(runId, {
-      status: 'completed',
-      endedAt,
-      durationMs,
-      inputTokens,
-      outputTokens,
-      totalTokens,
-      traceId,
-      spanId,
-      changedFiles: sortedChanges.map(([path]) => path),
-      error: null,
-      memoId: memo?.id ?? null,
-      submissionId: submission?.id ?? null,
-      reviewId: review?.id ?? null,
-    })
+    await finishAgentRun(
+      runId,
+      {
+        status: 'completed',
+        endedAt,
+        durationMs,
+        inputTokens,
+        outputTokens,
+        totalTokens,
+        traceId,
+        spanId,
+        changedFiles: sortedChanges.map(([path]) => path),
+        error: null,
+        failureCategory: null,
+        errorSummary: null,
+        memoId: memo?.id ?? null,
+        submissionId: submission?.id ?? null,
+        reviewId: review?.id ?? null,
+      },
+      { reason: 'completed' },
+    )
     // 让 Mastra Observability 的 span 批次立即落库（失败不影响运行结果）。
     try {
       await workspaceMastra.mastra.observability.flush()
@@ -447,6 +586,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       memo,
       submission,
       review,
+      previousRunId: input.previousRunId ?? null,
       changedFiles: sortedChanges.map(([path]) => path),
       context: context.stats,
     }
@@ -455,6 +595,12 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     const aborted = controller.signal.aborted || /abort|cancel|取消/i.test(message)
     const failureStatus: 'cancelled' | 'failed' = aborted ? 'cancelled' : 'failed'
     const status: AgentRunStatus = failureStatus
+    const baseDiagnostics = buildAgentFailureDiagnostics(cause, { aborted })
+    // 模型 step 已返回 finishReason=error 时，后续空输出/收尾失败应归类为 model_error 而非 empty_response。
+    const diagnostics =
+      baseDiagnostics.category === 'empty_response' && lastStepFailed
+        ? { ...baseDiagnostics, category: 'model_error' as const }
+        : baseDiagnostics
     const durationMs = Date.now() - startedAtMs
     // 仅当异常/取消发生在一次模型流活跃期间（或兜底流期间）时记录一条无 token 的失败/取消调用；
     // 若失败发生在上下文装配等模型调用之前，不伪造账本记录。
@@ -471,22 +617,28 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       )
     }
     try {
-      await finishAgentRun(runId, {
-        status,
-        endedAt: new Date().toISOString(),
-        durationMs,
-        inputTokens,
-        outputTokens,
-        totalTokens:
-          inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null,
-        traceId,
-        spanId,
-        changedFiles: [...changedFiles.keys()].sort(),
-        error: message,
-        memoId: null,
-        submissionId: null,
-        reviewId: null,
-      })
+      await finishAgentRun(
+        runId,
+        {
+          status,
+          endedAt: new Date().toISOString(),
+          durationMs,
+          inputTokens,
+          outputTokens,
+          totalTokens:
+            inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null,
+          traceId,
+          spanId,
+          changedFiles: [...changedFiles.keys()].sort(),
+          error: diagnostics.errorSummary,
+          failureCategory: diagnostics.category,
+          errorSummary: diagnostics.errorSummary,
+          memoId: null,
+          submissionId: null,
+          reviewId: null,
+        },
+        { reason: diagnostics.category },
+      )
       if (workspaceMastra !== null) await workspaceMastra.mastra.observability.flush()
     } catch {
       // 记录失败不覆盖原始异常
@@ -497,7 +649,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       role: role.role,
       type: aborted ? 'cancelled' : 'failed',
       model: role.model,
-      error: aborted ? message || '已取消' : message,
+      error: aborted ? null : diagnostics.errorSummary,
+      reason: diagnostics.category,
       inputTokens,
       outputTokens,
       durationMs,
@@ -534,15 +687,43 @@ export interface AgentTraceSpanInfo {
   provider: string | null
 }
 
-/** 查询一次运行的 Mastra Observability trace（span 树）。 */
-export async function getAgentRunTrace(runId: string): Promise<{
+/** Trace 查询上限：默认 200，可由 WORKING_PLANE_AGENT_TRACE_MAX_SPANS 配置，夹取 1..1000。 */
+export function getAgentRunTraceSpanLimit(raw?: number | null): number {
+  const env = Number.parseInt(process.env.WORKING_PLANE_AGENT_TRACE_MAX_SPANS ?? '', 10)
+  const fallback = Number.isFinite(env) && env > 0 ? env : 200
+  const requested =
+    raw !== undefined && raw !== null && Number.isFinite(raw) ? Math.trunc(raw) : fallback
+  return Math.min(1000, Math.max(1, requested))
+}
+
+/** Trace 截断纯函数（便于测试）：按 limit 截取并返回总数/截断标记。 */
+export function sliceTraceSpans<T>(
+  spans: readonly T[],
+  limit: number,
+): { spans: T[]; totalSpans: number; truncated: boolean } {
+  const bounded = Math.min(1000, Math.max(1, Math.trunc(limit)))
+  const sliced = spans.slice(0, bounded)
+  return { spans: sliced, totalSpans: spans.length, truncated: spans.length > sliced.length }
+}
+
+/** 查询一次运行的 Mastra Observability trace（span 树，带上限截断与总数元信息）。 */
+export async function getAgentRunTrace(
+  runId: string,
+  options: { limit?: number | null } = {},
+): Promise<{
   runId: string
   traceId: string | null
   spans: AgentTraceSpanInfo[]
+  totalSpans: number
+  truncated: boolean
+  limit: number
 } | null> {
+  const limit = getAgentRunTraceSpanLimit(options.limit)
   const record = await getAgentRunRecord(runId)
   if (record === null) return null
-  if (record.traceId === null) return { runId, traceId: null, spans: [] }
+  if (record.traceId === null) {
+    return { runId, traceId: null, spans: [], totalSpans: 0, truncated: false, limit }
+  }
   const workspaceMastra = getWorkspaceMastra(getDataDir())
   try {
     await workspaceMastra.mastra.observability.flush()
@@ -550,14 +731,19 @@ export async function getAgentRunTrace(runId: string): Promise<{
     // ignore flush errors
   }
   const store = await workspaceMastra.storage.getStore('observability')
-  if (!store) return { runId, traceId: record.traceId, spans: [] }
+  if (!store) {
+    return { runId, traceId: record.traceId, spans: [], totalSpans: 0, truncated: false, limit }
+  }
   const trace = await store.getTrace({ traceId: record.traceId })
   const toIso = (value: unknown): string | null => {
     if (value instanceof Date) return value.toISOString()
     if (typeof value === 'string' && value.length > 0) return value
     return null
   }
-  const spans: AgentTraceSpanInfo[] = (trace?.spans ?? []).map((raw) => {
+  const rawSpans = trace?.spans ?? []
+  const sliced = sliceTraceSpans(rawSpans, limit)
+  const totalSpans = sliced.totalSpans
+  const spans: AgentTraceSpanInfo[] = sliced.spans.map((raw) => {
     const span = raw as unknown as Record<string, unknown>
     const started = toIso(span.startedAt) ?? record.startedAt
     const ended = toIso(span.endedAt)
@@ -578,7 +764,14 @@ export async function getAgentRunTrace(runId: string): Promise<{
       provider: typeof span.provider === 'string' ? span.provider : null,
     }
   })
-  return { runId, traceId: record.traceId, spans }
+  return {
+    runId,
+    traceId: record.traceId,
+    spans,
+    totalSpans,
+    truncated: sliced.truncated,
+    limit,
+  }
 }
 
 export { listAgentRunRecords, type AgentRunRecord }

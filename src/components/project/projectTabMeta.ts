@@ -2,6 +2,7 @@
  * Project 页签的展示元数据：图标、标题与「添加视图」预览说明。
  */
 import {
+  Activity,
   Archive,
   CalendarDays,
   Clock3,
@@ -46,6 +47,12 @@ export const PROJECT_TAB_DEFS: ReadonlyArray<ProjectTabDef> = [
     label: 'Chat 对话',
     hint: '与服务端 Agent 围绕项目任务对话',
     icon: MessageSquare,
+  },
+  {
+    id: 'runs',
+    label: 'Runs 运行',
+    hint: 'Agent 运行生命周期、失败诊断与 Trace 面板',
+    icon: Activity,
   },
   {
     id: 'calendar',

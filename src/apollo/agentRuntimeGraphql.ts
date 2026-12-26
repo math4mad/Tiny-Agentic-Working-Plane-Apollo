@@ -1,6 +1,6 @@
 /**
  * 服务端 Agent Runtime（Mastra）GraphQL 文档：
- * 角色列表、运行记录、按角色运行、Team 流水线、取消运行与流式事件订阅。
+ * 角色列表、运行记录、运行列表/详情/Trace、按角色运行、Team 流水线、取消/重试与流式事件订阅。
  */
 import { gql } from '@apollo/client'
 
@@ -17,30 +17,112 @@ export const AGENT_ROLES_QUERY = gql`
   }
 `
 
-/** 某个任务的 Agent 运行记录（token / 耗时 / 产出 id / 状态）。 */
+const AGENT_RUN_TRANSITION_FIELDS = gql`
+  fragment AgentRunTransitionFields on AgentRunTransition {
+    from
+    to
+    at
+    reason
+    actor
+    detail
+  }
+`
+
+const AGENT_RUN_RECORD_FIELDS = gql`
+  ${AGENT_RUN_TRANSITION_FIELDS}
+  fragment AgentRunRecordFields on AgentRunRecord {
+    runId
+    taskId
+    projectId
+    workspaceId
+    role
+    actorName
+    model
+    status
+    lifecycleState
+    transitions {
+      ...AgentRunTransitionFields
+    }
+    startedAt
+    endedAt
+    durationMs
+    inputTokens
+    outputTokens
+    totalTokens
+    traceId
+    spanId
+    changedFiles
+    error
+    failureCategory
+    errorSummary
+    memoId
+    submissionId
+    reviewId
+    previousRunId
+    retriedBy
+    retryable
+    orphanedAt
+    roleTemplateVersion
+    modelSource
+    policySnapshot
+  }
+`
+
+/** 某个任务的 Agent 运行记录（token / 耗时 / 生命周期 / 产出 id / 状态）。 */
 export const AGENT_RUNS_QUERY = gql`
+  ${AGENT_RUN_RECORD_FIELDS}
   query AgentRuns($taskId: ID, $limit: Int) {
     agentRuns(taskId: $taskId, limit: $limit) {
+      ...AgentRunRecordFields
+    }
+  }
+`
+
+/** 单次运行详情（含迁移历史与重试关系）。 */
+export const AGENT_RUN_QUERY = gql`
+  ${AGENT_RUN_RECORD_FIELDS}
+  query AgentRun($runId: ID!) {
+    agentRun(runId: $runId) {
+      ...AgentRunRecordFields
+    }
+  }
+`
+
+/** 分页运行列表（按项目 / 任务 / 生命周期 / 失败分类 / 时间范围筛选）。 */
+export const AGENT_RUN_LIST_QUERY = gql`
+  ${AGENT_RUN_RECORD_FIELDS}
+  query AgentRunList($filter: AgentRunFilterInput, $limit: Int, $offset: Int) {
+    agentRunList(filter: $filter, limit: $limit, offset: $offset) {
+      total
+      limit
+      offset
+      records {
+        ...AgentRunRecordFields
+      }
+    }
+  }
+`
+
+/** 单次运行的 Trace（span 树，带上限截断信息）。 */
+export const AGENT_RUN_TRACE_QUERY = gql`
+  query AgentRunTrace($runId: ID!, $limit: Int) {
+    agentRunTrace(runId: $runId, limit: $limit) {
       runId
-      taskId
-      workspaceId
-      role
-      actorName
-      model
-      status
-      startedAt
-      endedAt
-      durationMs
-      inputTokens
-      outputTokens
-      totalTokens
       traceId
-      spanId
-      changedFiles
-      error
-      memoId
-      submissionId
-      reviewId
+      totalSpans
+      truncated
+      limit
+      spans {
+        spanId
+        parentSpanId
+        name
+        spanType
+        startedAt
+        endedAt
+        durationMs
+        model
+        provider
+      }
     }
   }
 `
@@ -56,6 +138,7 @@ const AGENT_RUN_RESULT_FIELDS = gql`
     inputTokens
     outputTokens
     changedFiles
+    previousRunId
     memo {
       id
       title
@@ -118,10 +201,20 @@ export const CANCEL_AGENT_RUN_MUTATION = gql`
   }
 `
 
-/** Agent 流式运行事件（WebSocket Subscription，按 taskId 过滤）。 */
+/** 重试一次已结束的运行（创建新 run 并记录 previousRunId）。 */
+export const RETRY_AGENT_RUN_MUTATION = gql`
+  ${AGENT_RUN_RESULT_FIELDS}
+  mutation RetryAgentRun($runId: ID!, $extraInstructions: String) {
+    retryAgentRun(runId: $runId, extraInstructions: $extraInstructions) {
+      ...AgentRunResultFields
+    }
+  }
+`
+
+/** Agent 流式运行事件（WebSocket Subscription，按 taskId 过滤；可选 runId + afterSeq 重放补齐）。 */
 export const AGENT_RUN_EVENT_SUBSCRIPTION = gql`
-  subscription AgentRunEvent($taskId: ID!) {
-    agentRunEvent(taskId: $taskId) {
+  subscription AgentRunEvent($taskId: ID!, $runId: ID, $afterSeq: Int) {
+    agentRunEvent(taskId: $taskId, runId: $runId, afterSeq: $afterSeq) {
       runId
       taskId
       role
@@ -132,6 +225,13 @@ export const AGENT_RUN_EVENT_SUBSCRIPTION = gql`
       inputTokens
       outputTokens
       durationMs
+      seq
+      durable
+      resyncRequired
+      stepIndex
+      toolName
+      lifecycleState
+      reason
       createdAt
     }
   }
