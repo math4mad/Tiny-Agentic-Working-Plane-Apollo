@@ -61,7 +61,8 @@ export async function fetchAgentRuns(taskId: string, limit = 12): Promise<AgentR
 
 /** 按角色运行服务端 Agent（同步等待完成；过程中通过订阅接收流式事件）。 */
 export async function runAgent(input: {
-  taskId: string
+  taskId?: string | null
+  projectId?: string | null
   role: string
   extraInstructions?: string | null
 }): Promise<AgentRunResult> {
@@ -76,7 +77,8 @@ export async function runAgent(input: {
 
 /** 按 Team 配置依次串联运行多个角色。 */
 export async function runTeamPipeline(input: {
-  taskId: string
+  taskId?: string | null
+  projectId?: string | null
   roles?: string[]
   extraInstructions?: string | null
 }): Promise<TeamPipelineResult> {

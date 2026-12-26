@@ -866,6 +866,13 @@ export const en = {
     'Attach a task card first (drag it from the right, or click + on a card)',
   '输入消息，或把任务卡拖到此处…': 'Type a message or drop a task card here…',
   '输入消息，或把任务卡拖到此处开始…': 'Type a message, or drop a task card here to start…',
+  '请开始这次项目对话。': 'Please start this project conversation.',
+  '直接输入消息开始对话，或拖入任务卡…':
+    'Type a message to start chatting, or drop a task card…',
+  '直接输入消息开始对话；也可以关联任务卡获取任务上下文':
+    'Type a message to start chatting; attach a task card for task context if needed',
+  '直接输入消息开始对话，或从右侧拖入任务卡获取任务上下文；服务端 Mastra Agent 会结合项目上下文回答。':
+    'Type a message to start chatting, or drop a task card from the right for task context; the server-side Mastra Agent answers with project context.',
   '添加任务到对话': 'Add task to chat',
   'Agent 未返回内容': 'Agent returned no content',
   '连续 {{n}} 次调用未返回内容': 'No content returned in {{n}} consecutive calls',

@@ -174,12 +174,16 @@ export function ProjectChatPanel({
   )
 
   const submit = (): void => {
-    if (!ready || chat.running || attachedTasks.length === 0) return
+    if (!ready || chat.running) return
     const text = draft
     setDraft('')
     void sendChatMessage(sessionKey, {
       text,
-      fallbackText: t('请基于关联的任务卡开始处理。'),
+      fallbackText:
+        attachedTasks.length > 0
+          ? t('请基于关联的任务卡开始处理。')
+          : t('请开始这次项目对话。'),
+      projectId: project.id,
     })
   }
 
@@ -190,14 +194,16 @@ export function ProjectChatPanel({
     ? t('无法读取 Agent 角色，请刷新重试')
     : !ready
       ? t('正在加载 Agent 角色…')
-      : t('输入消息，或把任务卡拖到此处开始…')
+      : attachedTasks.length === 0
+        ? t('直接输入消息开始对话，或拖入任务卡…')
+        : t('输入消息，或把任务卡拖到此处开始…')
 
   const footerHint = !ready
     ? rolesError
       ? t('无法读取 Agent 角色，请刷新重试')
       : t('正在加载 Agent 角色…')
     : attachedTasks.length === 0
-      ? t('请先关联任务卡（从右侧拖入，或点击任务卡上的 +）')
+      ? t('直接输入消息开始对话；也可以关联任务卡获取任务上下文')
       : t('Enter 发送 · Shift+Enter 换行 · 结果写回任务协作记录')
 
   // 运行失败信息已显示在对应的 Agent 消息气泡里时，不再在输入区上方重复展示同一错误。
@@ -261,7 +267,7 @@ export function ProjectChatPanel({
             key={message.id}
             message={message}
             failureCount={count}
-            onRetry={() => void retryChatMessage(sessionKey, retryTarget.id)}
+            onRetry={() => void retryChatMessage(sessionKey, retryTarget.id, project.id)}
             onViewLogs={() => setTerminalOpen(true)}
           />,
         )
@@ -273,7 +279,7 @@ export function ProjectChatPanel({
         <ChatMessageItem
           key={message.id}
           message={message}
-          onRetry={() => void retryChatMessage(sessionKey, message.id)}
+          onRetry={() => void retryChatMessage(sessionKey, message.id, project.id)}
           onViewLogs={() => setTerminalOpen(true)}
         />,
       )
@@ -298,7 +304,7 @@ export function ProjectChatPanel({
                 <p className="text-[13px] font-medium">{t('开始一段项目对话')}</p>
                 <p className="max-w-80 text-[11.5px] leading-5 text-muted-foreground">
                   {t(
-                    '从右侧拖入或添加任务卡，选择 Agent 角色后发送消息；服务端 Mastra Agent 会读取任务上下文并把结果写回任务协作记录。',
+                    '直接输入消息开始对话，或从右侧拖入任务卡获取任务上下文；服务端 Mastra Agent 会结合项目上下文回答。',
                   )}
                 </p>
                 <div className="mt-1 flex w-full max-w-80 flex-col gap-1.5">

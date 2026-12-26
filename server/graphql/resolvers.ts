@@ -199,6 +199,23 @@ async function requireVisibleTask(id: string, context: GraphQLContext): Promise<
   return task
 }
 
+/** 校验项目存在（项目对话没有任务卡时使用）。 */
+async function requireVisibleProject(projectId: string): Promise<void> {
+  const org = await getWorkspaceOrg()
+  if (!org.projects.some((project) => project.id === projectId)) {
+    throw new GraphQLError('项目不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+  }
+}
+
+/** 运行目标 id：真实任务 id，或项目直接对话的合成 id `project:<projectId>`。 */
+async function requireVisibleTarget(targetId: string, context: GraphQLContext): Promise<void> {
+  if (targetId.startsWith('project:')) {
+    await requireVisibleProject(targetId.slice('project:'.length))
+    return
+  }
+  await requireVisibleTask(targetId, context)
+}
+
 /** 发布任务变更事件（附带工作区与动态阻塞数，供订阅端过滤与字段解析）。 */
 async function publishTaskChange(type: TaskChangeType, task: Task): Promise<void> {
   const { workspaceId } = await workspaceInfo()
@@ -443,7 +460,7 @@ export const resolvers = {
       requirePrincipal(context, 'TASKS_READ')
       const record = await getAgentRunRecord(args.runId)
       if (record === null) return null
-      await requireVisibleTask(record.taskId, context)
+      await requireVisibleTarget(record.taskId, context)
       return getAgentRunTrace(args.runId)
     },
   },
@@ -785,12 +802,33 @@ export const resolvers = {
     },
     runAgent: async (
       _parent: unknown,
-      args: { input: { taskId: string; role: string; extraInstructions?: string | null } },
+      args: {
+        input: {
+          taskId?: string | null
+          projectId?: string | null
+          role: string
+          extraInstructions?: string | null
+        }
+      },
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      const task = await requireVisibleTask(args.input.taskId, context)
+      const taskId =
+        args.input.taskId !== undefined && args.input.taskId !== null && args.input.taskId.trim().length > 0
+          ? args.input.taskId.trim()
+          : null
+      const projectId =
+        args.input.projectId !== undefined && args.input.projectId !== null && args.input.projectId.trim().length > 0
+          ? args.input.projectId.trim()
+          : null
+      if (taskId === null && projectId === null) {
+        throw new GraphQLError('请提供 taskId 或 projectId', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      const task = taskId !== null ? await requireVisibleTask(taskId, context) : null
+      if (task === null && projectId !== null) await requireVisibleProject(projectId)
       const role = args.input.role.trim().toLowerCase()
       if (!isAgentRole(role)) {
         throw new GraphQLError(`未知 Agent 角色：${role}（可用：plan / coding / test / reviewer / research）`, {
@@ -798,27 +836,49 @@ export const resolvers = {
         })
       }
       const result = await runAgent({
-        taskId: task.id,
+        taskId: task?.id ?? null,
+        projectId: task === null ? projectId : null,
         role,
         extraInstructions: args.input.extraInstructions ?? null,
       })
-      if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
-      if (result.submission !== null) {
-        await publishActivityChange('SUBMISSION_CREATED', task.id)
+      if (task !== null) {
+        if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
+        if (result.submission !== null) {
+          await publishActivityChange('SUBMISSION_CREATED', task.id)
+        }
+        if (result.review !== null) await publishActivityChange('REVIEW_CREATED', task.id)
       }
-      if (result.review !== null) await publishActivityChange('REVIEW_CREATED', task.id)
       return result
     },
     runTeamPipeline: async (
       _parent: unknown,
       args: {
-        input: { taskId: string; roles?: string[] | null; extraInstructions?: string | null }
+        input: {
+          taskId?: string | null
+          projectId?: string | null
+          roles?: string[] | null
+          extraInstructions?: string | null
+        }
       },
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      const task = await requireVisibleTask(args.input.taskId, context)
+      const taskId =
+        args.input.taskId !== undefined && args.input.taskId !== null && args.input.taskId.trim().length > 0
+          ? args.input.taskId.trim()
+          : null
+      const projectId =
+        args.input.projectId !== undefined && args.input.projectId !== null && args.input.projectId.trim().length > 0
+          ? args.input.projectId.trim()
+          : null
+      if (taskId === null && projectId === null) {
+        throw new GraphQLError('请提供 taskId 或 projectId', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      const task = taskId !== null ? await requireVisibleTask(taskId, context) : null
+      if (task === null && projectId !== null) await requireVisibleProject(projectId)
       let roles: AgentRole[] | undefined
       if (args.input.roles !== undefined && args.input.roles !== null && args.input.roles.length > 0) {
         const parsed: AgentRole[] = []
@@ -835,18 +895,21 @@ export const resolvers = {
         roles = parsed
       }
       const result = await runTeamPipeline({
-        taskId: task.id,
+        taskId: task?.id ?? null,
+        projectId: task === null ? projectId : null,
         roles,
         extraInstructions: args.input.extraInstructions ?? null,
       })
-      if (result.runs.some((run) => run.memo !== null)) {
-        await publishActivityChange('MEMO_CREATED', task.id)
-      }
-      if (result.runs.some((run) => run.submission !== null)) {
-        await publishActivityChange('SUBMISSION_CREATED', task.id)
-      }
-      if (result.runs.some((run) => run.review !== null)) {
-        await publishActivityChange('REVIEW_CREATED', task.id)
+      if (task !== null) {
+        if (result.runs.some((run) => run.memo !== null)) {
+          await publishActivityChange('MEMO_CREATED', task.id)
+        }
+        if (result.runs.some((run) => run.submission !== null)) {
+          await publishActivityChange('SUBMISSION_CREATED', task.id)
+        }
+        if (result.runs.some((run) => run.review !== null)) {
+          await publishActivityChange('REVIEW_CREATED', task.id)
+        }
       }
       return result
     },
@@ -858,7 +921,7 @@ export const resolvers = {
       requirePrincipal(context, 'TASKS_WRITE')
       const taskId = getAgentRunTaskId(args.runId)
       if (taskId === null) return false
-      await requireVisibleTask(taskId, context)
+      await requireVisibleTarget(taskId, context)
       return requestCancelAgentRun(args.runId)
     },
   },
@@ -870,7 +933,7 @@ export const resolvers = {
         context: GraphQLContext,
       ) => {
         requirePrincipal(context, 'TASKS_READ')
-        await requireVisibleTask(args.taskId, context)
+        await requireVisibleTarget(args.taskId, context)
         const taskId = args.taskId
         const source = subscribe<AgentRunEventPayload>(AGENT_RUN_EVENT)
         return filterAsyncIterable(

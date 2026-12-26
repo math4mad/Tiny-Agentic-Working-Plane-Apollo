@@ -6,6 +6,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Task } from '../../src/domain/task'
+import type { Project } from '../../src/domain/workspace'
 import { listActivity, readMemoBody, readReviewBody } from '../activity'
 import { getAttachmentFile, listAttachments } from '../attachments'
 import { rebuildContextMap } from '../contextMap'
@@ -207,6 +208,102 @@ export async function buildAgentContext(
       memoCount: activity.memos.length,
       submissionCount: activity.submissions.length,
       reviewCount: activity.reviews.length,
+      contextMapEntries: contextMap.entries.length,
+      researchCount: researchAttachments.length,
+      researchIncluded,
+      truncated,
+      promptChars: prompt.length,
+    },
+  }
+}
+
+/** 构造无任务卡的项目对话 Prompt：项目概览 + 上下文地图 + Research 文档 + 调用方补充指令。 */
+export async function buildProjectChatContext(
+  project: Project,
+  options: { extraInstructions?: string | null; taskDirective?: string } = {},
+): Promise<AgentContext> {
+  const [{ workspaceId }, contextMap, researchAttachments, org] = await Promise.all([
+    workspaceInfo(),
+    rebuildContextMap(),
+    listAttachments(null, 'research'),
+    getWorkspaceOrg(),
+  ])
+  const lines: string[] = []
+  let truncated = false
+  lines.push('# Working Plane 项目对话上下文', '')
+  lines.push('## 工作区与项目', `- 工作区：${org.name}（${workspaceId}）`)
+  lines.push(`- 项目：${project.name}（${project.id}）`)
+  if (project.description.trim()) lines.push(`- 项目说明：${project.description.trim()}`)
+  if (project.overview.trim()) {
+    const overview = truncate(project.overview.trim(), 6_000)
+    if (overview.truncated) truncated = true
+    lines.push('- 项目概览（Markdown）：', overview.text)
+  }
+  lines.push('', '（当前对话未关联任务卡；请基于项目上下文与用户消息直接回答。）', '')
+
+  lines.push('## 上下文地图', `- 共 ${contextMap.entries.length} 条，按最近更新排序（最多列出 ${MAX_CONTEXT_ENTRIES} 条）`)
+  const entries = contextMap.entries.slice(0, MAX_CONTEXT_ENTRIES)
+  for (const entry of entries) {
+    lines.push(`- [${entry.kind}] ${entry.title} — ${entry.summary}（${entry.uri}）`)
+  }
+  if (contextMap.entries.length > entries.length) {
+    lines.push(`- …其余 ${contextMap.entries.length - entries.length} 条未列出`)
+  }
+  lines.push('')
+
+  lines.push('## Research 文档（kind=research）', '')
+  let researchIncluded = 0
+  if (researchAttachments.length === 0) {
+    lines.push('（暂无 Research 文档）', '')
+  } else {
+    let remaining = MAX_RESEARCH_TOTAL_CHARS
+    for (const attachment of researchAttachments) {
+      lines.push(
+        `### 《${attachment.title || attachment.filename}》`,
+        `- 附件 ID：${attachment.id}；文件：${attachment.filename}；上传者：${attachment.uploadedBy}；时间：${attachment.createdAt}`,
+        `- 摘要：${attachment.summary || '（无摘要）'}`,
+        '',
+      )
+      if (remaining <= 0) {
+        truncated = true
+        lines.push('（正文因总预算耗尽未包含，请按附件 ID 读取全文）', '')
+        continue
+      }
+      try {
+        const file = await getAttachmentFile(attachment.id)
+        if (!file) throw new Error('missing')
+        const body = await readFile(file.path, 'utf8')
+        const clipped = truncate(body.trim(), Math.min(MAX_ITEM_CHARS, remaining))
+        if (clipped.truncated) truncated = true
+        remaining -= clipped.text.length
+        researchIncluded += 1
+        lines.push(clipped.text, '')
+      } catch {
+        truncated = true
+        lines.push('（附件正文读取失败，仅保留摘要）', '')
+      }
+    }
+    lines.push(`（Research 共 ${researchAttachments.length} 篇，已包含正文 ${researchIncluded} 篇）`, '')
+  }
+
+  const extra = options.extraInstructions?.trim()
+  if (extra) lines.push('## 用户消息 / 补充指令', extra, '')
+
+  lines.push(
+    '## 你的任务',
+    options.taskDirective?.trim() ||
+      '请直接回答用户的问题，必要时结合以上项目上下文给出可执行的建议。',
+  )
+
+  const prompt = lines.join('\n')
+  return {
+    prompt,
+    stats: {
+      taskId: `project:${project.id}`,
+      workspaceId,
+      memoCount: 0,
+      submissionCount: 0,
+      reviewCount: 0,
       contextMapEntries: contextMap.entries.length,
       researchCount: researchAttachments.length,
       researchIncluded,

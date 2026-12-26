@@ -16,11 +16,18 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { Agent } from '@mastra/core/agent'
 import type { Memo, Review, Submission } from '../../src/domain/activity'
+import type { Task } from '../../src/domain/task'
+import type { Project } from '../../src/domain/workspace'
 import { createMemo, createReview, createSubmission } from '../activity'
 import { getDataDir, workspaceInfo } from '../storage'
 import { getTask } from '../tasks'
+import { getWorkspaceOrg } from '../workspaceOrg'
 import type { AgentRole, AgentRoleDefinition } from './config'
-import { buildAgentContext, type AgentContextStats } from './context'
+import {
+  buildAgentContext,
+  buildProjectChatContext,
+  type AgentContextStats,
+} from './context'
 import { emitAgentRunEvent } from './events'
 import { agentMemoryKeys, getWorkspaceMastra } from './mastraRuntime'
 import {
@@ -31,11 +38,12 @@ import {
   type AgentRunRecord,
   type AgentRunStatus,
 } from './runs'
-import { resolveAgentForTask } from './team'
+import { resolveAgentForTask, resolveDefaultAgent } from './team'
 import { createAgentTools } from './tools'
 
 export interface RunAgentInput {
-  taskId: string
+  taskId?: string | null
+  projectId?: string | null
   role: AgentRole
   extraInstructions?: string | null
 }
@@ -106,17 +114,33 @@ export function parseReviewRating(text: string): number {
 
 /** 运行指定角色的 Agent：装配上下文 → 工具循环 + 流式生成 → 写回 Memo / Submission / Review → 记录运行轨迹。 */
 export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
-  const task = await getTask(input.taskId)
-  if (task === null) throw new Error('任务不存在或无权访问')
+  let task: Task | null = null
+  let project: Project | null = null
+  const hasTask = input.taskId !== undefined && input.taskId !== null && input.taskId.length > 0
+  if (hasTask && input.taskId !== undefined && input.taskId !== null) {
+    task = await getTask(input.taskId)
+    if (task === null) throw new Error('任务不存在或无权访问')
+  } else if (
+    input.projectId !== undefined &&
+    input.projectId !== null &&
+    input.projectId.length > 0
+  ) {
+    const org = await getWorkspaceOrg()
+    project = org.projects.find((item) => item.id === input.projectId) ?? null
+    if (project === null) throw new Error('项目不存在或无权访问')
+  } else {
+    throw new Error('缺少任务或项目')
+  }
 
-  const role = resolveAgentForTask(task, input.role)
+  const contextTaskId = task !== null ? task.id : `project:${project?.id ?? ''}`
+  const role = task !== null ? resolveAgentForTask(task, input.role) : resolveDefaultAgent(input.role)
   const { workspaceId } = await workspaceInfo()
-  const { resourceId, threadId } = agentMemoryKeys(workspaceId, task.id, role.role)
+  const { resourceId, threadId } = agentMemoryKeys(workspaceId, contextTaskId, role.role)
   const runId = randomUUID()
   const startedAtMs = Date.now()
   const startedAt = new Date(startedAtMs).toISOString()
   const controller = new AbortController()
-  activeRuns.set(runId, { controller, taskId: task.id })
+  activeRuns.set(runId, { controller, taskId: contextTaskId })
 
   let text = ''
   let inputTokens: number | null = null
@@ -129,7 +153,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
 
   await startAgentRun({
     runId,
-    taskId: task.id,
+    taskId: contextTaskId,
     workspaceId,
     role: role.role,
     actorName: role.actorName,
@@ -154,21 +178,27 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
 
   await emitAgentRunEvent({
     runId,
-    taskId: task.id,
+    taskId: contextTaskId,
     role: role.role,
     type: 'started',
     model: role.model,
   })
 
   try {
-    const context = await buildAgentContext(task, {
-      extraInstructions: input.extraInstructions,
-      taskDirective: TASK_DIRECTIVES[role.role],
-    })
+    const context =
+      task !== null
+        ? await buildAgentContext(task, {
+            extraInstructions: input.extraInstructions,
+            taskDirective: TASK_DIRECTIVES[role.role],
+          })
+        : await buildProjectChatContext(project as Project, {
+            extraInstructions: input.extraInstructions,
+            taskDirective: TASK_DIRECTIVES[role.role],
+          })
 
     const allTools = createAgentTools({
-      taskId: task.id,
-      taskTitle: task.title,
+      taskId: contextTaskId,
+      taskTitle: task?.title ?? project?.name ?? 'Project chat',
       runId,
       signal: controller.signal,
       onFileWrite: (relativePath, content) => {
@@ -176,9 +206,12 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       },
     })
     const selectedTools: Record<string, (typeof allTools)[keyof typeof allTools]> = {}
-    for (const name of role.tools) {
-      const tool = allTools[name as keyof typeof allTools]
-      if (tool !== undefined) selectedTools[name] = tool
+    // 无任务卡的直接对话不启用会写回任务协作记录 / 审批的工具，避免产生无归属数据。
+    if (task !== null) {
+      for (const name of role.tools) {
+        const tool = allTools[name as keyof typeof allTools]
+        if (tool !== undefined) selectedTools[name] = tool
+      }
     }
 
     workspaceMastra = getWorkspaceMastra(getDataDir())
@@ -211,7 +244,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       pendingDelta = ''
       await emitAgentRunEvent({
         runId,
-        taskId: task.id,
+        taskId: contextTaskId,
         role: role.role,
         type: 'delta',
         model: role.model,
@@ -246,7 +279,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
         context.prompt,
         '',
         '【收尾指令】上一轮工具调用已达到步数上限，且没有输出任何正文。',
-        '请不要再调用任何工具，直接基于以上任务上下文与已提供的协作记录输出完整的最终结果。',
+        '请不要再调用任何工具，直接基于以上上下文与已提供的协作记录输出完整的最终结果。',
         TASK_DIRECTIVES[role.role],
       ].join('\n')
       const fallbackStream = await runtimeAgent.stream(fallbackPrompt, {
@@ -283,25 +316,28 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     let review: Review | null = null
     let submission: Submission | null = null
 
-    if (role.outputKind === 'review') {
-      review = await createReview({
-        taskId: task.id,
-        body,
-        kind: 'detail',
-        rating: parseReviewRating(body),
-        actor: agentActor,
-      })
-    } else {
-      memo = await createMemo({
-        taskId: task.id,
-        title: `${role.titlePrefix}${task.title}（${role.actorName}）`,
-        body,
-        actor: agentActor,
-      })
+    // 只有关联了真实任务卡时才写回 Memo / Review / Submission；项目直接对话为临时回复。
+    if (task !== null) {
+      if (role.outputKind === 'review') {
+        review = await createReview({
+          taskId: task.id,
+          body,
+          kind: 'detail',
+          rating: parseReviewRating(body),
+          actor: agentActor,
+        })
+      } else {
+        memo = await createMemo({
+          taskId: task.id,
+          title: `${role.titlePrefix}${task.title}（${role.actorName}）`,
+          body,
+          actor: agentActor,
+        })
+      }
     }
 
     const sortedChanges = [...changedFiles.entries()].sort(([a], [b]) => a.localeCompare(b))
-    if (role.role === 'coding' && sortedChanges.length > 0) {
+    if (task !== null && role.role === 'coding' && sortedChanges.length > 0) {
       const combined = sortedChanges.map(([path, content]) => `--- ${path}\n${content}`).join('\n')
       const digest = createHash('sha256').update(combined).digest('hex')
       const fileList = sortedChanges.map(([path]) => path).join(', ')
@@ -340,7 +376,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
 
     await emitAgentRunEvent({
       runId,
-      taskId: task.id,
+      taskId: contextTaskId,
       role: role.role,
       type: 'completed',
       model: role.model,
@@ -351,7 +387,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
 
     return {
       runId,
-      taskId: task.id,
+      taskId: contextTaskId,
       role: role.role,
       model: role.model,
       text: body,
@@ -392,7 +428,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     }
     await emitAgentRunEvent({
       runId,
-      taskId: task.id,
+      taskId: contextTaskId,
       role: role.role,
       type: aborted ? 'cancelled' : 'failed',
       model: role.model,

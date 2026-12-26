@@ -565,18 +565,22 @@ export const typeDefs = /* GraphQL */ `
     extraInstructions: String
   }
 
-  """按角色发起 Agent 运行的入参。"""
+  """按角色发起 Agent 运行的入参：taskId 与 projectId 至少提供一个（都提供时按任务运行）。"""
   input RunAgentInput {
-    taskId: ID!
+    taskId: ID
+    """未关联任务卡时，按项目上下文直接对话。"""
+    projectId: ID
     """角色：plan / coding / test / reviewer / research。"""
     role: String!
-    """可选：在任务上下文之外追加的补充指令。"""
+    """可选：在项目 / 任务上下文之外追加的补充指令。"""
     extraInstructions: String
   }
 
-  """多角色 Team 流程串联的入参。"""
+  """多角色 Team 流程串联的入参：taskId 与 projectId 至少提供一个。"""
   input RunTeamPipelineInput {
-    taskId: ID!
+    taskId: ID
+    """未关联任务卡时，按项目上下文直接运行流水线。"""
+    projectId: ID
     """可选：显式指定角色顺序；省略时按 Task.team 或默认 plan→coding→test→reviewer。"""
     roles: [String!]
     """可选：追加到每个角色运行的补充指令。"""

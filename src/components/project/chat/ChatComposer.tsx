@@ -84,7 +84,7 @@ export function ChatComposer({
     requestAnimationFrame(() => inputRef.current?.focus())
   }
 
-  const canSend = ready && !sending && attachedTasks.length > 0
+  const canSend = ready && !sending
 
   return (
     <div className="shrink-0 px-4 pt-1 pb-3">

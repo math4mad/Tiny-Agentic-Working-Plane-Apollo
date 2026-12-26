@@ -261,6 +261,7 @@ function findAgentMessage(session: ChatSession, runId: string): ChatMessage | un
 }
 
 function taskLabel(session: ChatSession, taskId: string): string {
+  if (taskId.startsWith('project:')) return '「项目对话」'
   const title = session.taskTitles.get(taskId)
   return title !== undefined && title.length > 0 ? `「${title}」` : taskId.slice(0, 8)
 }
@@ -668,29 +669,48 @@ function delay(ms: number): Promise<void> {
   })
 }
 
-/** 发送一条消息：对每张已关联任务卡依次运行所选角色或 Team 流水线。 */
+type ChatRunTarget =
+  | { kind: 'task'; id: string }
+  | { kind: 'project'; id: string }
+
+/** 发送一条消息：有关联任务卡时按任务运行；没有任务卡时直接按项目上下文对话。 */
 export async function sendChatMessage(
   key: string,
   input: {
     text: string
     fallbackText: string
+    /** 当前项目 id：没有关联任务卡时用于项目直接对话。 */
+    projectId?: string | null
     /** 是否追加用户消息气泡；重试已有消息时设为 false。 */
     echoUser?: boolean
     /** 指定本次运行方式（重试历史失败时沿用原角色）。 */
     roleChoice?: ChatRoleChoice
     /** 只对指定任务运行（重试单条失败消息时使用）。 */
     taskIds?: string[]
+    /** 强制项目直接对话（重试无任务卡消息时使用）。 */
+    projectOnly?: boolean
   },
 ): Promise<void> {
   const session = getOrCreateSession(key)
   if (session.state.running) return
   const attachedIds = session.state.attachedTaskIds
-  const taskIds = (input.taskIds ?? attachedIds).filter((id) => attachedIds.includes(id))
-  if (taskIds.length === 0) return
+  const projectId = (input.projectId ?? '').trim()
+  let targets: ChatRunTarget[]
+  if (input.projectOnly === true || attachedIds.length === 0) {
+    if (projectId.length === 0) return
+    targets = [{ kind: 'project', id: `project:${projectId}` }]
+  } else {
+    const taskIds = (input.taskIds ?? attachedIds).filter((id) => attachedIds.includes(id))
+    if (taskIds.length === 0) return
+    targets = taskIds.map((id) => ({ kind: 'task' as const, id }))
+  }
   const trimmed = input.text.trim()
   const messageText = trimmed.length > 0 ? trimmed : input.fallbackText
   const roleChoice = input.roleChoice ?? session.state.roleChoice
   const echoUser = input.echoUser !== false
+  const taskTargets = targets.filter(
+    (target): target is { kind: 'task'; id: string } => target.kind === 'task',
+  )
 
   const userMessage: ChatMessage | null = echoUser
     ? {
@@ -699,10 +719,13 @@ export async function sendChatMessage(
         taskId: null,
         text: messageText,
         createdAt: new Date().toISOString(),
-        attachedTasks: taskIds.map((id) => ({
-          id,
-          title: session.taskTitles.get(id) ?? id.slice(0, 8),
-        })),
+        attachedTasks:
+          taskTargets.length > 0
+            ? taskTargets.map(({ id }) => ({
+                id,
+                title: session.taskTitles.get(id) ?? id.slice(0, 8),
+              }))
+            : undefined,
       }
     : null
   session.cancelRequested = false
@@ -720,37 +743,56 @@ export async function sendChatMessage(
     session,
     'cmd',
     roleChoice === 'team'
-      ? `$ runTeamPipeline · ${taskIds.map((id) => taskLabel(session, id)).join('、')}`
-      : `$ runAgent --role ${roleChoice} · ${taskIds.map((id) => taskLabel(session, id)).join('、')}`,
+      ? `$ runTeamPipeline · ${targets.map((target) => (target.kind === 'project' ? '项目对话' : taskLabel(session, target.id))).join('、')}`
+      : `$ runAgent --role ${roleChoice} · ${targets.map((target) => (target.kind === 'project' ? '项目对话' : taskLabel(session, target.id))).join('、')}`,
   )
 
   try {
-    for (const taskId of taskIds) {
+    for (const target of targets) {
+      const targetId = target.id
+      const targetLabel = target.kind === 'project' ? '项目对话' : taskLabel(session, targetId)
       if (session.cancelRequested) break
       updateState(session, {
-        activeTaskId: taskId,
+        activeTaskId: targetId,
         activeRunId: null,
         activeRole: null,
         statusText:
           roleChoice === 'team'
-            ? `Team 流水线 · ${taskLabel(session, taskId)} · 等待启动…`
-            : `${roleChoice} · ${taskLabel(session, taskId)} · 等待启动…`,
+            ? `Team 流水线 · ${targetLabel} · 等待启动…`
+            : `${roleChoice} · ${targetLabel} · 等待启动…`,
       })
-      ensureTaskSubscription(session, taskId)
+      ensureTaskSubscription(session, targetId)
       // 留出时间让 WebSocket 订阅在服务端注册完成，再触发运行。
       await delay(RUN_START_DELAY_MS)
       if (session.cancelRequested) break
       try {
-        if (roleChoice === 'team') {
+        if (target.kind === 'project') {
+          const projectTargetId = targetId.slice('project:'.length)
+          if (roleChoice === 'team') {
+            const result = await runTeamPipeline({
+              projectId: projectTargetId,
+              extraInstructions: messageText,
+            })
+            for (const run of result.runs) applyRunResult(session, run)
+            pushLog(session, 'ok', `Team 流水线完成：${result.roles.join(' → ')}`)
+          } else {
+            const result = await runAgent({
+              projectId: projectTargetId,
+              role: roleChoice,
+              extraInstructions: messageText,
+            })
+            applyRunResult(session, result)
+          }
+        } else if (roleChoice === 'team') {
           const result = await runTeamPipeline({
-            taskId,
+            taskId: targetId,
             extraInstructions: messageText,
           })
           for (const run of result.runs) applyRunResult(session, run)
           pushLog(session, 'ok', `Team 流水线完成：${result.roles.join(' → ')}`)
         } else {
           const result = await runAgent({
-            taskId,
+            taskId: targetId,
             role: roleChoice,
             extraInstructions: messageText,
           })
@@ -760,7 +802,7 @@ export async function sendChatMessage(
         const message = chatErrorMessage(cause)
         const cancelled = session.cancelRequested || /取消|cancel|abort/i.test(message)
         const messages = session.state.messages.map((item) =>
-          item.kind === 'agent' && item.taskId === taskId && item.status === 'streaming'
+          item.kind === 'agent' && item.taskId === targetId && item.status === 'streaming'
             ? {
                 ...item,
                 status: cancelled ? ('cancelled' as const) : ('failed' as const),
@@ -770,18 +812,18 @@ export async function sendChatMessage(
         )
         if (cancelled) {
           updateState(session, { messages })
-          pushLog(session, 'warn', `已停止任务${taskLabel(session, taskId)}的运行`)
+          pushLog(session, 'warn', `已停止${targetLabel}的运行`)
         } else {
           updateState(session, { messages, error: message })
           pushLog(session, 'error', `运行失败：${message}`)
         }
         break
       } finally {
-        releaseTaskSubscription(session, taskId)
+        releaseTaskSubscription(session, targetId)
       }
     }
   } finally {
-    for (const taskId of taskIds) releaseTaskSubscription(session, taskId)
+    for (const target of targets) releaseTaskSubscription(session, target.id)
     // 兜底：循环提前结束（取消 / 失败）后不应残留流式占位消息。
     const messages = session.state.messages.map((item) => {
       if (item.kind !== 'agent' || item.status !== 'streaming') return item
@@ -801,8 +843,12 @@ export async function sendChatMessage(
   }
 }
 
-/** 重试某条失败的 Agent 消息：沿用前一条用户指令与失败消息的角色 / 任务。 */
-export async function retryChatMessage(key: string, messageId: string): Promise<void> {
+/** 重试某条失败的 Agent 消息：沿用前一条用户指令与失败消息的角色 / 目标（任务或项目对话）。 */
+export async function retryChatMessage(
+  key: string,
+  messageId: string,
+  projectId?: string | null,
+): Promise<void> {
   const session = getOrCreateSession(key)
   if (session.state.running) return
   const index = session.state.messages.findIndex((message) => message.id === messageId)
@@ -821,11 +867,19 @@ export async function retryChatMessage(key: string, messageId: string): Promise<
     failed.role !== undefined && ROLE_CHOICES.includes(failed.role as ChatRoleChoice)
       ? (failed.role as ChatRoleChoice)
       : session.state.roleChoice
+  const failedTarget = failed.taskId
+  const isProjectTarget = failedTarget === null || failedTarget.startsWith('project:')
+  const targetProjectId =
+    failedTarget !== null && failedTarget.startsWith('project:')
+      ? failedTarget.slice('project:'.length)
+      : (projectId ?? '')
   await sendChatMessage(key, {
     text: instruction,
-    fallbackText: '请基于关联的任务卡开始处理。',
+    fallbackText: isProjectTarget ? '请开始这次项目对话。' : '请基于关联的任务卡开始处理。',
+    projectId: targetProjectId,
     echoUser: false,
     roleChoice: failedRole,
-    taskIds: failed.taskId !== null ? [failed.taskId] : undefined,
+    taskIds: !isProjectTarget && failedTarget !== null ? [failedTarget] : undefined,
+    projectOnly: isProjectTarget,
   })
 }

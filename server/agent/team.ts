@@ -64,6 +64,18 @@ export function resolveAgentForTask(task: Task, role: AgentRole): ResolvedTeamAg
   }
 }
 
+/** 解析无任务卡的项目对话角色：使用模板默认 actor 名与模型，不受 Task.team 覆盖。 */
+export function resolveDefaultAgent(role: AgentRole): ResolvedTeamAgent {
+  const template = AGENT_ROLES[role]
+  const model = resolveAgentModel(role, null)
+  return {
+    ...getAgentRole(role, model),
+    templateName: template.name,
+    actorName: template.name,
+    teamEntry: null,
+  }
+}
+
 /** 依据 Task.team 推导默认流水线角色顺序；team 为空或没有可识别角色时回退到四级默认流水线。 */
 export function resolveTeamPipelineRoles(task: Task): AgentRole[] {
   const teamRoles = new Set<AgentRole>()

@@ -5,12 +5,14 @@
  * Memo / Submission / Review；Task.team 用来决定 actor 名称与模型覆盖。
  */
 import { getTask } from '../tasks'
+import { getWorkspaceOrg } from '../workspaceOrg'
 import type { AgentRole } from './config'
 import { runAgent, type AgentRunResult } from './runtime'
-import { resolveTeamPipelineRoles } from './team'
+import { DEFAULT_TEAM_PIPELINE_ROLES, resolveTeamPipelineRoles } from './team'
 
 export interface RunTeamPipelineInput {
-  taskId: string
+  taskId?: string | null
+  projectId?: string | null
   /** 可选：显式指定角色顺序；省略时按 Task.team（仅含可识别角色）或默认 plan→coding→test→reviewer。 */
   roles?: AgentRole[] | null
   extraInstructions?: string | null
@@ -24,19 +26,39 @@ export interface TeamPipelineResult {
 
 /** 依次执行多个角色；任一角色失败即以带角色名的错误终止。 */
 export async function runTeamPipeline(input: RunTeamPipelineInput): Promise<TeamPipelineResult> {
-  const task = await getTask(input.taskId)
-  if (task === null) throw new Error('任务不存在或无权访问')
+  const hasTask = input.taskId !== undefined && input.taskId !== null && input.taskId.length > 0
+  let task: Awaited<ReturnType<typeof getTask>> = null
+  let targetTaskId: string
+  if (hasTask && input.taskId !== undefined && input.taskId !== null) {
+    task = await getTask(input.taskId)
+    if (task === null) throw new Error('任务不存在或无权访问')
+    targetTaskId = task.id
+  } else if (
+    input.projectId !== undefined &&
+    input.projectId !== null &&
+    input.projectId.length > 0
+  ) {
+    const org = await getWorkspaceOrg()
+    const project = org.projects.find((item) => item.id === input.projectId) ?? null
+    if (project === null) throw new Error('项目不存在或无权访问')
+    targetTaskId = `project:${project.id}`
+  } else {
+    throw new Error('缺少任务或项目')
+  }
 
   const roles = input.roles !== undefined && input.roles !== null && input.roles.length > 0
     ? [...new Set(input.roles)]
-    : resolveTeamPipelineRoles(task)
+    : task !== null
+      ? resolveTeamPipelineRoles(task)
+      : [...DEFAULT_TEAM_PIPELINE_ROLES]
   if (roles.length === 0) throw new Error('没有可执行的 Agent 角色')
 
   const runs: AgentRunResult[] = []
   for (const role of roles) {
     try {
       const result = await runAgent({
-        taskId: task.id,
+        taskId: task?.id ?? null,
+        projectId: task === null ? input.projectId : null,
         role,
         extraInstructions: input.extraInstructions ?? null,
       })
@@ -46,5 +68,5 @@ export async function runTeamPipeline(input: RunTeamPipelineInput): Promise<Team
       throw new Error(`角色 ${role} 运行失败：${message}`)
     }
   }
-  return { taskId: task.id, roles, runs }
+  return { taskId: targetTaskId, roles, runs }
 }
