@@ -40,8 +40,8 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 服务端 schema 定义在 `server/graphql/schema.ts`，resolver 在 `server/graphql/resolvers.ts`；`mcp/schema.graphql` 是它的 SDL 快照。
 
-- **Query**：`tasks` / `task` / `activity` / `memoBody` / `reviewBody`、`proposals` / `proposal`、`attachments`、`researchReports` / `researchReport` / `researchBody`、`stages` / `stageBody`、`agentRoles` / `agentRuns` / `agentRunTrace`、`experts` / `expert` / `expertTemplates` / `checkExpertModel`、`memories` / `memory`、`myWorkspaces`、实例治理与审计查询等。
-- **Mutation**：任务（`createTask` / `updateTask` / `claimTask` / `releaseTask` / `deleteTask`）、活动（`createMemo` / `updateMemo` / `createSubmission` / `createReview` / `deleteActivity`）、提案（`createProposal` / `updateProposal` / `deleteProposal`）、工作区与成员（`createWorkspace` / `addWorkspaceMember` / `updateWorkspaceMemberRole` / `removeWorkspaceMember` / `transferWorkspaceOwnership` / `archiveWorkspace` / `restoreWorkspace`）、项目（`createArea` / `createProject` / `updateProjectOverview`）、Agent（`createAgentToken` / `revokeAgentToken` / `runAgent` / `runPlanAgent` / `runTeamPipeline` / `cancelAgentRun`）、专家（`createExpert` / `updateExpert` / `setExpertEnabled` / `deleteExpert` / `addExpertFromTemplate`）、长期记忆（`createMemory` / `rememberMemory` / `updateMemory` / `setMemoryEnabled` / `deleteMemory`）、附件与 Research（`uploadAttachment` / `deleteAttachment` / `createResearch`）、实例治理（`setUserRole` / `setUserDisabled` / `forceLogoutUser` / `resetUserPassword` / `revokeAgentTokenAsAdmin` / `updateInstanceSettings` / `updateWorkspaceAgentPolicy`）等。
+- **Query**：`tasks` / `task` / `activity` / `memoBody` / `reviewBody`、`proposals` / `proposal`、`attachments`、`researchReports` / `researchReport` / `researchBody`、`stages` / `stageBody`、`agentRoles` / `agentRuns` / `agentRunTrace`、`experts` / `expert` / `expertTemplates` / `checkExpertModel`、`memories` / `memory`、`entityLinks` / `entityBacklinks` / `resolveEntity`、`myWorkspaces`、实例治理与审计查询等。
+- **Mutation**：任务（`createTask` / `updateTask` / `claimTask` / `releaseTask` / `deleteTask`）、活动（`createMemo` / `updateMemo` / `createSubmission` / `createReview` / `deleteActivity`）、提案（`createProposal` / `updateProposal` / `deleteProposal`）、工作区与成员（`createWorkspace` / `addWorkspaceMember` / `updateWorkspaceMemberRole` / `removeWorkspaceMember` / `transferWorkspaceOwnership` / `archiveWorkspace` / `restoreWorkspace`）、项目（`createArea` / `createProject` / `updateProjectOverview`）、Agent（`createAgentToken` / `revokeAgentToken` / `runAgent` / `runPlanAgent` / `runTeamPipeline` / `cancelAgentRun`）、专家（`createExpert` / `updateExpert` / `setExpertEnabled` / `deleteExpert` / `addExpertFromTemplate`）、长期记忆（`createMemory` / `rememberMemory` / `updateMemory` / `setMemoryEnabled` / `deleteMemory`）、链接（`rebuildLinksIndex`）、附件与 Research（`uploadAttachment` / `deleteAttachment` / `createResearch`）、实例治理（`setUserRole` / `setUserDisabled` / `forceLogoutUser` / `resetUserPassword` / `revokeAgentTokenAsAdmin` / `updateInstanceSettings` / `updateWorkspaceAgentPolicy`）等。
 - **Subscription**：`taskStatusChanged`、`activityChanged`、`agentRunEvent`。
 - 完整类型参考站点 [TypeDoc API](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html)。
 
@@ -89,6 +89,13 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 - 存储于 `<dataDir>/agent-memory.json`：`scope`（`workspace` 共享 / `expert` 私有 + `expertId`）、`kind`（`background / lesson / done / rule`）、`content`、`enabled`、`alwaysInject`、`provenance`（来源类型 / actor / task / run / activity / 同工作区稳定 URI）、`version`。常驻 `rule` 始终注入；Background / Lessons / Done 按关键词检索或通过只读工具 `read_memory / search_memory` 读取，受预算与 `[truncated]` 标记约束；任务完成自动追加一行幂等 Done（不复制任务正文，可开关）。权限与工作区/专家隔离、private 任务来源可见性过滤与审计见 [长期记忆与规则](./agent-memory.md)。
 
+### 上下文链接与反链
+
+- 全实体稳定 URI（`workingplane://workspace/<ws>/<kind>/<id>`）与 Web 深链映射位于 `src/domain/workingPlaneUri.ts`；Task / Proposal / Activity / Research 现有格式保持兼容。
+- 链接模型（`src/domain/link.ts`）支持 `source / derived / relates / blocks / mentions / attached_to`，来源 `content | field`；`server/contextLinks.ts` 从正文与字段派生可重建 `<dataDir>/context-links.json`，写操作后刷新；忽略代码块、外链与跨工作区 URI。
+- GraphQL `entityLinks / entityBacklinks / resolveEntity` + `rebuildLinksIndex`（MCP `GetEntityLinks / GetEntityBacklinks / ResolveEntity`）按 `canViewTask` 与专家可见性过滤，不可见端点整条丢弃；目标已删除保留 `dangling` 标记。
+- ContextMap 新增 `links` 与每条目 `related`；Agent 上下文注入一跳相关对象（≤20 条 / 4000 字符，private 过滤与截断标记）；前端 `EntityLinksPanel` 挂载于 Task / Proposal / Research / Memo & Review 详情。详见 [上下文链接与反链](./context-links.md)。
+
 ### Workspace / Project / Area
 
 - 一个工作区拥有独立的 `rootDir` 与 `dataDir`：默认工作区数据目录为 `<WORKING_PLANE_ROOT>/.agentworkingplane/`；新建工作区由应用管理，位于 `<root>/workspaces/<workspaceId>`。
@@ -97,7 +104,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 ## 5. 存储与并发
 
-- 存储层在 `server/storage.ts`：每个工作区拥有独立 `dataDir`（默认 `.agentworkingplane/`），主要文件包括 `tasks.json`、`task-activity.json`、`proposals.json`、`projects.json`、`context-map.json`、`research.json`、`attachments.json`，以及 `Memo/`、`Review/`、`Attachments/`、`Stage/`、`Research/` 目录。
+- 存储层在 `server/storage.ts`：每个工作区拥有独立 `dataDir`（默认 `.agentworkingplane/`），主要文件包括 `tasks.json`、`task-activity.json`、`proposals.json`、`projects.json`、`context-map.json`、`research.json`、`attachments.json`、`experts.json`、`agent-memory.json`、`context-links.json`，以及 `Memo/`、`Review/`、`Attachments/`、`Stage/`、`Research/` 目录。
 - 写入通过单进程串行队列 `enqueue` + 原子写（临时文件 + rename）避免并发覆盖；多实例部署时跨实例写同一 JSON 尚无分布式锁（见部署文档边界说明）。
 - 请求通过 `AsyncLocalStorage` 绑定当前工作区；工作区由 Cookie `wp_workspace`、请求头 `x-working-plane-workspace` 或 Agent Bearer Token 决定，未指定时回退默认工作区。
 

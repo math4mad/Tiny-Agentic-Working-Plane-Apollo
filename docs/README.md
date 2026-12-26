@@ -15,6 +15,7 @@
 - [Agent 运行生命周期与可观测性](./agent-run-lifecycle.md) — 统一状态机与迁移记录、事件 seq/重连重放、Trace 截断与保留、失败分类与脱敏、运行列表/重试 API、重启孤儿清理与「Runs 运行」面板
 - [专家与助手（Assistant）](./expert-assistants.md) — 工作区持久化专家配置、安全收窄边界（模型 allowlist / 工具白名单 / 审批策略）、权限与审计、运行时 `expertId` 合并、6 个静态助手市场模板、模型静态检查与「设置 → 专家与助手」/ Chat 专家选择
 - [专家与工作区长期记忆及规则](./agent-memory.md) — 工作区共享 / 专家私有 Notes（Background / Lessons / Done / 常驻规则）、来源 provenance、规则分层与预算截断、`read_memory` / `search_memory` 工具、Done 自动追加、权限矩阵、GraphQL/MCP 与「设置 → 记忆与规则」
+- [上下文链接、引用与反链体系](./context-links.md) — 全实体稳定 `workingplane://` URI 与 Web 深链、6 种链接类型、正文/字段自动提取与 `context-links.json` 可重建索引、出链/反链 GraphQL/MCP 与权限过滤、悬空链接治理、ContextMap 关系、Agent 一跳相关对象（预算截断）与前端引用/反链面板
 - [Agent 接入指南](./agent-guide.md) — Agent API Token 与 Scope、两条 MCP 通道、推荐工作流、多模型配置（config.yml / config.yaml）、错误处理、URI 与安全约定
 - [README](./../README.md) — 特性、快速开始、生产构建与运行、Apollo MCP Server、文档索引
 - [TypeDoc API 文档](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html) — 由 `src/` 源码生成的 API 参考（`docs/api/` 为生成物，不入库）

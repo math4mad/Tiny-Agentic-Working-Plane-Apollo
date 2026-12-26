@@ -46,6 +46,22 @@ export interface ResearchReport {
 /** 上下文条目类型。 */
 export type ContextKind = 'task-note' | 'memo' | 'review' | 'research'
 
+/** 与上下文条目相关的一条一跳链接（出链 / 反链）。 */
+export interface ContextRelatedLink {
+  uri: string
+  linkType: string
+  direction: 'outgoing' | 'incoming'
+}
+
+/** context-map 中的一条链接关系。 */
+export interface ContextLink {
+  fromUri: string
+  toUri: string
+  linkType: string
+  origin: string
+  excerpt: string | null
+}
+
 /** 一条可渐进披露的上下文。 */
 export interface ContextEntry {
   id: string
@@ -56,6 +72,8 @@ export interface ContextEntry {
   uri: string
   path: string | null
   updatedAt: string
+  /** 该条目的一跳相关链接（旧 context-map 可缺省）。 */
+  related?: ContextRelatedLink[]
 }
 
 /** context-map.json 结构。 */
@@ -63,6 +81,8 @@ export interface ContextMap {
   version: number
   generatedAt: string
   entries: ContextEntry[]
+  /** 工作区链接索引中的关系（旧 context-map 可缺省）。 */
+  links?: ContextLink[]
 }
 
 /** 切换工作区根目录。 */

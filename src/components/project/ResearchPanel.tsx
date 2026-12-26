@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Search, Trash2, Upload } from 'lucide-react'
 import { BodyDialog } from '@/components/activity/BodyDialog'
+import { EntityLinksPanel } from '@/components/links/EntityLinksPanel'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import {
@@ -314,6 +315,13 @@ export function ResearchPanel({
               : fetchResearchBody(reading.id)
           }
           onClose={() => setActiveReadingId(null)}
+          extra={
+            <EntityLinksPanel
+              uri={researchUri(workspaceId, reading.id)}
+              title={reading.title}
+              compact
+            />
+          }
         />
       )}
 

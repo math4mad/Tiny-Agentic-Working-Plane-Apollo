@@ -1,0 +1,30 @@
+query GetEntityBacklinks($uri: String, $kind: String, $id: ID, $linkType: EntityLinkType) {
+  entityBacklinks(uri: $uri, kind: $kind, id: $id, linkType: $linkType) {
+    id
+    fromUri
+    toUri
+    linkType
+    origin
+    excerpt
+    source {
+      uri
+      kind
+      id
+      title
+      summary
+      exists
+      dangling
+      webPath
+    }
+    target {
+      uri
+      kind
+      id
+      title
+      summary
+      exists
+      dangling
+      webPath
+    }
+  }
+}

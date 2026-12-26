@@ -6,9 +6,10 @@
 import { join } from 'node:path'
 import { summarizeMarkdown } from '../src/domain/activity'
 import { researchUri } from '../src/domain/research'
-import type { ContextEntry, ContextMap } from '../src/shared/workspaceApi'
+import type { ContextEntry, ContextMap, ContextRelatedLink } from '../src/shared/workspaceApi'
 import { activitySnapshot } from './activity'
 import { listAttachments } from './attachments'
+import { rebuildLinksIndex } from './contextLinks'
 import { listResearch } from './research'
 import { getDataDir, readTasks, workspaceInfo, writeTextAtomic } from './storage'
 
@@ -111,10 +112,44 @@ export async function rebuildContextMap(): Promise<ContextMap> {
 
   entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 
+  // 关系来自工作区链接索引（可从内容 / 字段重建）；为每个条目附一跳出链 / 反链。
+  const linkIndex = await rebuildLinksIndex()
+  const links = linkIndex.links.map((link) => ({
+    fromUri: link.fromUri,
+    toUri: link.toUri,
+    linkType: link.linkType,
+    origin: link.origin,
+    excerpt: link.excerpt,
+  }))
+  const relatedByUri = new Map<string, ContextRelatedLink[]>()
+  const pushRelated = (uri: string, related: ContextRelatedLink): void => {
+    const list = relatedByUri.get(uri) ?? []
+    if (
+      !list.some(
+        (item) =>
+          item.uri === related.uri &&
+          item.linkType === related.linkType &&
+          item.direction === related.direction,
+      )
+    ) {
+      list.push(related)
+      relatedByUri.set(uri, list)
+    }
+  }
+  for (const link of linkIndex.links) {
+    pushRelated(link.fromUri, { uri: link.toUri, linkType: link.linkType, direction: 'outgoing' })
+    pushRelated(link.toUri, { uri: link.fromUri, linkType: link.linkType, direction: 'incoming' })
+  }
+  for (const entry of entries) {
+    const related = relatedByUri.get(entry.uri)
+    if (related !== undefined && related.length > 0) entry.related = related
+  }
+
   const context: ContextMap = {
     version: 1,
     generatedAt: new Date().toISOString(),
     entries,
+    links,
   }
   await writeTextAtomic(join(getDataDir(), 'context-map.json'), `${JSON.stringify(context, null, 2)}\n`)
   return context

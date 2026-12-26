@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button'
 import { TaskClickCount } from '@/components/TaskClickCount'
 import { Modal } from '@/components/ui/modal'
 import { deleteProposal } from '@/api/proposals'
+import { EntityLinksPanel } from '@/components/links/EntityLinksPanel'
+import { proposalEntityUri } from '@/domain/workingPlaneUri'
 import { useT } from '@/i18n'
 import {
   groupProposalsBySection,
@@ -343,6 +345,19 @@ export function ProposalsPanel({
                                 </button>
                               </div>
                             </div>
+
+                            {selected && (
+                              <div
+                                className="mt-2"
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                <EntityLinksPanel
+                                  uri={proposalEntityUri(workspaceId, proposal.id)}
+                                  title={proposal.title}
+                                  compact
+                                />
+                              </div>
+                            )}
 
                             {/* 聚合进度 */}
                             <div className="mt-3 rounded-xl border border-border/60 bg-background/45 p-2.5">

@@ -31,6 +31,30 @@ import {
   updateMemory,
   type MemoryWriteActor,
 } from '../agentMemory'
+import {
+  listBacklinks,
+  listOutgoingLinks,
+  rebuildLinksIndex,
+  refreshLinksIndexSafe,
+} from '../contextLinks'
+import { linkKey, type EntityLink as ContextEntityLink } from '../../src/domain/link'
+import {
+  agentRunEntityUri,
+  areaUri,
+  attachmentEntityUri,
+  expertEntityUri,
+  formatEntityUri,
+  memoryEntityUri,
+  normalizeWorkingPlaneUri,
+  parseWorkingPlaneUri,
+  projectUri,
+  stageEntityUri,
+  taskEntityUri,
+  toWebPath,
+  workspaceUri,
+  type EntityUriKind,
+} from '../../src/domain/workingPlaneUri'
+import type { ContextMap } from '../../src/shared/workspaceApi'
 import { filterMemoryEntries, searchMemoryEntries } from '../../src/domain/memory'
 import type {
   MemoryDraft,
@@ -652,6 +676,395 @@ function toExpertPermissionsInput(
   return out
 }
 
+interface ResolvedLinkEntityInternal {
+  uri: string
+  kind: string
+  id: string
+  title: string | null
+  summary: string | null
+  exists: boolean
+  dangling: boolean
+  webPath: string | null
+  hidden: boolean
+}
+
+function publicLinkEntity(entity: ResolvedLinkEntityInternal) {
+  return {
+    uri: entity.uri,
+    kind: entity.kind,
+    id: entity.id,
+    title: entity.title,
+    summary: entity.summary,
+    exists: entity.exists,
+    dangling: entity.dangling,
+    webPath: entity.webPath,
+  }
+}
+
+function missingEntity(parsed: { kind: EntityUriKind; id: string }, uri: string): ResolvedLinkEntityInternal {
+  return {
+    uri,
+    kind: parsed.kind,
+    id: parsed.id,
+    title: null,
+    summary: null,
+    exists: false,
+    dangling: true,
+    webPath: null,
+    hidden: false,
+  }
+}
+
+/**
+ * 解析实体 URI 为链接查询所需的摘要 + 当前主体可见性。
+ * - 跨工作区 / 非法 URI 返回 null；
+ * - 存在但当前主体不可见时 hidden=true（调用方必须丢弃关系，不能泄漏标题或存在性）；
+ * - 不存在时 exists=false / dangling=true（仅对同工作区 URI）。
+ */
+async function resolveLinkEntityInternal(
+  rawUri: string,
+  context: GraphQLContext,
+): Promise<ResolvedLinkEntityInternal | null> {
+  const normalized = normalizeWorkingPlaneUri(rawUri)
+  if (normalized === null) return null
+  const parsed = parseWorkingPlaneUri(normalized)
+  if (parsed === null || parsed.workspaceId !== context.workspaceId) return null
+  const kind = parsed.kind
+  const id = parsed.id
+  const base = { uri: normalized, kind, id, hidden: false }
+
+  if (kind === 'workspace') {
+    const info = await workspaceInfo()
+    return {
+      ...base,
+      title: info.name,
+      summary: null,
+      exists: true,
+      dangling: false,
+      webPath: toWebPath(normalized),
+    }
+  }
+  if (kind === 'area') {
+    const org = await getWorkspaceOrg()
+    const area = org.areas.find((item) => item.id === id)
+    if (area === undefined) return missingEntity(parsed, normalized)
+    return {
+      ...base,
+      title: area.name,
+      summary: null,
+      exists: true,
+      dangling: false,
+      webPath: null,
+    }
+  }
+  if (kind === 'project') {
+    const org = await getWorkspaceOrg()
+    const project = org.projects.find((item) => item.id === id)
+    if (project === undefined) return missingEntity(parsed, normalized)
+    return {
+      ...base,
+      title: project.name,
+      summary: project.description || project.overview.slice(0, 200) || null,
+      exists: true,
+      dangling: false,
+      webPath: toWebPath(normalized, { projectId: project.id }),
+    }
+  }
+  if (kind === 'proposal') {
+    const proposal = await getProposal(id)
+    if (proposal === null) return missingEntity(parsed, normalized)
+    return {
+      ...base,
+      title: proposal.title,
+      summary: proposal.goal.trim().slice(0, 200) || null,
+      exists: true,
+      dangling: false,
+      webPath: toWebPath(normalized, { projectId: proposal.projectId }),
+    }
+  }
+  if (kind === 'task') {
+    const task = await getTask(id)
+    if (task === null) return missingEntity(parsed, normalized)
+    if (!canViewTask(task, context)) return { ...missingEntity(parsed, normalized), hidden: true }
+    return {
+      ...base,
+      title: task.title,
+      summary: task.notes.trim().slice(0, 200) || null,
+      exists: true,
+      dangling: false,
+      webPath: toWebPath(normalized, { projectId: task.projectId }),
+    }
+  }
+  if (kind === 'activity') {
+    const taskId = parsed.taskId ?? ''
+    const activityKind = parsed.activityKind ?? 'memo'
+    const task = await getTask(taskId)
+    if (task !== null && !canViewTask(task, context)) return { ...missingEntity(parsed, normalized), hidden: true }
+    let activity: Awaited<ReturnType<typeof listActivity>>
+    try {
+      activity = await listActivity(taskId)
+    } catch {
+      return missingEntity(parsed, normalized)
+    }
+    let title: string | null = null
+    let summary: string | null = null
+    if (activityKind === 'memo') {
+      const memo = activity.memos.find((item) => item.id === id)
+      if (memo !== undefined) {
+        title = memo.title
+        summary = memo.summary
+      }
+    } else if (activityKind === 'review') {
+      const review = activity.reviews.find((item) => item.id === id)
+      if (review !== undefined) {
+        title = `${review.actor.name} 的 ${review.rating} 分评论`
+        summary = review.summary
+      }
+    } else {
+      const submission = activity.submissions.find((item) => item.id === id)
+      if (submission !== undefined) {
+        title = `提交 ${submission.hash || submission.id.slice(0, 8)}`
+        summary = submission.note.trim().slice(0, 200) || null
+      }
+    }
+    if (title === null) return missingEntity(parsed, normalized)
+    return {
+      ...base,
+      title,
+      summary,
+      exists: true,
+      dangling: false,
+      webPath: toWebPath(normalized, { projectId: task?.projectId ?? null, taskId }),
+    }
+  }
+  if (kind === 'research') {
+    const legacy = await getResearch(id)
+    if (legacy !== null) {
+      return {
+        ...base,
+        title: legacy.title,
+        summary: legacy.summary,
+        exists: true,
+        dangling: false,
+        webPath: null,
+      }
+    }
+    const researchAttachments = await listAttachments(null, 'research')
+    const attachment = researchAttachments.find((item) => item.id === id)
+    if (attachment !== undefined) {
+      return {
+        ...base,
+        title: attachment.title || attachment.filename,
+        summary: attachment.summary || null,
+        exists: true,
+        dangling: false,
+        webPath: toWebPath(normalized, { projectId: attachment.projectId }),
+      }
+    }
+    return missingEntity(parsed, normalized)
+  }
+  if (kind === 'stage') {
+    const stages = await listStage()
+    const stage = stages.find((item) => item.name === id)
+    if (stage === undefined) return missingEntity(parsed, normalized)
+    return {
+      ...base,
+      title: stage.title,
+      summary: stage.summary,
+      exists: true,
+      dangling: false,
+      webPath: null,
+    }
+  }
+  if (kind === 'attachment') {
+    const attachments = await listAttachments()
+    const attachment = attachments.find((item) => item.id === id)
+    if (attachment === undefined) return missingEntity(parsed, normalized)
+    return {
+      ...base,
+      title: attachment.title || attachment.filename,
+      summary: attachment.summary || attachment.filename,
+      exists: true,
+      dangling: false,
+      webPath: toWebPath(normalized, { projectId: attachment.projectId }),
+    }
+  }
+  if (kind === 'expert') {
+    const expert = await getExpertById(id)
+    if (expert === null) return missingEntity(parsed, normalized)
+    if (context.agent === null) {
+      const role =
+        context.user !== null
+          ? await resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+          : null
+      if (role === null) return { ...missingEntity(parsed, normalized), hidden: true }
+      if (role !== 'owner' && role !== 'admin' && !canUseExpertByRole(expert, role)) {
+        return { ...missingEntity(parsed, normalized), hidden: true }
+      }
+    }
+    return {
+      ...base,
+      title: expert.name,
+      summary: expert.description || null,
+      exists: true,
+      dangling: false,
+      webPath: null,
+    }
+  }
+  if (kind === 'run') {
+    const record = await getAgentRunRecord(id)
+    if (record === null) return missingEntity(parsed, normalized)
+    if (!(await isAgentRunVisible(record.taskId, context))) {
+      return { ...missingEntity(parsed, normalized), hidden: true }
+    }
+    let projectId: string | null = record.projectId
+    let taskId: string | null = record.taskId
+    if (taskId.startsWith('project:')) {
+      projectId = taskId.slice('project:'.length)
+      taskId = null
+    } else if (projectId === null) {
+      const task = await getTask(taskId)
+      projectId = task?.projectId ?? null
+    }
+    return {
+      ...base,
+      title: `${record.actorName} · ${record.role}`,
+      summary: `${record.model} · ${record.status}`,
+      exists: true,
+      dangling: false,
+      webPath: toWebPath(normalized, { projectId, taskId }),
+    }
+  }
+  if (kind === 'memory') {
+    const memory = await getMemoryById(id)
+    if (memory === null) return missingEntity(parsed, normalized)
+    const visible = await filterVisibleMemories(context, [memory])
+    if (visible.length === 0) return { ...missingEntity(parsed, normalized), hidden: true }
+    return {
+      ...base,
+      title: `记忆（${memory.kind}）`,
+      summary: memory.content.replace(/\s+/g, ' ').slice(0, 200),
+      exists: true,
+      dangling: false,
+      webPath: null,
+    }
+  }
+  return null
+}
+
+function resolveLinkInputUri(
+  args: { uri?: string | null; kind?: string | null; id?: string | null },
+  workspaceId: string,
+): string {
+  if (args.uri !== undefined && args.uri !== null && args.uri.trim().length > 0) {
+    const normalized = normalizeWorkingPlaneUri(args.uri)
+    if (normalized === null) {
+      throw new GraphQLError('workingplane URI 格式不合法', { extensions: { code: 'BAD_USER_INPUT' } })
+    }
+    const parsed = parseWorkingPlaneUri(normalized)
+    if (parsed === null || parsed.workspaceId !== workspaceId) {
+      throw new GraphQLError('链接 URI 不属于当前工作区', { extensions: { code: 'BAD_USER_INPUT' } })
+    }
+    return normalized
+  }
+  const kind = (args.kind ?? '').trim().toLowerCase()
+  const id = (args.id ?? '').trim()
+  if (kind.length === 0 || id.length === 0) {
+    throw new GraphQLError('请提供 uri 或 kind + id', { extensions: { code: 'BAD_USER_INPUT' } })
+  }
+  const allowed: readonly EntityUriKind[] = [
+    'area',
+    'project',
+    'proposal',
+    'task',
+    'research',
+    'stage',
+    'attachment',
+    'expert',
+    'run',
+    'workspace',
+    'memory',
+  ]
+  if (!(allowed as readonly string[]).includes(kind)) {
+    throw new GraphQLError(`不支持的实体类型：${kind}`, { extensions: { code: 'BAD_USER_INPUT' } })
+  }
+  return formatEntityUri({ workspaceId, kind: kind as EntityUriKind, id: kind === 'workspace' ? workspaceId : id })
+}
+
+async function buildGraphQLLink(
+  link: ContextEntityLink,
+  context: GraphQLContext,
+  cache: Map<string, ResolvedLinkEntityInternal | null>,
+): Promise<ReturnType<typeof graphqlLinkEvent> | null> {
+  const load = async (uri: string): Promise<ResolvedLinkEntityInternal | null> => {
+    if (cache.has(uri)) return cache.get(uri) ?? null
+    const resolved = await resolveLinkEntityInternal(uri, context)
+    cache.set(uri, resolved)
+    return resolved
+  }
+  const source = await load(link.fromUri)
+  const target = await load(link.toUri)
+  if (source === null || target === null) return null
+  if (source.hidden || target.hidden) return null
+  if (!source.exists) return null
+  return graphqlLinkEvent(link, source, target)
+}
+
+function graphqlLinkEvent(
+  link: ContextEntityLink,
+  source: ResolvedLinkEntityInternal,
+  target: ResolvedLinkEntityInternal,
+) {
+  return {
+    id: linkKey(link),
+    fromUri: link.fromUri,
+    toUri: link.toUri,
+    linkType: link.linkType,
+    origin: link.origin,
+    excerpt: link.excerpt,
+    source: publicLinkEntity(source),
+    target: publicLinkEntity(target),
+  }
+}
+
+/** 按当前主体过滤 ContextMap（private 任务条目 / 相关链接不泄漏）。 */
+async function filterContextMapForContext(
+  map: ContextMap,
+  context: GraphQLContext,
+): Promise<ContextMap> {
+  const cache = new Map<string, ResolvedLinkEntityInternal | null>()
+  const checkVisible = async (uri: string): Promise<boolean> => {
+    if (!cache.has(uri)) cache.set(uri, await resolveLinkEntityInternal(uri, context))
+    const resolved = cache.get(uri) ?? null
+    return resolved !== null && !resolved.hidden
+  }
+  const visibleTasks = new Map<string, boolean>()
+  const tasks = await readTasks()
+  for (const task of tasks) visibleTasks.set(task.id, canViewTask(task, context))
+  const entryAllowed = (entry: ContextMap['entries'][number]): boolean => {
+    if (entry.taskId === null) return true
+    return visibleTasks.get(entry.taskId) === true
+  }
+  const links: ContextMap['links'] = []
+  for (const link of map.links ?? []) {
+    const fromVisible = await checkVisible(link.fromUri)
+    if (!fromVisible) continue
+    const toVisible = await checkVisible(link.toUri)
+    if (!toVisible) continue
+    links.push(link)
+  }
+  const entries: ContextMap['entries'] = []
+  for (const entry of map.entries) {
+    if (!entryAllowed(entry)) continue
+    const related: NonNullable<ContextMap['entries'][number]['related']> = []
+    for (const item of entry.related ?? []) {
+      if (await checkVisible(item.uri)) related.push(item)
+    }
+    entries.push({ ...entry, related })
+  }
+  return { ...map, entries, links }
+}
+
 export const resolvers = {
   Upload: GraphQLUpload,
   User: {
@@ -671,19 +1084,46 @@ export const resolvers = {
     retriedBy: (record: { runId: string }) => getAgentRunRetriedBy(record.runId),
     retryable: (record: { lifecycleState: Parameters<typeof isAgentRunRetryable>[0]['lifecycleState'] }) =>
       isAgentRunRetryable(record),
+    uri: (record: { runId: string; workspaceId?: string | null }, _args: unknown, context: GraphQLContext) =>
+      agentRunEntityUri(record.workspaceId ?? context.workspaceId, record.runId),
+  },
+  WorkspaceInfo: {
+    uri: (info: { workspaceId: string }) => workspaceUri(info.workspaceId),
+  },
+  Area: {
+    uri: (area: { id: string }, _args: unknown, context: GraphQLContext) =>
+      areaUri(context.workspaceId, area.id),
+  },
+  Project: {
+    uri: (project: { id: string }, _args: unknown, context: GraphQLContext) =>
+      projectUri(context.workspaceId, project.id),
+  },
+  StageFile: {
+    uri: (stage: { name: string }, _args: unknown, context: GraphQLContext) =>
+      stageEntityUri(context.workspaceId, stage.name),
+  },
+  ContextMap: {
+    links: (map: { links?: Array<{ fromUri: string; toUri: string; linkType: string; origin: string; excerpt: string | null }> }) =>
+      map.links ?? [],
   },
   ContextEntry: {
     // 领域层的 'task-note' 映射为合法 GraphQL 枚举值 task_note。
     kind: (entry: { kind: string }) =>
       entry.kind === 'task-note' ? 'task_note' : entry.kind,
+    related: (entry: { related?: Array<{ uri: string; linkType: string; direction: string }> }) =>
+      entry.related ?? [],
   },
   Task: {
     blockers: (task: Task) =>
       typeof task.blockers === 'number' ? task.blockers : blockersForTask(task),
     engagement: (task: Task & { engagement?: TaskEngagement }) =>
       task.engagement ?? getTaskEngagement(task.id),
+    uri: (task: Task, _args: unknown, context: GraphQLContext) =>
+      taskEntityUri(context.workspaceId, task.id),
   },
   Expert: {
+    uri: (expert: Expert, _args: unknown, context: GraphQLContext) =>
+      expertEntityUri(context.workspaceId, expert.id),
     canEdit: async (expert: Expert, _args: unknown, context: GraphQLContext) => {
       const role = await currentHumanExpertRole(context)
       return role !== null && canEditExpertByRole(expert, role)
@@ -695,6 +1135,8 @@ export const resolvers = {
     },
   },
   MemoryEntry: {
+    uri: (entry: MemoryEntry, _args: unknown, context: GraphQLContext) =>
+      memoryEntityUri(context.workspaceId, entry.id),
     canEdit: async (entry: MemoryEntry, _args: unknown, context: GraphQLContext) => {
       if (context.agent !== null || context.user === null) return false
       const role = await currentHumanExpertRole(context)
@@ -726,6 +1168,8 @@ export const resolvers = {
       attachment.kind === 'research'
         ? researchUri(context.workspaceId, attachment.id)
         : null,
+    uri: (attachment: { id: string }, _args: unknown, context: GraphQLContext) =>
+      attachmentEntityUri(context.workspaceId, attachment.id),
   },
   Query: {
     me: (_parent: unknown, _args: unknown, context: GraphQLContext) => context.account,
@@ -831,9 +1275,10 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_READ')
       return workspaceInfo()
     },
-    contextMap: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    contextMap: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
-      return rebuildContextMap()
+      const map = await rebuildContextMap()
+      return filterContextMapForContext(map, context)
     },
     researchReports: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
@@ -1076,6 +1521,63 @@ export const resolvers = {
       if (raw === null) return null
       const visible = await filterVisibleMemories(context, [raw])
       return visible[0] ?? null
+    },
+    // —— 上下文链接 / 引用 / 反链 ——
+    entityLinks: async (
+      _parent: unknown,
+      args: { uri?: string | null; kind?: string | null; id?: string | null; linkType?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const uri = resolveLinkInputUri(args, context.workspaceId)
+      const requested = await resolveLinkEntityInternal(uri, context)
+      if (requested === null || requested.hidden || !requested.exists) return []
+      let links = await listOutgoingLinks(uri)
+      if (args.linkType !== undefined && args.linkType !== null) {
+        links = links.filter((link) => link.linkType === args.linkType)
+      }
+      const cache = new Map<string, ResolvedLinkEntityInternal | null>()
+      const results = await Promise.all(links.map((link) => buildGraphQLLink(link, context, cache)))
+      return results.filter((item): item is NonNullable<typeof item> => item !== null)
+    },
+    entityBacklinks: async (
+      _parent: unknown,
+      args: { uri?: string | null; kind?: string | null; id?: string | null; linkType?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const uri = resolveLinkInputUri(args, context.workspaceId)
+      const requested = await resolveLinkEntityInternal(uri, context)
+      if (requested === null || requested.hidden || !requested.exists) return []
+      let links = await listBacklinks(uri)
+      if (args.linkType !== undefined && args.linkType !== null) {
+        links = links.filter((link) => link.linkType === args.linkType)
+      }
+      const cache = new Map<string, ResolvedLinkEntityInternal | null>()
+      const results = await Promise.all(links.map((link) => buildGraphQLLink(link, context, cache)))
+      return results.filter((item): item is NonNullable<typeof item> => item !== null)
+    },
+    resolveEntity: async (
+      _parent: unknown,
+      args: { uri: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const normalized = normalizeWorkingPlaneUri(args.uri)
+      if (normalized === null) {
+        throw new GraphQLError('workingplane URI 格式不合法', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      const parsed = parseWorkingPlaneUri(normalized)
+      if (parsed === null || parsed.workspaceId !== context.workspaceId) {
+        throw new GraphQLError('链接 URI 不属于当前工作区', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      const resolved = await resolveLinkEntityInternal(normalized, context)
+      if (resolved === null || resolved.hidden || !resolved.exists) return null
+      return publicLinkEntity(resolved)
     },
     // —— 实例管理（实例所有者 / 实例管理员） ——
     instanceOverview: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
@@ -1330,6 +1832,7 @@ export const resolvers = {
         },
         context.user?.id ?? null,
       )
+      await refreshLinksIndexSafe()
       await publishTaskChange('CREATED', task)
       return task
     },
@@ -1366,6 +1869,7 @@ export const resolvers = {
               : { id: principal.id, name: context.actor.name || principal.id, kind: 'agent' },
         })
       }
+      await refreshLinksIndexSafe()
       await publishTaskChange('UPDATED', task)
       return task
     },
@@ -1399,6 +1903,7 @@ export const resolvers = {
         })
         await publishActivityChange('SUBMISSION_CREATED', task.id)
       }
+      await refreshLinksIndexSafe()
       await publishTaskChange('CLAIMED', task)
       return task
     },
@@ -1439,6 +1944,7 @@ export const resolvers = {
       } else {
         await deleteTask(args.id)
       }
+      await refreshLinksIndexSafe()
       return true
     },
     createMemo: async (
@@ -1449,6 +1955,7 @@ export const resolvers = {
       requirePrincipal(context, 'ACTIVITY_WRITE')
       await requireVisibleTask(args.input.taskId, context)
       const memo = await createMemo({ ...args.input, actor: context.actor })
+      await refreshLinksIndexSafe()
       await publishActivityChange('MEMO_CREATED', memo.taskId)
       return memo
     },
@@ -1462,6 +1969,7 @@ export const resolvers = {
       if (taskId === null) throw new Error('备忘录不存在或已被删除')
       await requireVisibleTask(taskId, context)
       const memo = await updateMemo(args.input)
+      await refreshLinksIndexSafe()
       await publishActivityChange('MEMO_UPDATED', memo.taskId)
       return memo
     },
@@ -1473,6 +1981,7 @@ export const resolvers = {
       requirePrincipal(context, 'ACTIVITY_WRITE')
       await requireVisibleTask(args.input.taskId, context)
       const submission = await createSubmission({ ...args.input, actor: context.actor })
+      await refreshLinksIndexSafe()
       await publishActivityChange('SUBMISSION_CREATED', submission.taskId)
       return submission
     },
@@ -1486,6 +1995,7 @@ export const resolvers = {
       requirePrincipal(context, 'ACTIVITY_WRITE')
       await requireVisibleTask(args.input.taskId, context)
       const review = await createReview({ ...args.input, actor: context.actor })
+      await refreshLinksIndexSafe()
       await publishActivityChange('REVIEW_CREATED', review.taskId)
       return review
     },
@@ -1499,6 +2009,7 @@ export const resolvers = {
       if (ownerTaskId === null) throw new Error('协作记录不存在或已被删除')
       await requireVisibleTask(ownerTaskId, context)
       const taskId = await deleteActivity(args.kind, args.id)
+      await refreshLinksIndexSafe()
       await publishActivityChange('ACTIVITY_DELETED', taskId)
       return true
     },
@@ -1798,7 +2309,9 @@ export const resolvers = {
         templateId: raw.templateId ?? null,
       }
       try {
-        return await createExpert(draft, actor, context.workspaceId)
+        const expert = await createExpert(draft, actor, context.workspaceId)
+        await refreshLinksIndexSafe()
+        return expert
       } catch (cause) {
         throw toExpertGraphQLError(cause)
       }
@@ -1859,7 +2372,9 @@ export const resolvers = {
           ? raw.expectedVersion
           : undefined
       try {
-        return await updateExpert(raw.id, patch, actor, context.workspaceId, { expectedVersion })
+        const expert = await updateExpert(raw.id, patch, actor, context.workspaceId, { expectedVersion })
+        await refreshLinksIndexSafe()
+        return expert
       } catch (cause) {
         throw toExpertGraphQLError(cause)
       }
@@ -1889,6 +2404,7 @@ export const resolvers = {
       const actor = await requireExpertHumanActor(context)
       try {
         await deleteExpert(args.id, actor, context.workspaceId)
+        await refreshLinksIndexSafe()
         return true
       } catch (cause) {
         throw toExpertGraphQLError(cause)
@@ -1926,7 +2442,9 @@ export const resolvers = {
         overrides.enabled = args.input.enabled
       }
       try {
-        return await addExpertFromTemplate(args.input.templateId, overrides, actor, context.workspaceId)
+        const expert = await addExpertFromTemplate(args.input.templateId, overrides, actor, context.workspaceId)
+        await refreshLinksIndexSafe()
+        return expert
       } catch (cause) {
         throw toExpertGraphQLError(cause)
       }
@@ -1956,7 +2474,7 @@ export const resolvers = {
       const actor = await memoryWriteActorFromContext(context)
       const raw = args.input
       try {
-        return await createMemory(
+        const entry = await createMemory(
           {
             scope: raw.scope as MemoryScope,
             expertId: raw.expertId ?? null,
@@ -1968,6 +2486,8 @@ export const resolvers = {
           },
           actor,
         )
+        await refreshLinksIndexSafe()
+        return entry
       } catch (cause) {
         throw toExpertGraphQLError(cause)
       }
@@ -1996,7 +2516,7 @@ export const resolvers = {
       const actor = await memoryWriteActorFromContext(context)
       const raw = args.input
       try {
-        return await createMemory(
+        const entry = await createMemory(
           {
             scope: raw.scope as MemoryScope,
             expertId: raw.expertId ?? null,
@@ -2008,6 +2528,8 @@ export const resolvers = {
           },
           actor,
         )
+        await refreshLinksIndexSafe()
+        return entry
       } catch (cause) {
         throw toExpertGraphQLError(cause)
       }
@@ -2042,12 +2564,14 @@ export const resolvers = {
         patch.alwaysInject = raw.alwaysInject
       }
       try {
-        return await updateMemory(raw.id, patch, actor, {
+        const entry = await updateMemory(raw.id, patch, actor, {
           expectedVersion:
             raw.expectedVersion !== undefined && raw.expectedVersion !== null
               ? raw.expectedVersion
               : undefined,
         })
+        await refreshLinksIndexSafe()
+        return entry
       } catch (cause) {
         throw toExpertGraphQLError(cause)
       }
@@ -2079,10 +2603,16 @@ export const resolvers = {
       const actor = await requireMemoryHumanActor(context)
       try {
         await deleteMemory(args.id, actor)
+        await refreshLinksIndexSafe()
         return true
       } catch (cause) {
         throw toExpertGraphQLError(cause)
       }
+    },
+    rebuildLinksIndex: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      await requireWorkspaceManager(context)
+      const index = await rebuildLinksIndex()
+      return index.links.length
     },
     createArea: async (
       _parent: unknown,
@@ -2101,6 +2631,7 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       const project = await createProject(args.input)
+      await refreshLinksIndexSafe()
       await publishWorkspaceOrgChange()
       return project
     },
@@ -2111,6 +2642,7 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       const project = await updateProjectOverview(args.projectId, args.overview)
+      await refreshLinksIndexSafe()
       await publishWorkspaceOrgChange()
       return project
     },
@@ -2127,7 +2659,9 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
-      return createProposal(args.input)
+      const proposal = await createProposal(args.input)
+      await refreshLinksIndexSafe()
+      return proposal
     },
     updateProposal: async (
       _parent: unknown,
@@ -2136,7 +2670,9 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       const { id, expectedVersion, ...patch } = args.input
-      return updateProposal(id, patch, { expectedVersion: expectedVersion ?? undefined })
+      const proposal = await updateProposal(id, patch, { expectedVersion: expectedVersion ?? undefined })
+      await refreshLinksIndexSafe()
+      return proposal
     },
     deleteProposal: async (
       _parent: unknown,
@@ -2145,15 +2681,18 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       await deleteProposal(args.id)
+      await refreshLinksIndexSafe()
       return true
     },
-    createResearch: (
+    createResearch: async (
       _parent: unknown,
       args: { input: { title: string; body: string } },
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
-      return createResearch(args.input)
+      const report = await createResearch(args.input)
+      await refreshLinksIndexSafe()
+      return report
     },
     uploadAttachment: async (
       _parent: unknown,
@@ -2166,12 +2705,14 @@ export const resolvers = {
     ) => {
       const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
       const file = await args.file
-      return saveAttachment(
+      const attachment = await saveAttachment(
         args.projectId,
         file,
         context.actor.name || principal.id,
         args.kind ?? 'general',
       )
+      await refreshLinksIndexSafe()
+      return attachment
     },
     deleteAttachment: async (
       _parent: unknown,
@@ -2180,6 +2721,7 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       await deleteAttachment(args.id)
+      await refreshLinksIndexSafe()
       return true
     },
     runPlanAgent: async (

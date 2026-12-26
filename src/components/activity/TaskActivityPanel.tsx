@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, History, MessageCircle, Pencil, Trash2 } from 'lucide-react'
 import { BodyDialog } from '@/components/activity/BodyDialog'
+import { EntityLinksPanel } from '@/components/links/EntityLinksPanel'
 import { MemoDialog } from '@/components/activity/MemoDialog'
 import { ReviewDialog } from '@/components/activity/ReviewDialog'
 import { SubmissionDialog } from '@/components/activity/SubmissionDialog'
@@ -365,6 +366,13 @@ export function TaskActivityPanel({ task, workspaceId }: TaskActivityPanelProps)
           uri={activityUri(workspaceId, task.id, 'memo', dialog.memo.id)}
           load={() => fetchMemoBody(dialog.memo.id)}
           onClose={() => setDialog(null)}
+          extra={
+            <EntityLinksPanel
+              uri={activityUri(workspaceId, task.id, 'memo', dialog.memo.id)}
+              title={dialog.memo.title}
+              compact
+            />
+          }
         />
       )}
       {dialog?.kind === 'read-review' && (
@@ -373,6 +381,12 @@ export function TaskActivityPanel({ task, workspaceId }: TaskActivityPanelProps)
           uri={activityUri(workspaceId, task.id, 'review', dialog.review.id)}
           load={() => fetchReviewBody(dialog.review.id)}
           onClose={() => setDialog(null)}
+          extra={
+            <EntityLinksPanel
+              uri={activityUri(workspaceId, task.id, 'review', dialog.review.id)}
+              compact
+            />
+          }
         />
       )}
     </div>

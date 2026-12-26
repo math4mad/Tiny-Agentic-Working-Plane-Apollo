@@ -9,9 +9,17 @@ import type { Task } from '../../src/domain/task'
 import type { Project } from '../../src/domain/workspace'
 import { listActivity, readMemoBody, readReviewBody } from '../activity'
 import { getAttachmentFile, listAttachments } from '../attachments'
+import { readLinkIndex } from '../contextLinks'
 import { rebuildContextMap } from '../contextMap'
-import { workspaceInfo } from '../storage'
+import { listProposals } from '../proposals'
+import { listStage } from '../repo'
+import { readTasks, workspaceInfo } from '../storage'
 import { getWorkspaceOrg } from '../workspaceOrg'
+import {
+  parseWorkingPlaneUri,
+  projectUri,
+  taskEntityUri,
+} from '../../src/domain/workingPlaneUri'
 
 /** 单条协作记录 / 单篇 Research 正文的最大字符数。 */
 const MAX_ITEM_CHARS = 12_000
@@ -19,6 +27,9 @@ const MAX_ITEM_CHARS = 12_000
 const MAX_RESEARCH_TOTAL_CHARS = 60_000
 /** 上下文地图最多列出的条目数。 */
 const MAX_CONTEXT_ENTRIES = 120
+/** 一跳相关对象最大条数与字符预算。 */
+const MAX_RELATED_ITEMS = 20
+const MAX_RELATED_CHARS = 4_000
 
 export interface AgentContextStats {
   taskId: string
@@ -29,6 +40,8 @@ export interface AgentContextStats {
   contextMapEntries: number
   researchCount: number
   researchIncluded: number
+  relatedCount: number
+  relatedIncluded: number
   truncated: boolean
   promptChars: number
 }
@@ -45,6 +58,128 @@ function truncate(text: string, limit: number): { text: string; truncated: boole
 
 function actorLabel(actor: { kind: string; name: string; modelId?: string | null }): string {
   return actor.modelId ? `${actor.name}（${actor.kind} / ${actor.modelId}）` : `${actor.name}（${actor.kind}）`
+}
+
+interface RelatedContextResult {
+  lines: string[]
+  relatedCount: number
+  relatedIncluded: number
+  truncated: boolean
+}
+
+/**
+ * 构造「相关对象（一跳链接）」区段：
+ * - 基于工作区链接索引，取 seedUri 的出链 / 反链对应实体；
+ * - private 任务与其活动 / 私有来源不注入（当前任务自身除外）；
+ * - 遵守 MAX_RELATED_ITEMS 与 MAX_RELATED_CHARS 预算，超限标记截断。
+ */
+async function buildRelatedContextSection(
+  seedUri: string,
+  workspaceId: string,
+  options: {
+    currentTaskId: string | null
+    titleByUri: Map<string, string>
+  },
+): Promise<RelatedContextResult> {
+  const [index, tasks, proposals, org, attachments, stages] = await Promise.all([
+    readLinkIndex(),
+    readTasks(),
+    listProposals(),
+    getWorkspaceOrg(),
+    listAttachments(),
+    listStage(),
+  ])
+  const taskMap = new Map(tasks.map((task) => [task.id, task]))
+  const titleByUri = new Map(options.titleByUri)
+  for (const task of tasks) titleByUri.set(taskEntityUri(workspaceId, task.id), task.title)
+  for (const proposal of proposals) titleByUri.set(`workingplane://workspace/${encodeURIComponent(workspaceId)}/proposal/${encodeURIComponent(proposal.id)}`, proposal.title)
+  for (const project of org.projects) titleByUri.set(projectUri(workspaceId, project.id), project.name)
+  for (const attachment of attachments) {
+    titleByUri.set(
+      `workingplane://workspace/${encodeURIComponent(workspaceId)}/${attachment.kind === 'research' ? 'research' : 'attachment'}/${encodeURIComponent(attachment.id)}`,
+      attachment.title || attachment.filename,
+    )
+  }
+  for (const stage of stages) {
+    titleByUri.set(
+      `workingplane://workspace/${encodeURIComponent(workspaceId)}/stage/${encodeURIComponent(stage.name)}`,
+      stage.title,
+    )
+  }
+
+  const taskVisible = (taskId: string): boolean => {
+    if (options.currentTaskId !== null && taskId === options.currentTaskId) return true
+    const task = taskMap.get(taskId)
+    if (task === undefined) return false
+    return task.visibility !== 'private'
+  }
+  const entityVisible = (uri: string): boolean => {
+    const parsed = parseWorkingPlaneUri(uri)
+    if (parsed === null || parsed.workspaceId !== workspaceId) return false
+    if (parsed.kind === 'memory' || parsed.kind === 'run') return false
+    if (parsed.kind === 'task') return taskMap.has(parsed.id) && taskVisible(parsed.id)
+    if (parsed.kind === 'activity') return parsed.taskId !== undefined && taskVisible(parsed.taskId)
+    return true
+  }
+  const resolveTitle = (uri: string): string => {
+    const parsed = parseWorkingPlaneUri(uri)
+    if (parsed === null) return '未知对象'
+    if (parsed.kind === 'activity') {
+      const kindLabel = parsed.activityKind === 'memo' ? '备忘录' : parsed.activityKind === 'review' ? '评论' : '提交'
+      return titleByUri.get(uri) ?? `${kindLabel} ${parsed.id.slice(0, 8)}`
+    }
+    return titleByUri.get(uri) ?? `${parsed.kind} ${parsed.id.slice(0, 8)}`
+  }
+
+  const items: Array<{ otherUri: string; linkType: string; direction: 'outgoing' | 'incoming' }> = []
+  const seen = new Set<string>()
+  for (const link of index.links) {
+    let otherUri: string | null = null
+    let direction: 'outgoing' | 'incoming' = 'outgoing'
+    if (link.fromUri === seedUri) {
+      otherUri = link.toUri
+      direction = 'outgoing'
+    } else if (link.toUri === seedUri) {
+      otherUri = link.fromUri
+      direction = 'incoming'
+    }
+    if (otherUri === null || otherUri === seedUri) continue
+    if (!entityVisible(otherUri)) continue
+    const key = `${direction}|${link.linkType}|${otherUri}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    items.push({ otherUri, linkType: link.linkType, direction })
+  }
+  if (items.length === 0) {
+    return { lines: [], relatedCount: 0, relatedIncluded: 0, truncated: false }
+  }
+  items.sort(
+    (a, b) =>
+      Number(a.direction === 'incoming') - Number(b.direction === 'incoming') ||
+      a.otherUri.localeCompare(b.otherUri),
+  )
+  const lines = ['## 相关对象（一跳链接）']
+  let used = lines[0].length + 1
+  let included = 0
+  let truncated = false
+  for (const item of items) {
+    if (included >= MAX_RELATED_ITEMS) {
+      truncated = true
+      break
+    }
+    const line = `- [${item.linkType}/${item.direction === 'outgoing' ? '出链' : '反链'}] ${resolveTitle(item.otherUri)}（${item.otherUri}）`
+    if (used + line.length + 1 > MAX_RELATED_CHARS) {
+      truncated = true
+      break
+    }
+    lines.push(line)
+    used += line.length + 1
+    included += 1
+  }
+  if (truncated) {
+    lines.push(`- …（相关对象已截断，共 ${items.length} 条，可用反链/链接查询查看全部）`)
+  }
+  return { lines, relatedCount: items.length, relatedIncluded: included, truncated }
 }
 
 /** 构造 Agent 的上下文 Prompt；`taskDirective` 为追加在末尾的角色任务指令。 */
@@ -188,6 +323,17 @@ export async function buildAgentContext(
     lines.push(`（Research 共 ${researchAttachments.length} 篇，已包含正文 ${researchIncluded} 篇）`, '')
   }
 
+  const titleByUri = new Map(contextMap.entries.map((entry) => [entry.uri, entry.title]))
+  const related = await buildRelatedContextSection(
+    taskEntityUri(workspaceId, task.id),
+    workspaceId,
+    { currentTaskId: task.id, titleByUri },
+  )
+  if (related.lines.length > 0) {
+    lines.push(...related.lines, '')
+    if (related.truncated) truncated = true
+  }
+
   const extra = options.extraInstructions?.trim()
   if (extra) {
     lines.push('## 调用方补充指令', extra, '')
@@ -211,6 +357,8 @@ export async function buildAgentContext(
       contextMapEntries: contextMap.entries.length,
       researchCount: researchAttachments.length,
       researchIncluded,
+      relatedCount: related.relatedCount,
+      relatedIncluded: related.relatedIncluded,
       truncated,
       promptChars: prompt.length,
     },
@@ -286,6 +434,17 @@ export async function buildProjectChatContext(
     lines.push(`（Research 共 ${researchAttachments.length} 篇，已包含正文 ${researchIncluded} 篇）`, '')
   }
 
+  const titleByUri = new Map(contextMap.entries.map((entry) => [entry.uri, entry.title]))
+  const related = await buildRelatedContextSection(
+    projectUri(workspaceId, project.id),
+    workspaceId,
+    { currentTaskId: null, titleByUri },
+  )
+  if (related.lines.length > 0) {
+    lines.push(...related.lines, '')
+    if (related.truncated) truncated = true
+  }
+
   const extra = options.extraInstructions?.trim()
   if (extra) lines.push('## 用户消息 / 补充指令', extra, '')
 
@@ -307,6 +466,8 @@ export async function buildProjectChatContext(
       contextMapEntries: contextMap.entries.length,
       researchCount: researchAttachments.length,
       researchIncluded,
+      relatedCount: related.relatedCount,
+      relatedIncluded: related.relatedIncluded,
       truncated,
       promptChars: prompt.length,
     },

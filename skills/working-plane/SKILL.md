@@ -71,6 +71,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `ListResearchReports` / `GetResearch` — 读取旧 Research 报告列表 / 按 id 读取研究报告元数据（兼容 Research 附件；返回稳定 `uri` 与 `bodyUrl`）。
 - `ListExperts` / `GetExpert` / `ListExpertTemplates` — 读取当前工作区可见的持久化专家（Assistant）配置与静态助手市场模板；`RunAgent` / `RunPlanAgent` / `RunTeamPipeline` 的 `input.expertId` 可选用专家配置。
 - `ListMemories` / `GetMemory` — 读取当前工作区共享规则与可见专家 Notes（Background / Lessons / Done / 常驻规则，带来源 URI）。
+- `GetEntityLinks` / `GetEntityBacklinks` / `ResolveEntity` — 查询实体（Task / Proposal / Activity / Research / Stage / Attachment / Expert / Agent Run 等）的出链、反链与稳定 `workingplane://` URI 解析（不可见 private 端点会被过滤）。
 - `CreateMemory` / `RememberMemory` — 受控追加长期记忆：Agent Token 仅可写带来源（`sourceTaskId / sourceRunId / sourceActivityId / sourceUri`）且非常驻的 `background / lesson`；更新 / 删除 / 启停 / 常驻规则仅限 Human。
 - `ReadMemoBody` / `ReadReviewBody` — Markdown body by activity `id`.
 

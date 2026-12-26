@@ -33,6 +33,7 @@ import { fetchProposals } from '@/api/proposals'
 import { recordTaskRead } from '@/api/taskEngagement'
 import { claimTask, releaseTask } from '@/api/tasks'
 import { TaskActivityPanel } from '@/components/activity/TaskActivityPanel'
+import { EntityLinksPanel } from '@/components/links/EntityLinksPanel'
 import { TaskNotesField } from '@/components/task-detail/TaskNotesField'
 import { TaskPriorityField } from '@/components/task-detail/TaskPriorityField'
 import { TaskTagsField } from '@/components/task-detail/TaskTagsField'
@@ -57,6 +58,7 @@ import type { Task, TaskBucket, TaskPatch, TaskStatus } from '@/domain/task'
 import { VIEW_META } from '@/domain/views'
 import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
 import { copyToClipboard, taskMarkdownLink, taskUri } from '@/lib/taskLink'
+import { taskEntityUri } from '@/domain/workingPlaneUri'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
@@ -585,6 +587,12 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
           </div>
 
           <TaskNotesField value={notes} onChange={setNotes} onBlur={commitNotes} />
+
+          <EntityLinksPanel
+            uri={taskEntityUri(workspaceId, task.id)}
+            title={task.title}
+            className="mx-1.5"
+          />
 
           <TaskActivityPanel task={task} workspaceId={workspaceId} />
         </div>

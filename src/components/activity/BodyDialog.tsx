@@ -1,7 +1,7 @@
 /**
  * 正文查看弹层：按 URI 拉取备忘录 / 详细评论的 Markdown 正文。
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Link2 } from 'lucide-react'
 import { MarkdownView } from '@/components/MarkdownView'
 import { Button } from '@/components/ui/button'
@@ -15,10 +15,12 @@ export interface BodyDialogProps {
   uri: string
   load: () => Promise<string>
   onClose: () => void
+  /** 可选：正文下方附加内容（例如引用与反链面板）。 */
+  extra?: ReactNode
 }
 
 /** 读取并渲染 Markdown 正文。 */
-export function BodyDialog({ title, uri, load, onClose }: BodyDialogProps) {
+export function BodyDialog({ title, uri, load, onClose, extra }: BodyDialogProps) {
   const { t } = useT()
   const [body, setBody] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -75,48 +77,51 @@ export function BodyDialog({ title, uri, load, onClose }: BodyDialogProps) {
         </>
       }
     >
-      {error !== null ? (
-        <p className="text-[12px] text-destructive">{error}</p>
-      ) : body === null ? (
-        <p className="text-[12px] text-muted-foreground">{t('正在读取正文…')}</p>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-end gap-1">
-            <button
-              type="button"
-              onClick={() => setMode('render')}
-              className={
-                mode === 'render'
-                  ? 'rounded bg-secondary px-2 py-0.5 text-[10.5px] font-medium text-secondary-foreground'
-                  : 'rounded px-2 py-0.5 text-[10.5px] text-muted-foreground hover:text-foreground'
-              }
-            >
-              {t('渲染')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('source')}
-              className={
-                mode === 'source'
-                  ? 'rounded bg-secondary px-2 py-0.5 text-[10.5px] font-medium text-secondary-foreground'
-                  : 'rounded px-2 py-0.5 text-[10.5px] text-muted-foreground hover:text-foreground'
-              }
-            >
-              {t('原文')}
-            </button>
-          </div>
+      <div className="flex flex-col gap-3">
+        {error !== null ? (
+          <p className="text-[12px] text-destructive">{error}</p>
+        ) : body === null ? (
+          <p className="text-[12px] text-muted-foreground">{t('正在读取正文…')}</p>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-end gap-1">
+              <button
+                type="button"
+                onClick={() => setMode('render')}
+                className={
+                  mode === 'render'
+                    ? 'rounded bg-secondary px-2 py-0.5 text-[10.5px] font-medium text-secondary-foreground'
+                    : 'rounded px-2 py-0.5 text-[10.5px] text-muted-foreground hover:text-foreground'
+                }
+              >
+                {t('渲染')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('source')}
+                className={
+                  mode === 'source'
+                    ? 'rounded bg-secondary px-2 py-0.5 text-[10.5px] font-medium text-secondary-foreground'
+                    : 'rounded px-2 py-0.5 text-[10.5px] text-muted-foreground hover:text-foreground'
+                }
+              >
+                {t('原文')}
+              </button>
+            </div>
 
-          <div className="max-h-[62vh] overflow-y-auto pr-1">
-            {mode === 'render' ? (
-              <MarkdownView markdown={body} />
-            ) : (
-              <pre className="font-mono text-[11px] leading-5 whitespace-pre-wrap wrap-break-word text-foreground/85">
-                {body}
-              </pre>
-            )}
+            <div className="max-h-[62vh] overflow-y-auto pr-1">
+              {mode === 'render' ? (
+                <MarkdownView markdown={body} />
+              ) : (
+                <pre className="font-mono text-[11px] leading-5 whitespace-pre-wrap wrap-break-word text-foreground/85">
+                  {body}
+                </pre>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+        {extra}
+      </div>
     </Modal>
   )
 }

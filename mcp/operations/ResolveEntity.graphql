@@ -1,0 +1,12 @@
+query ResolveEntity($uri: String!) {
+  resolveEntity(uri: $uri) {
+    uri
+    kind
+    id
+    title
+    summary
+    exists
+    dangling
+    webPath
+  }
+}

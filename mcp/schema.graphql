@@ -116,6 +116,9 @@ type Task {
 
   """任务卡互动计数（只读派生；不改变任务 version；UI 仅显示 humanClicks）。"""
   engagement: TaskEngagement!
+
+  """稳定 URI：workingplane://workspace/<workspaceId>/task/<taskId>。"""
+  uri: String!
 }
 
 """实例账号角色：实例所有者 / 实例管理员 / 普通成员。"""
@@ -340,6 +343,9 @@ input ReviewCreateInput {
 type WorkspaceInfo {
   workspaceId: String!
   name: String!
+
+  """稳定 URI：workingplane://workspace/<workspaceId>。"""
+  uri: String!
 }
 
 """工作区摘要（多工作区切换 / 隔离）。"""
@@ -372,6 +378,9 @@ type Area {
   id: ID!
   name: String!
   createdAt: String!
+
+  """稳定 URI：workingplane://workspace/<workspaceId>/area/<id>。"""
+  uri: String!
 }
 
 """工作区内的 Project（任务归属容器）。"""
@@ -384,6 +393,9 @@ type Project {
   """Overview 页签「项目概览文字」的 Markdown 内容（旧数据为空字符串）。"""
   overview: String!
   createdAt: String!
+
+  """稳定 URI：workingplane://workspace/<workspaceId>/project/<id>。"""
+  uri: String!
 }
 
 input CreateProjectInput {
@@ -448,6 +460,20 @@ enum ContextKind {
   research
 }
 
+type ContextRelatedLink {
+  uri: String!
+  linkType: String!
+  direction: String!
+}
+
+type ContextLink {
+  fromUri: String!
+  toUri: String!
+  linkType: String!
+  origin: String!
+  excerpt: String
+}
+
 type ContextEntry {
   id: ID!
   kind: ContextKind!
@@ -457,12 +483,18 @@ type ContextEntry {
   uri: String!
   path: String
   updatedAt: String!
+
+  """该条目的一跳相关链接（出链 / 反链）。"""
+  related: [ContextRelatedLink!]!
 }
 
 type ContextMap {
   version: Int!
   generatedAt: String!
   entries: [ContextEntry!]!
+
+  """工作区链接索引中的关系（可重建）。"""
+  links: [ContextLink!]!
 }
 
 type ResearchReport {
@@ -492,6 +524,9 @@ type StageFile {
   summary: String!
   updatedAt: String!
   size: Int!
+
+  """稳定 URI：workingplane://workspace/<workspaceId>/stage/<encoded name>。"""
+  uri: String!
 }
 
 type GitCommit {
@@ -562,6 +597,9 @@ type Attachment {
   当 kind=research 时返回稳定研究 URI：workingplane://workspace/<workspaceId>/research/<id>；其他类型为 null。
   """
   researchUri: String
+
+  """稳定附件 URI：workingplane://workspace/<workspaceId>/attachment/<id>。"""
+  uri: String!
 
   """可直接插入 Markdown 文档的片段。"""
   markdown: String!
@@ -843,6 +881,9 @@ type AgentRunRecord {
 
   """若本次运行使用工作区专家配置，记录专家名称；否则 null。"""
   expertName: String
+
+  """稳定 URI：workingplane://workspace/<workspaceId>/run/<runId>。"""
+  uri: String!
 
   """重试本运行创建的新 runId 列表（升序）。"""
   retriedBy: [ID!]!
@@ -1307,6 +1348,9 @@ type ExpertPermissions {
 """工作区持久化专家（Assistant）配置；不含任何密钥字段。"""
 type Expert {
   id: ID!
+
+  """稳定 URI：workingplane://workspace/<workspaceId>/expert/<id>。"""
+  uri: String!
   name: String!
   avatar: String!
   description: String!
@@ -1474,6 +1518,9 @@ type MemoryEntry {
 
   """当前请求主体是否可编辑 / 停用 / 删除该记忆。"""
   canEdit: Boolean!
+
+  """稳定 URI：workingplane://workspace/<workspaceId>/memory/<id>。"""
+  uri: String!
 }
 
 input MemoryFilterInput {
@@ -1523,6 +1570,44 @@ input UpdateMemoryInput {
   kind: MemoryKind
   enabled: Boolean
   alwaysInject: Boolean
+}
+
+enum EntityLinkType {
+  source
+  derived
+  relates
+  blocks
+  mentions
+  attached_to
+}
+
+enum EntityLinkOrigin {
+  content
+  field
+}
+
+"""链接指向 / 来源实体摘要（不可见或不存在时 title/summary 为 null）。"""
+type LinkEntity {
+  uri: String!
+  kind: String!
+  id: String!
+  title: String
+  summary: String
+  exists: Boolean!
+  dangling: Boolean!
+  webPath: String
+}
+
+"""一条实体间链接（出链 / 反链通用）。"""
+type EntityLink {
+  id: ID!
+  fromUri: String!
+  toUri: String!
+  linkType: EntityLinkType!
+  origin: EntityLinkOrigin!
+  excerpt: String
+  source: LinkEntity!
+  target: LinkEntity!
 }
 
 type Subscription {
@@ -1648,6 +1733,15 @@ type Query {
 
   """按 id 读取单条长期记忆；不可见或不存在返回 null。"""
   memory(id: ID!): MemoryEntry
+
+  """查询实体出链（uc/uri 或 kind+id；按当前主体可见性过滤，目标不可见则不返回）。"""
+  entityLinks(uri: String, kind: String, id: ID, linkType: EntityLinkType): [EntityLink!]!
+
+  """查询实体反链（uc/uri 或 kind+id；来源不可见则不返回）。"""
+  entityBacklinks(uri: String, kind: String, id: ID, linkType: EntityLinkType): [EntityLink!]!
+
+  """解析实体 URI 为可见摘要（不可见或不存在返回 null；跨工作区 URI 返回 BAD_USER_INPUT）。"""
+  resolveEntity(uri: String!): LinkEntity
 
   """实例概览指标（仅实例所有者 / 管理员）。"""
   instanceOverview: InstanceOverview!
@@ -1818,6 +1912,9 @@ type Mutation {
 
   """删除长期记忆（Human 按作用域权限）。"""
   deleteMemory(id: ID!): Boolean!
+
+  """重建当前工作区上下文链接索引（owner / admin），返回链接数量。"""
+  rebuildLinksIndex: Int!
 
   """新建 Area（工作区内项目分组）。"""
   createArea(name: String!): Area!

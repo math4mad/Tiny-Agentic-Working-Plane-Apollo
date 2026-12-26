@@ -1337,6 +1337,32 @@ export const en = {
   '不使用专家': 'No expert',
   '暂无可用专家': 'No available experts',
 
+  // —— 上下文链接 / 引用 / 反链 ——
+  '派生': 'Derived',
+  '相关': 'Related',
+  '阻塞/依赖': 'Blocks / depends',
+  '提及': 'Mention',
+  '附属': 'Attached',
+  '项目分组': 'Area',
+  '协作记录': 'Activity',
+  'Research': 'Research',
+  'Stage': 'Stage',
+  '附件': 'Attachment',
+  '运行': 'Run',
+  '记忆': 'Memory',
+  '字段': 'Field',
+  '正文': 'Content',
+  '悬空 / 已删除': 'Dangling / deleted',
+  '引用与反链': 'References & backlinks',
+  '出链 {{out}} · 反链 {{in}}': 'Outgoing {{out}} · Backlinks {{in}}',
+  '读取引用失败：{{error}}': 'Failed to load references: {{error}}',
+  '暂无引用或反链。可在备注 / Memo / Review / Research 中写入 workingplane:// 链接。':
+    'No references or backlinks yet. Write workingplane:// links in notes / Memo / Review / Research.',
+  '出链（本实体引用）': 'Outgoing (referenced by this entity)',
+  '暂无出链': 'No outgoing links',
+  '反链（引用本实体）': 'Backlinks (referencing this entity)',
+  '暂无反向引用': 'No backlinks',
+
   // —— 长期记忆与规则 ——
   '记忆与规则': 'Memory & rules',
   '工作区共享规则与专家 Notes（Background / Lessons / Done）':
