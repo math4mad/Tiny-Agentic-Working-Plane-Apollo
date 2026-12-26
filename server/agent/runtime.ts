@@ -38,6 +38,7 @@ import {
   type AgentRunRecord,
   type AgentRunStatus,
 } from './runs'
+import { resolveModelRuntimeConfig } from './modelConfig'
 import { getWorkspaceAgentPolicy, resolveEffectiveAgentConfig } from './policy'
 import { resolveAgentForTask, resolveDefaultAgent } from './team'
 import { createAgentTools } from './tools'
@@ -229,7 +230,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       id: role.name,
       name: role.actorName,
       instructions: role.instructions,
-      model: role.model,
+      model: resolveModelRuntimeConfig(role.model),
       memory: workspaceMastra.memory,
       tools: Object.keys(selectedTools).length > 0 ? selectedTools : undefined,
     })

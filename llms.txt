@@ -23,7 +23,7 @@
 - **Proposal**: aggregation card holding only `title`, `goal`, `status` (`backlog` / `drafting` / `active` / `done` / `archived`) and `version`. Tasks attach via `proposalId` (one proposal per task); progress (`proposalProgress`: `total / todo / inProgress / review / done / percent`) is derived from linked tasks, never stored as counters.
 - **Proposals page (three sections)**: 进行中 (active / drafting, or no tasks) → 长期 (`backlog` and not all tasks done) → 所有 task 完成 (all linked tasks `completed` with at least one task, or status `done` / `archived`). Only 进行中 is expanded by default; the other sections and each proposal card's task list are collapsed by default. Deep link `?tab=proposals&proposal=<id>` auto-expands the section and scrolls to the card.
 - **Team roles**: `team: [{ role, assignee, kind: 'human' | 'agent', modelId }]`, up to 12 roles per task. Suggested names `plan` / `worker` / `reviewer`; server Agent roles are `plan`, `coding`, `test`, `reviewer`, `research`. Default pipeline: `plan → coding → test → reviewer`.
-- **Agent Team (server Mastra Runtime)**: runs inside the same Node process. `runAgent` / `runPlanAgent` / `runTeamPipeline` (GraphQL), Chat view, or MCP tools `ask_*_agent` / `run_team_pipeline`. Writes back: plan / test / research → Memo; coding → Memo + Submission; reviewer → `detail` Review with rating 1–5 parsed from「评分：X/5」. Streams `agentRunEvent` (`started` / `delta` / `completed` / `failed` / `cancelled`); cancel via `cancelAgentRun`.
+- **Agent Team (server Mastra Runtime)**: runs inside the same Node process. `runAgent` / `runPlanAgent` / `runTeamPipeline` (GraphQL), Chat view, or MCP tools `ask_*_agent` / `run_team_pipeline`. Multi-model configuration lives in server-side `config.yml` / `config.yaml` (see “Model configuration” below): `providers`, `models`, `defaultModel`, and per-role `roles` (`plan` / `coding` / `test` / `reviewer` / `research`); `Task.team.modelId` can override the model for a run. Writes back: plan / test / research → Memo; coding → Memo + Submission; reviewer → `detail` Review with rating 1–5 parsed from「评分：X/5」. Streams `agentRunEvent` (`started` / `delta` / `completed` / `failed` / `cancelled`); cancel via `cancelAgentRun`.
 - **Activity**: Memo (Markdown body on disk + metadata), Submission (`hash`, `machine`, `note`), Review (`rating` 1–5, `kind`: `short` | `detail`). Each record carries an `actor` (`kind: human | agent`, `name`, `modelId`) and a stable `workingplane://` URI. Writing a file via the coding role auto-generates a Submission.
 - **Workspace / multi-user**: username + password + HTTP-only Cookie session (`wp_session`); workspaces have isolated data directories and member lists with roles `owner` / `admin` / `member`; workspace selected via cookie `wp_workspace`, header `x-working-plane-workspace`, or the Agent token binding. Instance governance covers user roles, disabling/force logout, registration policy, audit logs, cross-workspace Agent Fleet token revocation and workspace Agent policy.
 - **Agent API Token**: `wp_agent_...` plaintext shown once; only SHA-256 hash stored, isolated per workspace. 7 scopes: `TASKS_READ`, `TASKS_WRITE`, `ACTIVITY_READ`, `ACTIVITY_WRITE`, `WORKSPACE_READ`, `WORKSPACE_WRITE`, `REPO_READ`. Omitted scopes default to all 7. Missing scope returns `FORBIDDEN` with `extensions.requiredScope`. Token management, user management and switching workspaces are Human-only.
@@ -52,7 +52,7 @@
 7. **Stage / Research**: write `.agentworkingplane/Stage/<name>.md` or `.agentworkingplane/Research/<name>.md` (Markdown only) or upload project attachments (`kind: stage | research`); reference them by stable URI so later Agent runs can reuse them as context.
 8. **Multi-user collaboration**: share a workspace as owner / admin / member; tasks default to workspace visibility or `private` for participants only; realtime subscriptions keep board, list, proposals and Chat in sync.
 
-## MCP & Agent Token quick reference
+## MCP, Agent Token & model configuration quick reference
 
 - Create token: page **Settings → Agent Connection → Agent API Token**, or GraphQL mutation `createAgentToken(input: { name, modelId, description?, scopes? }) { token agent { id name } }` with a Human session cookie. `agents` lists tokens; `revokeAgentToken(id)` revokes.
 - Apollo MCP Server startup (placeholder token, never commit a real one):
@@ -69,10 +69,45 @@ WORKING_PLANE_AGENT_TOKEN="wp_agent_..." \
 - Apollo MCP Server tool names come from `mcp/operations/*.graphql`, e.g. `ListTasks`, `GetTask`, `GetActivity`, `ReadMemoBody`, `ReadReviewBody`, `CreateTask`, `UpdateTask`, `ClaimTask`, `ReleaseTask`, `SubmitTaskForReview`, `UpdateProjectOverview`, `ListProposals`, `GetProposal`, `CreateProposal`, `UpdateProposal`, `DeleteProposal`, `DeleteTask`, `CreateMemo`, `CreateSubmission`, `CreateReview`, `DeleteActivity`, `ListAttachments`, `DeleteAttachment`, `ListResearchReports`, `GetResearch`, `CreateProject`, `CreateArea`, `ListWorkspaceOrg`, `AgentRoles`, `AgentRuns`, `AgentRunTrace`, `RunAgent`, `RunPlanAgent`, `RunTeamPipeline`, `CancelAgentRun`. Full authoritative list: `mcp/operations/` and `mcp/README.md`.
 - Error handling: `UNAUTHENTICATED` → get a valid token; `FORBIDDEN` + `requiredScope` → ask Human for the missing scope; `任务版本冲突` → re-read and retry; `任务不存在或无权访问` → private task not visible to the Agent.
 
+## Model configuration (config.yml / config.yaml)
+
+Server-side agent models are configured per workspace/root with a YAML file (YAML is preferred over JSON; the same parser also accepts JSON syntax). Copy the tracked example `config.example.yml` to `config.yml` or `config.yaml` (both are gitignored) and edit; never commit real keys.
+
+```yaml
+providers:                       # optional; custom OpenAI-compatible endpoints or key env names
+  opencode-go:
+    apiKeyEnv: OPENCODE_API_KEY
+  deepseek:
+    apiKeyEnv: DEEPSEEK_API_KEY
+  local-vllm:
+    baseUrl: http://127.0.0.1:8000/v1
+    apiKeyEnv: LOCAL_VLLM_API_KEY
+
+models:                          # aliases referenced by defaultModel / roles
+  flash: { provider: opencode-go, model: deepseek-v4.1-flash }
+  reviewer-pro: { provider: deepseek, model: deepseek-chat }
+  coder: { provider: local-vllm, model: qwen2.5-coder-32b-instruct }
+
+defaultModel: flash
+roles:
+  plan: flash
+  coding: coder
+  test: flash
+  reviewer: reviewer-pro
+  research: flash
+```
+
+- Lookup order: `WORKING_PLANE_MODEL_CONFIG` → `WORKING_PLANE_ROOT/config.yml` → `config.yaml` → `model-config.txt` → the same three names under `process.cwd()` (`WORKING_PLANE_ROOT` defaults to `process.cwd()`).
+- Model precedence: `Task.team.modelId` (`provider/model`) → `WORKING_PLANE_AGENT_MODEL_<ROLE>` (e.g. `WORKING_PLANE_AGENT_MODEL_CODING`) → global `WORKING_PLANE_AGENT_MODEL` → `roles.<role>` → `defaultModel` → built-in default `opencode-go/deepseek-v4.1-flash`.
+- `providers` is optional: Mastra built-in providers (`openai`, `deepseek`, `opencode-go`, etc.) can be declared with just `apiKeyEnv`, or read their standard env var; any custom OpenAI-compatible endpoint needs `baseUrl` plus `apiKeyEnv` (or `apiKey`).
+- `models` values may be a `provider/model` string or `{ provider, model, baseUrl?, apiKeyEnv?, apiKey? }`; `defaultModel` defaults to the first model; roles without an entry fall back to `defaultModel`. `agentRoles` returns each role's effective `provider/model`.
+- Without any config file the built-in default model is used (requires its API key env var, e.g. `OPENCODE_API_KEY`); legacy `model-config.txt` remains supported.
+
 ## Development and verification commands (Working Plane repository itself)
 
 ```bash
 pnpm install
+cp config.example.yml config.yml   # optional: multi-model config (config.yaml works too)
 pnpm dev:server      # GraphQL + WS: http://127.0.0.1:4000/graphql
 pnpm dev             # frontend: http://127.0.0.1:5173
 pnpm check           # typecheck + lint + vitest + check:runtime
@@ -88,7 +123,7 @@ pnpm site:dev        # site dev server: http://localhost:5180
 - GitHub Pages: `push main` (touching `site/**`, `llms.txt`, `README.md`, `docs/**/*.md`, `src/**`, `tsconfig.app.json`, `typedoc.json`, `scripts/typedoc-*.mjs`, `assets/**`, `package.json`, `pnpm-lock.yaml`, `.github/workflows/pages.yml`) or `workflow_dispatch` runs `.github/workflows/pages.yml`: `pnpm install --frozen-lockfile` → `pnpm site:build` → `peaceiris/actions-gh-pages@v4` publishes `site/dist` to `gh-pages` (force orphan). Pages serves `gh-pages` `/`.
 - Site build artifacts `site/dist` and `docs/api` are generated and gitignored; never commit them. The site build plugin copies `README.md` and `docs/*.md` to `site/dist/`, `llms.txt` to `site/dist/llms.txt`, `docs/api` to `site/dist/api/`, and writes `.nojekyll`. Site assets use relative paths (`base: './'`) for the GitHub Pages subpath.
 - Do not edit `.agentworkingplane/tasks.json` / `proposals.json` directly while the server runs; use GraphQL / MCP or server modules via scripts. Runtime data under `.agentworkingplane/` (except tracked `Stage/` and `Research/` reports) is gitignored.
-- Model keys (`model-config.txt`, `OPENCODE_API_KEY`, `DEEPSEEK_API_KEY`, etc.) are server-side only and must never enter the repository, browser bundle or Agent outputs.
+- Model keys (`config.yml`, `config.yaml`, legacy `model-config.txt`, `OPENCODE_API_KEY`, `DEEPSEEK_API_KEY`, etc.) are server-side only and must never enter the repository, browser bundle or Agent outputs. `config.yml` / `config.yaml` / `config.local.*` / `model-config*.txt` are gitignored; `config.example.yml` is the safe tracked template with placeholders only.
 
 ## Repository layout
 
@@ -97,6 +132,7 @@ server/                      Node B/S server (Apollo Server, graphql-ws, storage
 src/                         Frontend (React 19, TanStack Router, Redux UI state, Apollo Client, domain pure functions)
 mcp/                         Apollo MCP Server config, schema.graphql, operations/*.graphql
 skills/working-plane/        Agent Skill for external MCP agents
+config.example.yml           Multi-model config template (copy to config.yml / config.yaml; real configs gitignored)
 site/                        Project site (React + Vite + Tailwind landing page, workflow.html, build outputs gitignored)
 docs/                        Project docs (README index, architecture.md, agent-guide.md); docs/api is generated
 tests/                       Vitest unit tests

@@ -52,7 +52,7 @@ const FEATURES: Feature[] = [
     icon: Bot,
     tag: 'Agents',
     title: 'Agent Team 与 Apollo MCP Server',
-    desc: 'Agent API Token 按权限 Scope 授权，Apollo MCP Server 以操作文件暴露任务、Memo、Submission 与 Review 工具；服务端接入 Mastra Agent Runtime，plan → coding → test → reviewer 多角色在 Chat 视图里接续执行并写回 Activity。',
+    desc: 'Agent API Token 按权限 Scope 授权，Apollo MCP Server 以操作文件暴露任务、Memo、Submission 与 Review 工具；服务端接入 Mastra Agent Runtime，plan → coding → test → reviewer 多角色在 Chat 视图里接续执行并写回 Activity；多模型在 config.yml 中按角色配置。',
     span: '',
   },
   {

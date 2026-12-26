@@ -104,9 +104,49 @@ WebSocket 订阅使用 `graphql-transport-ws`，连接头同样携带 `Authoriza
 - 服务端 Agent 工作区工具与 CLI 转发受服务端配置限制（如 `WORKING_PLANE_AGENT_APPROVED_TOOLS`）；不要绕过工具白名单。
 - 页面 **Settings → Agent Connection → Agent 提示词** 可复制带当前工作区名称与 `workspaceId` 的提示词给外部 Agent。
 
-## 8. 相关入口
+## 8. 模型配置（多模型 / 多角色）
+
+服务端 Agent 使用哪个模型由服务端配置决定，不是由 Agent Token 决定。运维 / 开发者在仓库根目录创建 `config.yml`（或 `config.yaml`，两者等价）：
+
+```bash
+cp config.example.yml config.yml   # 然后按需修改；真实配置已被 .gitignore 忽略
+```
+
+```yaml
+providers:
+  opencode-go:
+    apiKeyEnv: OPENCODE_API_KEY
+  deepseek:
+    apiKeyEnv: DEEPSEEK_API_KEY
+  local-vllm:                      # 任意 OpenAI 兼容端点
+    baseUrl: http://127.0.0.1:8000/v1
+    apiKeyEnv: LOCAL_VLLM_API_KEY
+
+models:
+  flash: { provider: opencode-go, model: deepseek-v4.1-flash }
+  reviewer-pro: { provider: deepseek, model: deepseek-chat }
+  coder: { provider: local-vllm, model: qwen2.5-coder-32b-instruct }
+
+defaultModel: flash
+roles:
+  plan: flash
+  coding: coder
+  test: flash
+  reviewer: reviewer-pro
+  research: flash
+```
+
+- **查找顺序**：`WORKING_PLANE_MODEL_CONFIG` 指定的文件 → `WORKING_PLANE_ROOT/config.yml` → `config.yaml` → 旧版 `model-config.txt` → 当前工作目录下的同名文件（未设置 `WORKING_PLANE_ROOT` 时根目录即当前工作目录）。
+- **优先级**：`Task.team.modelId`（`provider/model`）→ 角色环境变量 `WORKING_PLANE_AGENT_MODEL_<ROLE>` → 全局 `WORKING_PLANE_AGENT_MODEL` → `roles.<role>` → `defaultModel` → 内置默认模型（`opencode-go/deepseek-v4.1-flash`）。
+- `providers` 可选：Mastra 内置 provider（`openai` / `deepseek` / `opencode-go` 等）可只写 `apiKeyEnv` 或直接由环境变量提供密钥；自定义 OpenAI 兼容端点必须提供 `baseUrl` 与 `apiKeyEnv`（或 `apiKey`）。
+- `models` 是模型别名表（值可写 `provider/model` 字符串或 `{ provider, model, baseUrl?, apiKeyEnv?, apiKey? }` 对象）；`defaultModel` 省略时取第一个模型；`roles` 省略的角色回退 `defaultModel`。
+- Agent 查询 `agentRoles` 会返回各角色当前生效的 `provider/model`；在任务 `team` 里给 Agent 角色配置 `modelId`（如 `deepseek/deepseek-chat`）可覆盖该次运行的模型（provider 必须在已配置 provider 集合内）。
+- **安全**：`config.yml` / `config.yaml` / `model-config.txt` 均不提交仓库；`apiKey` 尽量用 `apiKeyEnv` 引用环境变量，模型密钥只存在服务端，不进入浏览器产物。
+
+## 9. 相关入口
 
 - [mcp/README.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md)：工具表、启动方式、Scope、安全限制
 - [`skills/working-plane/SKILL.md`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/skills/working-plane/SKILL.md)：可直接复制给外部 Agent 的 Skill
 - [`llms.txt`](./../llms.txt)：Agent 入口索引（站点直链）
+- [config.example.yml](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/config.example.yml)：多模型配置完整示例
 - [架构总览](./architecture.md) · [工作流图解](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html) · [TypeDoc API](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html)

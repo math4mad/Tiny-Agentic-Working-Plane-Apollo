@@ -6,6 +6,10 @@ site/dist
 # 本机模型 API Key 配置（不要提交到仓库）
 model-config.txt
 model-config.local.txt
+config.yml
+config.yaml
+config.local.yml
+config.local.yaml
 .DS_Store
 dist-server
 workspaces

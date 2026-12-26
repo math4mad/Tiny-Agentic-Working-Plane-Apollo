@@ -15,11 +15,53 @@
 
 ```bash
 pnpm install
+cp config.example.yml config.yml   # 可选：多模型配置（也可命名为 config.yaml）
 pnpm dev:server      # GraphQL + WS: http://127.0.0.1:4000/graphql
 pnpm dev             # 前端: http://127.0.0.1:5173
 ```
 
 首次打开页面在登录页注册账号（自动加入默认工作区）。
+
+## 模型配置（多模型 / 多角色）
+
+服务端 Agent 的模型通过根目录 `config.yml`（或 `config.yaml`）配置，推荐从示例复制后修改：`cp config.example.yml config.yml`。`config.yml`、`config.yaml` 与旧版 `model-config.txt` 均已被 `.gitignore` 忽略，**不要提交真实密钥**；API Key 优先用 `apiKeyEnv` 引用环境变量。
+
+```yaml
+providers:
+  opencode-go:
+    apiKeyEnv: OPENCODE_API_KEY
+  deepseek:
+    apiKeyEnv: DEEPSEEK_API_KEY
+  # 任意 OpenAI 兼容端点（本机 vLLM / Ollama / 网关）
+  local-vllm:
+    baseUrl: http://127.0.0.1:8000/v1
+    apiKeyEnv: LOCAL_VLLM_API_KEY
+
+models:
+  flash:
+    provider: opencode-go
+    model: deepseek-v4.1-flash
+  reviewer-pro:
+    provider: deepseek
+    model: deepseek-chat
+  coder:
+    provider: local-vllm
+    model: qwen2.5-coder-32b-instruct
+
+defaultModel: flash
+roles:
+  plan: flash
+  coding: coder
+  test: flash
+  reviewer: reviewer-pro
+  research: flash
+```
+
+- **查找顺序**：`WORKING_PLANE_MODEL_CONFIG` 指定的文件 → `WORKING_PLANE_ROOT/config.yml` → `config.yaml` → `model-config.txt`（旧版兼容）→ 当前工作目录下的同名文件；未设置 `WORKING_PLANE_ROOT` 时根目录即当前工作目录。
+- **模型优先级**：`Task.team.modelId` 覆盖 → `WORKING_PLANE_AGENT_MODEL_<ROLE>`（如 `WORKING_PLANE_AGENT_MODEL_CODING`）→ 全局 `WORKING_PLANE_AGENT_MODEL` → `roles.<role>` → `defaultModel` → 内置默认模型（`opencode-go/deepseek-v4.1-flash`）。
+- **providers（可选）**：Mastra 内置 provider（`openai`、`deepseek`、`opencode-go` 等）可只写 `apiKeyEnv` 或直接由环境变量提供密钥；自定义 OpenAI 兼容端点需 `baseUrl` + `apiKeyEnv`（或 `apiKey`）。
+- **models**：模型别名表，值可写 `provider/model` 字符串或 `{ provider, model, baseUrl?, apiKeyEnv?, apiKey? }`；`defaultModel` 省略时取 `models` 中第一个，`roles` 省略的角色使用 `defaultModel`。
+- 不写配置文件时使用内置默认模型（`opencode-go/deepseek-v4.1-flash`，需要 `OPENCODE_API_KEY`）；旧的 `model-config.txt` 仍兼容。完整示例见 [`config.example.yml`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/config.example.yml)，Agent 侧说明见 [`docs/agent-guide.md`](./docs/agent-guide.md)。
 
 ## 生产构建与运行
 
@@ -86,6 +128,7 @@ server/            Node B/S 服务（Apollo Server / graphql-ws / 存储 / 鉴�
 src/               前端（React 19 + TanStack Router + Redux UI 状态 + Apollo Client）
 site/              项目主页（React + Vite + Tailwind 落地页，构建产物 site/dist 不入库）
 mcp/               Apollo MCP Server 配置、schema 与 GraphQL 操作文件
+config.example.yml 多模型配置示例（复制为 config.yml / config.yaml；真实配置文件已被 .gitignore 忽略）
 .agentworkingplane/Stage/  Stage 阶段报告（统一存放，Agent 写入路径）
 .agentworkingplane/Research/  Research 调研报告（统一存放，Agent 写入路径）
 docs/              项目文档（预留，入口 docs/README.md；不再存放 Stage / Research 报告）

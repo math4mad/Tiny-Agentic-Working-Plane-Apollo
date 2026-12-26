@@ -20,6 +20,7 @@ import {
   getAgentRole,
   getConfiguredDefaultModel,
   getConfiguredDefaultProvider,
+  getConfiguredModelProviders,
   resolveAgentModel,
   type AgentRole,
   type AgentRoleDefinition,
@@ -53,6 +54,7 @@ export function getAllowedModelProviders(): Set<string> {
   }
   add(defaultModelProvider())
   add(getConfiguredDefaultProvider())
+  for (const provider of getConfiguredModelProviders()) add(provider)
   add(process.env.WORKING_PLANE_AGENT_DEFAULT_PROVIDER)
   add(modelProviderOf(getConfiguredDefaultModel() ?? ''))
   add(modelProviderOf(process.env.WORKING_PLANE_AGENT_MODEL ?? ''))

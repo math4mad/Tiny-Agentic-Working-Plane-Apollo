@@ -1,0 +1,53 @@
+# Working Plane 多模型配置示例
+#
+# 用法：复制为 config.yml（或 config.yaml），按需修改，然后启动 / 重启服务。
+#   cp config.example.yml config.yml
+# config.yml / config.yaml / model-config.txt 均已被 .gitignore 忽略，不要提交真实密钥。
+#
+# 查找顺序（高 → 低）：
+#   WORKING_PLANE_MODEL_CONFIG 指定的文件 → WORKING_PLANE_ROOT/config.yml → config.yaml → model-config.txt
+#   （未设置 WORKING_PLANE_ROOT 时，根目录即当前工作目录；旧的 model-config.txt 仍兼容）
+#
+# 模型优先级（高 → 低）：
+#   Task.team.modelId 覆盖 → 角色环境变量 WORKING_PLANE_AGENT_MODEL_<ROLE> → 全局 WORKING_PLANE_AGENT_MODEL
+#   → roles.<role> → defaultModel → 内置默认模型（opencode-go/deepseek-v4.1-flash）
+#
+# 提示：API Key 优先用 apiKeyEnv 引用环境变量，不要把真实密钥写进文件。
+
+# 可选：provider 级配置。
+# - 任意 OpenAI 兼容端点：填 baseUrl + apiKeyEnv（或 apiKey）
+# - Mastra 内置 provider（如 openai / deepseek / opencode-go）可只写 apiKeyEnv，或留空由内置路由读取默认环境变量
+providers:
+  opencode-go:
+    apiKeyEnv: OPENCODE_API_KEY
+    # baseUrl: https://opencode.ai/inference/go/openai/v1
+  deepseek:
+    apiKeyEnv: DEEPSEEK_API_KEY
+  # 例子：本机 vLLM / Ollama / 其他 OpenAI 兼容网关
+  # local-vllm:
+  #   baseUrl: http://127.0.0.1:8000/v1
+  #   apiKeyEnv: LOCAL_VLLM_API_KEY
+
+# 模型别名表：可在 defaultModel、roles 与说明中引用（Task.team.modelId 使用 provider/model）。
+# 值可以写成对象，也可以简写为字符串 "provider/model"。
+models:
+  flash:
+    provider: opencode-go
+    model: deepseek-v4.1-flash
+  # 角色 reviewer 使用另一个模型（示例，按需修改）
+  reviewer-pro:
+    provider: deepseek
+    model: deepseek-chat
+  # 字符串简写示例：
+  # fast: opencode-go/deepseek-v4.1-flash-fast
+
+# 默认模型：别名或 provider/model；省略时取 models 中第一个模型
+defaultModel: flash
+
+# 可选：按角色覆盖模型（plan / coding / test / reviewer / research），省略的角色使用 defaultModel
+roles:
+  plan: flash
+  coding: flash
+  test: flash
+  reviewer: reviewer-pro
+  research: flash

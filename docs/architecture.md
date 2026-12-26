@@ -108,7 +108,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 - 代码位于 `server/agent/`：`config.ts`（角色模板与模型配置）、`context.ts`（上下文装配）、`runtime.ts`（Mastra 运行）、`pipeline.ts`（Team 流水线）、`team.ts`（`Task.team` 映射）、`mcp.ts`（Mastra MCPServer）、`tools.ts`（工作区限域工具与本地 CLI 转发）。
 - 角色：`plan`、`coding`、`test`、`reviewer`、`research`；默认流水线 `plan → coding → test → reviewer`，可按 `Task.team` 或显式 `roles` 指定。
 - 写回：plan / test / research → Memo；coding → Memo + 自动汇总的 Submission；reviewer → `detail` Review（解析「评分：X/5」，无法解析回退 3 分）。
-- 模型配置集中在服务端（`server/agent/config.ts`，可由环境变量或本机 `model-config.txt` 覆盖）；**浏览器构建产物不包含模型密钥**，不要提交任何密钥。
+- 模型配置集中在服务端：根目录 `config.yml`（或 `config.yaml`，示例见 `config.example.yml`）声明 `providers` / `models` / `defaultModel` / `roles`，支持多模型按角色分配（`plan / coding / test / reviewer / research`）与自定义 OpenAI 兼容端点（`baseUrl` + `apiKeyEnv`）。优先级：`Task.team.modelId` > 角色环境变量 `WORKING_PLANE_AGENT_MODEL_<ROLE>` > 全局 `WORKING_PLANE_AGENT_MODEL` > `roles.<role>` > `defaultModel` > 内置默认模型；旧版 `model-config.txt` 仍兼容。`server/agent/config.ts` 集中声明角色模板与内置默认模型，`server/agent/modelConfig.ts` 负责加载配置并把自定义端点解析为 Mastra 模型配置。**浏览器构建产物不包含模型密钥**，`config.yml` / `config.yaml` / `model-config.txt` 均被 `.gitignore` 忽略，不要提交任何密钥。
 - Chat 视图（项目 Chat 页签）通过 GraphQL `agentRoles` / `runAgent` / `runTeamPipeline` / `cancelAgentRun` / `agentRunEvent` / `agentRuns` 驱动，展示流式消息、关联任务卡与 Terminal / Logs。
 
 ## 9. MCP 通道
@@ -124,7 +124,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 - `pnpm build`：`tsc -b && vite build` → `dist/`；esbuild 打包 `server/index.ts` → `dist-server/index.mjs`。
 - `pnpm start`：单端口同时托管静态前端、GraphQL HTTP、WebSocket 与 `/health`；默认 `HOST=127.0.0.1`、`PORT=4000`。
-- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DATA_DIR`、`WORKING_PLANE_DIST`、`REDIS_URL`、`WORKING_PLANE_TASK_HOOK_URLS`、`WORKING_PLANE_INSTANCE_OWNER` 等。
+- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DATA_DIR`、`WORKING_PLANE_DIST`、`REDIS_URL`、`WORKING_PLANE_TASK_HOOK_URLS`、`WORKING_PLANE_INSTANCE_OWNER`、`WORKING_PLANE_MODEL_CONFIG`、`WORKING_PLANE_AGENT_MODEL`、`WORKING_PLANE_AGENT_MODEL_<ROLE>` 等。
 - Docker：多阶段 `Dockerfile`（Node 24 Alpine），需持久化 `/data` 与 `/home/app/.agentworking-plane`，健康检查 `GET /health`。
 - 私有数据目录 `~/.agentworking-plane/` 保存账号、会话、工作区注册表、Agent Token 等；多实例部署需共享该目录并设置相同 `REDIS_URL`。
 
@@ -133,5 +133,5 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 - 跨实例写同一工作区 JSON 无分布式锁；写入队列为单进程串行。
 - `mcp/schema.graphql` 与 `mcp/operations/*.graphql` 为静态文件，schema 变更后需要重新生成并检查。
 - Agent Token 绑定单个工作区并按住户授予的 Scope 授权；Token 管理与成员管理为 Human 专属。
-- 模型密钥只由服务端读取；`model-config.txt` 已被 `.gitignore` 忽略，Docker / 服务器部署请通过环境变量注入。
+- 模型密钥只由服务端读取；`config.yml` / `config.yaml` / `model-config.txt` 已被 `.gitignore` 忽略，Docker / 服务器部署请通过环境变量注入（或挂载未入库的配置文件并用 `WORKING_PLANE_MODEL_CONFIG` 指定路径）。
 - 站点生成物 `site/dist`、`docs/api` 不入库；gh-pages 分支由 GitHub Actions 在 push `main` 时自动发布。

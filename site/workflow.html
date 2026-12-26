@@ -826,7 +826,7 @@
 			<text class="s" x="726" y="400">resolveAgentForTask：模板 + Task.team 覆盖 actor / 模型</text>
 			<text class="s" x="726" y="420">runTeamPipeline：按角色顺序循环调用 runAgent</text>
 			<text class="s" x="726" y="440">runAgent：流式生成，取消走 AbortSignal（cancelAgentRun）</text>
-			<text class="note" x="726" y="460">模型密钥只存在服务端，浏览器产物不含任何密钥</text>
+			<text class="note" x="726" y="460">模型由 config.yml / .yaml 配置；密钥只在服务端</text>
 
 			<line x1="1052" y1="410" x2="1092" y2="410" stroke="#17756f" stroke-width="1.4" marker-end="url(#f4-arrow-teal)"></line>
 
@@ -866,7 +866,7 @@
 		</svg>
 
 		<ol class="steps">
-			<li><span class="n teal">1</span><span><b>角色模板</b>：<code>plan / coding / test / reviewer / research</code> 五个角色；任务 <code>team[]</code> 中 <code>kind=agent</code> 的 <code>assignee</code> 覆盖协作记录 actor 名称，<code>modelId</code> 覆盖模型并自动补默认 provider。</span></li>
+			<li><span class="n teal">1</span><span><b>角色模板与多模型配置</b>：<code>plan / coding / test / reviewer / research</code> 五个角色；根目录 <code>config.yml</code>（或 <code>config.yaml</code>）的 <code>providers</code> / <code>models</code> / <code>defaultModel</code> / <code>roles</code> 配置多模型，<code>apiKeyEnv</code> 引用环境变量。任务 <code>team[]</code> 中 <code>kind=agent</code> 的 <code>assignee</code> 覆盖 actor 名称，<code>modelId</code> 覆盖模型并自动补默认 provider。</span></li>
 			<li><span class="n teal">2</span><span><b>流水线顺序</b>：<code>runTeamPipeline</code> 默认按 <code>plan → coding → test → reviewer</code> 依次运行；任务 <code>team</code> 含可识别角色时按此顺序筛选，<code>roles</code> 可显式指定（支持 <code>research</code>）。</span></li>
 			<li><span class="n">3</span><span><b>上下文装配</b>：每个角色共享任务卡、协作记录（Memo 正文 / Submission / Review）、上下文地图、项目说明与概览、Research 附件；后一角色读取前一角色写回的结果。</span></li>
 			<li><span class="n g">4</span><span><b>写回结果</b>：plan / test / research 输出 Memo；coding 写入的文件自动汇总成 Submission（hash / machine / note）；reviewer 解析「评分：X/5」（无法解析回退 3 分）并写入 <code>detail</code> 类型 Review。</span></li>
@@ -999,7 +999,7 @@
 			<!-- 底部安全提示 -->
 			<rect class="soft-terra" x="36" y="494" width="1368" height="66" rx="10"></rect>
 			<text class="gl-terra" x="56" y="520">安全边界</text>
-			<text class="s" x="140" y="520">Token 明文只在创建时展示一次；写入 model-config.txt / 环境变量的模型密钥仅服务端读取，不进入浏览器构建产物，也不提交仓库。</text>
+			<text class="s" x="140" y="520">Token 明文只在创建时展示一次；config.yml / config.yaml / 环境变量中的模型密钥仅服务端读取，不进入浏览器构建产物，也不提交仓库。</text>
 			<text class="s" x="56" y="544">泄露 Token 立即吊销；工作区 owner / admin 可在管理中查看与吊销 Agent Token；实例管理员可跨工作区应对 Agent Fleet 应急吊销并写入审计日志。</text>
 		</svg>
 

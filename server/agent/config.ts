@@ -46,9 +46,15 @@ export const DEFAULT_AGENT_MODELS: Record<AgentRole, string> = {
   research: DEFAULT_AGENT_MODEL,
 }
 
-/** 启动时由 model-config.txt 解析出的全局默认模型 / provider（null 表示未覆盖）。 */
+/** 启动时由 config.yml / config.yaml / model-config.txt 解析出的全局默认模型 / provider（null 表示未覆盖）。 */
 let configuredDefaultModel: string | null = null
 let configuredDefaultProvider: string | null = null
+
+/** 启动时由 config.yml / config.yaml 解析出的角色模型映射（省略的角色回退默认模型）。 */
+let configuredRoleModels: Partial<Record<AgentRole, string>> = {}
+
+/** 启动时由 config.yml / config.yaml 声明的可用 provider 列表（供 Task.team 模型校验）。 */
+let configuredModelProviders: string[] = []
 
 /** 设置全局默认模型（供 modelConfig.ts 调用）。 */
 export function setConfiguredDefaultModel(model: string | null): void {
@@ -68,6 +74,32 @@ export function setConfiguredDefaultProvider(provider: string | null): void {
 /** 当前全局默认 provider 覆盖（null 表示未设置）。 */
 export function getConfiguredDefaultProvider(): string | null {
   return configuredDefaultProvider
+}
+
+/** 设置配置文件中的角色模型映射。 */
+export function setConfiguredRoleModels(models: Partial<Record<AgentRole, string>>): void {
+  configuredRoleModels = { ...models }
+}
+
+/** 读取配置文件中的角色模型映射。 */
+export function getConfiguredRoleModels(): Partial<Record<AgentRole, string>> {
+  return { ...configuredRoleModels }
+}
+
+/** 设置配置文件声明的可用 provider（小写去重）。 */
+export function setConfiguredModelProviders(providers: readonly string[]): void {
+  configuredModelProviders = [
+    ...new Set(
+      providers
+        .map((provider) => provider.trim().toLowerCase())
+        .filter((provider) => provider.length > 0),
+    ),
+  ]
+}
+
+/** 读取配置文件声明的可用 provider。 */
+export function getConfiguredModelProviders(): readonly string[] {
+  return configuredModelProviders
 }
 
 /** 角色模型的环境变量覆盖键。 */
@@ -239,7 +271,11 @@ export function isAgentRole(value: string): value is AgentRole {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(AGENT_ROLES, value)
 }
 
-/** 解析角色模型：显式覆盖 > 角色环境变量 > 全局环境变量 > model-config.txt > 默认模型。 */
+/**
+ * 解析角色模型：
+ * 显式覆盖 > 角色环境变量 > 全局环境变量 > config.yml 的 roles.<role> > config.yml 的 defaultModel
+ * > 旧版 model-config.txt > 内置默认模型。
+ */
 export function resolveAgentModel(role: AgentRole, override?: string | null): string {
   const explicit = override?.trim()
   if (explicit) return explicit
@@ -247,6 +283,8 @@ export function resolveAgentModel(role: AgentRole, override?: string | null): st
   if (fromEnv) return fromEnv
   const fromGlobalEnv = process.env.WORKING_PLANE_AGENT_MODEL?.trim()
   if (fromGlobalEnv) return fromGlobalEnv
+  const fromConfigRole = configuredRoleModels[role]
+  if (fromConfigRole !== undefined && fromConfigRole.length > 0) return fromConfigRole
   if (configuredDefaultModel !== null) return configuredDefaultModel
   return DEFAULT_AGENT_MODELS[role]
 }
