@@ -499,7 +499,7 @@ export function ProjectPage() {
                 onOpenForms={() => switchTab('forms')}
               />
             ) : (
-              <section className="mt-2 min-h-0 flex-1 overflow-x-auto px-5 pb-4">
+              <section className="board-scroll mt-2 min-h-0 flex-1 overflow-x-auto px-5 pb-4">
                 <div className="flex h-full gap-3">
                   {COLUMNS.map((column) => {
                     const columnTasks = groups[column.status]
@@ -540,7 +540,7 @@ export function ProjectPage() {
                             {columnTasks.length}
                           </span>
                         </div>
-                        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-0.5 pb-2">
+                        <div className="board-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-0.5 pr-2 pb-2 pl-0.5">
                           {column.status === 'open' && (
                             <button
                               type="button"

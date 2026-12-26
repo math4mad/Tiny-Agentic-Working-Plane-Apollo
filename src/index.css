@@ -397,4 +397,40 @@
   *::-webkit-scrollbar-thumb:hover {
     background: color-mix(in oklch, var(--foreground) 26%, transparent);
   }
+
+  /* 看板面板滚动条：极细、半透明、悬停才加深，轨道上下留白并避开卡片边缘。 */
+  .board-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 12%, transparent) transparent;
+    overscroll-behavior: contain;
+  }
+
+  .board-scroll::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  .board-scroll::-webkit-scrollbar-track {
+    background: transparent;
+    margin-block: 6px;
+  }
+
+  .board-scroll::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  .board-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in oklch, var(--foreground) 12%, transparent);
+    transition: background-color 0.18s ease;
+  }
+
+  .board-scroll:hover::-webkit-scrollbar-thumb,
+  .board-scroll:focus-within::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--foreground) 26%, transparent);
+  }
+
+  .board-scroll::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--foreground) 38%, transparent);
+  }
 }
