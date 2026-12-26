@@ -67,7 +67,7 @@ export function ChatAgentStatus({ projectId }: ChatAgentStatusProps) {
 
   return (
     <div
-      className="flex h-6 shrink-0 items-center gap-1.5 px-4 text-[10.5px] text-muted-foreground"
+      className="flex min-w-0 flex-1 items-center gap-1.5 text-[10.5px] text-muted-foreground"
       aria-live="polite"
     >
       <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass)} />

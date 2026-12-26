@@ -12,7 +12,6 @@ import {
 } from 'lucide-react'
 import { TaskDetail } from '@/components/TaskDetail'
 import { COLUMNS, DONE_PREVIEW, KanbanCard, ProgressRing, Stat } from '@/components/project/ProjectBoardParts'
-import { ChatSessionControls } from '@/components/project/chat/ChatSessionControls'
 import { ProjectTabBar } from '@/components/project/ProjectTabBar'
 
 // 项目页签面板按需加载：降低首屏主包体积，切换页签时再拉取对应 chunk。
@@ -423,7 +422,6 @@ export function ProjectPage() {
           onRemove={removeVisibleTab}
           onMove={moveTab}
           onReorder={reorderTabs}
-          rightSlot={tab === 'chat' ? <ChatSessionControls projectId={projectId} /> : undefined}
         />
 
         {writeError !== null && (

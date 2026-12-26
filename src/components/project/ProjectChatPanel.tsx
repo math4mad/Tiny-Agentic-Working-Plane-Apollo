@@ -26,6 +26,7 @@ import {
 import { AGENT_ROLES_QUERY } from '@/apollo/agentRuntimeGraphql'
 import { ChatAgentStatus } from '@/components/project/chat/ChatAgentStatus'
 import { ChatComposer } from '@/components/project/chat/ChatComposer'
+import { ChatSessionControls } from '@/components/project/chat/ChatSessionControls'
 import { ChatMessageItem } from '@/components/project/chat/ChatMessageItem'
 import { ChatTaskRail, type ChatRailTab } from '@/components/project/chat/ChatTaskRail'
 import { ChatTerminalPanel } from '@/components/project/chat/ChatTerminalPanel'
@@ -367,7 +368,10 @@ export function ProjectChatPanel({
             onShowTasks={() => setRailTab('tasks')}
           />
 
-          <ChatAgentStatus projectId={project.id} />
+          <div className="flex h-7 shrink-0 items-center gap-2 px-4 text-[10.5px] text-muted-foreground">
+            <ChatSessionControls projectId={project.id} />
+            <ChatAgentStatus projectId={project.id} />
+          </div>
 
           <ChatTerminalPanel
             logs={chat.logs}

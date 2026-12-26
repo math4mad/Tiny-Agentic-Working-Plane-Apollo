@@ -1,7 +1,8 @@
 /**
- * Chat 页签顶部会话控制条：角色选择、模型 / 运行状态与刷新。
+ * Chat 左下角会话控制条：角色 / 专家选择与刷新。
  *
- * 放在项目页签栏右侧（ProjectTabBar 的 rightSlot），避免 Chat 视图再叠一层独立 Header。
+ * 位于输入区下方、Agent 状态描述与 Terminal / Logs 状态栏同一区域，
+ * 不再占用顶部页签栏横向空间，避免挤压页签滚动条引起画面跳动。
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useQuery } from '@apollo/client/react'
@@ -55,7 +56,7 @@ export interface ChatSessionControlsProps {
   projectId: string
 }
 
-/** 折叠进页签栏右侧的 Chat 会话控制条。 */
+/** Chat 会话控制条（底部左侧）。 */
 export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
   const { t } = useT()
   const workspaceId = useAppSelector(selectWorkspaceId)
@@ -118,7 +119,7 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="flex shrink-0 items-center gap-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -132,7 +133,7 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
             <ChevronDown className="size-3 text-muted-foreground" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuContent align="start" className="w-80">
           <DropdownMenuLabel>{t('Agent 角色')}</DropdownMenuLabel>
           {roles.length === 0 && (
             <DropdownMenuItem disabled>
