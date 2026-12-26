@@ -17,8 +17,11 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: '文档',
     links: [
+      { label: 'llms.txt · Agent 索引', href: './llms.txt' },
       { label: 'README', href: './README.md' },
       { label: '项目文档', href: './docs/README.md' },
+      { label: '架构总览', href: './docs/architecture.md' },
+      { label: 'Agent 接入指南', href: './docs/agent-guide.md' },
       { label: 'MCP 与 Agent', href: `${REPO_BLOB}/mcp/README.md` },
       { label: 'Agent Skill', href: `${REPO_BLOB}/skills/working-plane/SKILL.md` },
       { label: '部署指南', href: `${REPO_BLOB}/.agentworkingplane/Stage/deployment.md` },

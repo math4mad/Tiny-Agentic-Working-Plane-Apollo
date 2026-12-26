@@ -1,5 +1,32 @@
 # 项目文档
 
-- `docs/` 仅用于项目文档（如部署、架构、使用说明）。
-- Stage 阶段报告统一存放在 [`.agentworkingplane/Stage/`](../.agentworkingplane/Stage/)。
-- Research 调研报告统一存放在 [`.agentworkingplane/Research/`](../.agentworkingplane/Research/)（或在 Research 页签作为项目 `research` 附件管理）。
+本目录只存放**项目文档**（架构、Agent 接入、使用说明等），随站点构建发布为稳定 Markdown 直链：
+
+- Canonical site：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/>
+- 仓库：<https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo>
+
+## 文档索引
+
+- [项目主页](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/) — 站点首页（落地页、界面预览、快速开始）
+- [工作流图解](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html) — 静态 HTML + SVG：核心闭环、Task Card、Proposals 三分区、Agent Team 流水线、Agent Token 与 MCP、三张对照表
+- [Agent 入口索引 `llms.txt`](./../llms.txt) — 给外部 Agent 的入口：核心概念、常用工作流、约束与站点 Markdown 直链
+- [架构总览](./architecture.md) — B/S 拓扑、GraphQL API、数据模型与存储、多用户与工作区隔离、实时同步、Agent Runtime、MCP 通道、部署
+- [Agent 接入指南](./agent-guide.md) — Agent API Token 与 Scope、两条 MCP 通道、推荐工作流、错误处理、URI 与安全约定
+- [README](./../README.md) — 特性、快速开始、生产构建与运行、Apollo MCP Server、文档索引
+- [TypeDoc API 文档](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html) — 由 `src/` 源码生成的 API 参考（`docs/api/` 为生成物，不入库）
+
+## 仓库内的补充文档（GitHub 查看）
+
+- [mcp/README.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md) — Apollo MCP Server 配置、工具清单、Scope 权限与安全限制
+- [mcp/schema.graphql](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/schema.graphql) — 完整 GraphQL SDL（由 `server/graphql/schema.ts` 生成）
+- [skills/working-plane/SKILL.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/skills/working-plane/SKILL.md) — 可复制给外部 Agent 的 Skill 文件
+- [部署指南](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/deployment.md) — 单端口部署、环境变量、Docker、Nginx、Redis PubSub 多实例
+- [Stage 阶段报告](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/.agentworkingplane/Stage) — 各 Step 的实现与评估记录
+- [Research 调研报告](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/.agentworkingplane/Research) — 调研与选型报告
+
+## 目录约定
+
+- `docs/` 仅用于项目文档，构建站点时 `docs/*.md` 会复制到 `site/dist/docs/`，`README.md` 复制到 `site/dist/README.md`，根目录 `llms.txt` 复制到 `site/dist/llms.txt`。
+- Stage 阶段报告统一存放在 [`.agentworkingplane/Stage/`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/.agentworkingplane/Stage)（工作区数据目录内的 `Stage/*.md` 也会被应用读取）。
+- Research 调研报告存放在工作区数据目录的 `.agentworkingplane/Research/`，或作为项目 `research` 附件管理。
+- TypeDoc 生成物位于 `docs/api/`，不入库；站点构建（`pnpm site:build`）自动生成并复制到 `site/dist/api/`。

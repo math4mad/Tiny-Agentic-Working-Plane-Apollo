@@ -31,7 +31,7 @@ pnpm start           # 单端口 http://127.0.0.1:4000/ （可用 HOST/PORT 覆�
 - 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DATA_DIR`、`WORKING_PLANE_DIST`、`REDIS_URL`
 - 数据目录隔离：默认数据目录为 `<WORKING_PLANE_ROOT>/.agentworkingplane`；可设置 `WORKING_PLANE_DATA_DIR=/absolute/path`（或在 `~/.agentworking-plane/server.json` 写入 `{"dataDir":"/absolute/path"}`）将运行数据放到仓库外。切换后如需保留现有任务 / 附件 / Stage / Research 数据，可将原 `.agentworkingplane/` 内容复制到新的数据目录。
 - 健康检查：`GET /health`
-- 部署说明（Docker / Nginx / 多实例）：[`.agentworkingplane/Stage/deployment.md`](./.agentworkingplane/Stage/deployment.md)
+- 部署说明（Docker / Nginx / 多实例）：[`.agentworkingplane/Stage/deployment.md`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/deployment.md)
 
 ## Apollo MCP Server（Agent）
 
@@ -42,30 +42,33 @@ WORKING_PLANE_AGENT_TOKEN="wp_agent_..." \
 # MCP Streamable HTTP: http://127.0.0.1:8001/mcp
 ```
 
-详见 [mcp/README.md](./mcp/README.md) 与 Agent Skill 文件 [skills/working-plane/SKILL.md](./skills/working-plane/SKILL.md)。
+详见 [mcp/README.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md) 与 Agent Skill 文件 [skills/working-plane/SKILL.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/skills/working-plane/SKILL.md)。
 Settings → Agent Connection 的「Agent 提示词」也可以直接复制带当前工作区信息的提示词给其他 Agent。
 
 ## 文档索引
 
-- [Step 1：可行性评测报告](./.agentworkingplane/Stage/step1-feasibility-report.md)
-- [Step 2：最小实现（Task/Team + Apollo）](./.agentworkingplane/Stage/step2-minimal-implementation.md)
-- [Step 3：Activity / Workspace / Repo + actor context](./.agentworkingplane/Stage/step3-graphql-coverage.md)
-- [Step 4：多用户基础（Cookie 会话 / 六字段 / 乐观锁 / 认领）](./.agentworkingplane/Stage/step4-multi-user.md)
-- [Step 5：实时同步（Subscriptions）](./.agentworkingplane/Stage/step5-realtime.md)
-- [Step 6：Agent API Token + Apollo MCP Server](./.agentworkingplane/Stage/step6-agent-mcp.md)
-- [Step 7：Agent 权限 Scope](./.agentworkingplane/Stage/step7-agent-scopes.md)
-- [Step 8：任务可见性 / 多工作区隔离](./.agentworkingplane/Stage/step8-workspace-isolation.md)
-- [Step 9：多实例 Redis PubSub](./.agentworkingplane/Stage/step9-redis-pubsub.md)
-- [Step 10：静态部署与打包](./.agentworkingplane/Stage/step10-deployment.md)
-- [Step 11：桌面端 TinyJS 桥退场](./.agentworkingplane/Stage/step11-tinyjs-retirement.md)
-- [Step 12：Area / Project 迁移到服务端 GraphQL](./.agentworkingplane/Stage/step12-projects-graphql.md)
-- [Step 13：按 Jira 模式收敛工作区模型](./.agentworkingplane/Stage/step13-jira-workspace-model.md)
-- [备选方案（暂不实施）：服务端常驻 pi Agent](./.agentworkingplane/Stage/backlog-resident-pi-agent.md)
-- [部署指南](./.agentworkingplane/Stage/deployment.md)
+- [llms.txt](./llms.txt)：Agent 入口索引（核心概念、工作流、MCP、站点 Markdown 直链）
+- [项目文档索引](./docs/README.md) · [架构总览](./docs/architecture.md) · [Agent 接入指南](./docs/agent-guide.md)
+- [工作流图解（站点静态页）](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html)
+- [Step 1：可行性评测报告](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step1-feasibility-report.md)
+- [Step 2：最小实现（Task/Team + Apollo）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step2-minimal-implementation.md)
+- [Step 3：Activity / Workspace / Repo + actor context](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step3-graphql-coverage.md)
+- [Step 4：多用户基础（Cookie 会话 / 六字段 / 乐观锁 / 认领）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step4-multi-user.md)
+- [Step 5：实时同步（Subscriptions）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step5-realtime.md)
+- [Step 6：Agent API Token + Apollo MCP Server](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step6-agent-mcp.md)
+- [Step 7：Agent 权限 Scope](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step7-agent-scopes.md)
+- [Step 8：任务可见性 / 多工作区隔离](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step8-workspace-isolation.md)
+- [Step 9：多实例 Redis PubSub](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step9-redis-pubsub.md)
+- [Step 10：静态部署与打包](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step10-deployment.md)
+- [Step 11：桌面端 TinyJS 桥退场](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step11-tinyjs-retirement.md)
+- [Step 12：Area / Project 迁移到服务端 GraphQL](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step12-projects-graphql.md)
+- [Step 13：按 Jira 模式收敛工作区模型](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step13-jira-workspace-model.md)
+- [备选方案（暂不实施）：服务端常驻 pi Agent](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/backlog-resident-pi-agent.md)
+- [部署指南](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/deployment.md)
 
 ## 项目主页（GitHub Pages）
 
-项目主页源码在 [`site/`](./site)，线上地址：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/>。站点使用 React 19 + Vite + Tailwind CSS，资源走相对路径以兼容 GitHub Pages 子路径；构建时先运行 TypeDoc 生成 `docs/api`，再复制到 `site/dist/api`，同时把 `README.md` 与 `docs/*.md` 发布为稳定 Markdown 直链（`llms.txt` 存在时一并复制）并写入 `.nojekyll`。`site/dist` 与 `docs/api` 均为生成物，不入库。
+项目主页源码在 [`site/`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/site)，线上地址：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/>（工作流图解：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html>，Agent 索引：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/llms.txt>）。站点使用 React 19 + Vite + Tailwind CSS，资源走相对路径以兼容 GitHub Pages 子路径；构建时先运行 TypeDoc 生成 `docs/api`，再复制到 `site/dist/api`，同时把 `llms.txt`、`README.md` 与 `docs/*.md` 发布为稳定 Markdown 直链并写入 `.nojekyll`。`site/dist` 与 `docs/api` 均为生成物，不入库。
 
 ```bash
 pnpm site:dev        # 本地开发主页: http://localhost:5180

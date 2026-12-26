@@ -1,4 +1,13 @@
-import { ArrowUpRight, BookOpen, Bot, Braces, FileText, Server, Waypoints } from 'lucide-react'
+import {
+  ArrowUpRight,
+  BookOpen,
+  Bot,
+  Braces,
+  FileText,
+  Server,
+  Sparkles,
+  Waypoints,
+} from 'lucide-react'
 import { Reveal } from '../components/Reveal'
 import { SectionHeading } from '../components/SectionHeading'
 import { GithubIcon } from '../components/GithubIcon'
@@ -21,6 +30,14 @@ const RESOURCES = [
     desc: '由 TypeDoc 从 src/ 的源码与 JSDoc 生成，随站点一起发布，覆盖领域模型、服务端与前端模块。',
     href: './api/index.html',
     linkLabel: '打开 API 文档',
+    local: true,
+  },
+  {
+    icon: Sparkles,
+    title: 'llms.txt · Agent 索引',
+    desc: '给外部 Agent 的入口索引：核心概念、Token 与 Scope、两条 MCP 通道、推荐工作流、约束与站点 Markdown 直链，按需取页。',
+    href: './llms.txt',
+    linkLabel: '打开 llms.txt',
     local: true,
   },
   {

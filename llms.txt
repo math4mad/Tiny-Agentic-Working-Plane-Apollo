@@ -1,0 +1,127 @@
+# Working Plane（Apollo B/S 重构版）
+
+> Working Plane is a browser/server multi-user (Human + Agent) collaboration workspace built with Apollo Server + Apollo Client + GraphQL Subscriptions (React 19 + TypeScript + Mastra Agent Runtime). It uses Task Cards as the unit of work and context handoff, Proposals to aggregate steps and progress, and Agent Teams / Apollo MCP Server to let humans and AI agents collaborate in real time.
+>
+> Canonical site: https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/ · Source: https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo · Docs are mostly Chinese with English API identifiers. Site build publishes this index plus Markdown copies of README and docs/ as stable direct links.
+>
+> Read this file first, then fetch only the Markdown pages relevant to the task. Never write secrets or tokens into tasks, notes, memos, Stage/Research files or this repository.
+
+## Start here
+
+- [Workflow diagrams (static page)](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html): five SVG diagrams + steps + comparison tables — core loop, Task Card lifecycle, Proposals aggregation and three-section view, Agent Team pipeline, Agent Token and MCP channels.
+- [Agent guide](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/agent-guide.md): how to obtain an Agent API Token, the 7 scopes, two MCP channels (Apollo MCP Server and `/agent-mcp`), recommended workflow, error handling, URIs and safety rules.
+- [Architecture overview](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/architecture.md): B/S topology, directory layout, GraphQL API, data model, file storage and concurrency, multi-user and workspace isolation, realtime subscriptions, Mastra Agent Runtime, MCP channels, deployment and known boundaries.
+- [README](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/README.md): features, quick start, production build/run, Apollo MCP Server startup, documentation index.
+- [Docs index](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/README.md): index of all project docs and repository-only references.
+- [Apollo MCP Server README](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md): config, full MCP tool table, scopes and security limits.
+- [Agent Skill file](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/skills/working-plane/SKILL.md): copy-pasteable skill for external agents using Apollo MCP Server tools or GraphQL.
+- [TypeDoc API](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html): generated API reference for `src/` (domain models, server/frontend modules).
+
+## Core concepts
+
+- **Task Card**: the unit of work and context handoff. Key fields: `title`, `notes` (Markdown prompt / context / acceptance criteria), `status` (`open` / `in_progress` / `review` / `completed`), `bucket` (`inbox` / `today` / `anytime` / `someday` / `pending`), `priority`, `projectId`, `proposalId`, `dueDate`, `tags`, `pinned`, `team[]`, `assigneeId`, `reporterId`, `blockedBy`, `blockers` (derived), `claimedBy` / `claimedAt` (30-minute TTL), `version` (optimistic lock via `expectedVersion`), `visibility` (`workspace` / `private`), `visibleUserIds`.
+- **Proposal**: aggregation card holding only `title`, `goal`, `status` (`backlog` / `drafting` / `active` / `done` / `archived`) and `version`. Tasks attach via `proposalId` (one proposal per task); progress (`proposalProgress`: `total / todo / inProgress / review / done / percent`) is derived from linked tasks, never stored as counters.
+- **Proposals page (three sections)**: 进行中 (active / drafting, or no tasks) → 长期 (`backlog` and not all tasks done) → 所有 task 完成 (all linked tasks `completed` with at least one task, or status `done` / `archived`). Only 进行中 is expanded by default; the other sections and each proposal card's task list are collapsed by default. Deep link `?tab=proposals&proposal=<id>` auto-expands the section and scrolls to the card.
+- **Team roles**: `team: [{ role, assignee, kind: 'human' | 'agent', modelId }]`, up to 12 roles per task. Suggested names `plan` / `worker` / `reviewer`; server Agent roles are `plan`, `coding`, `test`, `reviewer`, `research`. Default pipeline: `plan → coding → test → reviewer`.
+- **Agent Team (server Mastra Runtime)**: runs inside the same Node process. `runAgent` / `runPlanAgent` / `runTeamPipeline` (GraphQL), Chat view, or MCP tools `ask_*_agent` / `run_team_pipeline`. Writes back: plan / test / research → Memo; coding → Memo + Submission; reviewer → `detail` Review with rating 1–5 parsed from「评分：X/5」. Streams `agentRunEvent` (`started` / `delta` / `completed` / `failed` / `cancelled`); cancel via `cancelAgentRun`.
+- **Activity**: Memo (Markdown body on disk + metadata), Submission (`hash`, `machine`, `note`), Review (`rating` 1–5, `kind`: `short` | `detail`). Each record carries an `actor` (`kind: human | agent`, `name`, `modelId`) and a stable `workingplane://` URI. Writing a file via the coding role auto-generates a Submission.
+- **Workspace / multi-user**: username + password + HTTP-only Cookie session (`wp_session`); workspaces have isolated data directories and member lists with roles `owner` / `admin` / `member`; workspace selected via cookie `wp_workspace`, header `x-working-plane-workspace`, or the Agent token binding. Instance governance covers user roles, disabling/force logout, registration policy, audit logs, cross-workspace Agent Fleet token revocation and workspace Agent policy.
+- **Agent API Token**: `wp_agent_...` plaintext shown once; only SHA-256 hash stored, isolated per workspace. 7 scopes: `TASKS_READ`, `TASKS_WRITE`, `ACTIVITY_READ`, `ACTIVITY_WRITE`, `WORKSPACE_READ`, `WORKSPACE_WRITE`, `REPO_READ`. Omitted scopes default to all 7. Missing scope returns `FORBIDDEN` with `extensions.requiredScope`. Token management, user management and switching workspaces are Human-only.
+- **MCP channels**: (A) Apollo MCP Server `http://127.0.0.1:8001/mcp` (Streamable HTTP, `mcp/apollo-mcp.yaml` + `mcp/operations/*.graphql`, token injected via `WORKING_PLANE_AGENT_TOKEN`); (B) server Agent MCP `POST /agent-mcp` (Mastra MCPServer in the same Node process) exposing `ask_plan_agent`, `ask_coding_agent`, `ask_test_agent`, `ask_reviewer_agent`, `ask_research_agent`, `run_team_pipeline`.
+- **Realtime**: Apollo Client `GraphQLWsLink` + `graphql-ws` over `WS /graphql`; in-process PubSub by default, Redis PubSub when `REDIS_URL` is set. Subscriptions: `taskStatusChanged`, `activityChanged`, `agentRunEvent`. External status hooks via `WORKING_PLANE_TASK_HOOK_URLS`.
+- **Stage / Research**: Stage reports live in `.agentworkingplane/Stage/*.md` (read via `stages` / `stageBody` with `REPO_READ`); Research reports live in `.agentworkingplane/Research/*.md` or as project attachments `kind: "research"` (uploaded via GraphQL multipart `uploadAttachment`, listed via `attachments` / MCP `ListAttachments`, read via `researchReport` / `researchBody` / MCP `GetResearch`). `docs/` is only for project documentation.
+- **URIs and deep links**: Task `workingplane://workspace/<workspaceId>/task/<taskId>`; Proposal `workingplane://workspace/<workspaceId>/proposal/<proposalId>`; activity `workingplane://workspace/<workspaceId>/task/<taskId>/<memo|submission|review>/<id>`; Research `workingplane://workspace/<workspaceId>/research/<researchId>`. Web: `/projects/<projectId>?tab=proposals&proposal=<id>`, `/projects/<projectId>?tab=research&research=<id>`, `/projects/<projectId>?task=<taskId>`, views `/today`, `/inbox`, `/upcoming`, `/anytime`, `/someday`, `/pending`, `/logbook`.
+
+## Documentation (site Markdown direct links)
+
+- [docs/agent-guide.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/agent-guide.md) — Agent Token, scopes, both MCP channels, recommended workflow, error table, URIs, safety conventions.
+- [docs/architecture.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/architecture.md) — B/S topology, modules, GraphQL API, data model, storage/concurrency, multi-user & permissions, realtime, Agent Runtime, MCP, deployment, boundaries.
+- [docs/README.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/README.md) — docs index and repository-only references.
+- [README.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/README.md) — features, quick start, production build, Apollo MCP Server, docs index, project site build.
+- [workflow.html](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html) — offline-printable workflow diagrams and comparison tables.
+- [api/index.html](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html) — TypeDoc API reference generated from `src/`.
+
+## Agent workflows (summary; details in docs/agent-guide.md and skills/working-plane/SKILL.md)
+
+1. **Orient**: `ListWorkspaceOrg` → `ListTasks` / `GetTask`; search existing tasks and proposals before creating duplicates.
+2. **Create work**: `CreateProposal` for a multi-step goal; `CreateTask` one call can carry the task card (`title`, `notes`), `team`, `projectId`, `proposalId`, `priority`, `dueDate`, `blockedBy`, `visibility`.
+3. **Claim & concurrency**: `ClaimTask(id)` moves `open` → `in_progress`; claims expire after 30 minutes of inactivity; `ReleaseTask(id)` releases your own claim. Always pass `expectedVersion` on `UpdateTask`; on version conflict re-read, merge, retry.
+4. **Run Agent Team**: `RunAgent` / `RunTeamPipeline` (or MCP `ask_*_agent` / `run_team_pipeline`, or Chat view) runs server-side roles which write Memo / Submission / Review back to the task; subscribe to `agentRunEvent` for streaming output.
+5. **External Agent via MCP**: start Apollo MCP Server with `WORKING_PLANE_AGENT_TOKEN`; call `ListTasks` → `GetTask` → `ClaimTask` → `CreateMemo` / `CreateSubmission` → `SubmitTaskForReview` (`status: review`) and wait for human / reviewer acceptance.
+6. **Review & finish**: reviewer writes `CreateReview` (`rating` 1–5, `short` or `detail`); after approval `UpdateTask` sets `completed` (records `completedAt`), or reviewers complete `review → completed`. Proposal progress and section classification update automatically.
+7. **Stage / Research**: write `.agentworkingplane/Stage/<name>.md` or `.agentworkingplane/Research/<name>.md` (Markdown only) or upload project attachments (`kind: stage | research`); reference them by stable URI so later Agent runs can reuse them as context.
+8. **Multi-user collaboration**: share a workspace as owner / admin / member; tasks default to workspace visibility or `private` for participants only; realtime subscriptions keep board, list, proposals and Chat in sync.
+
+## MCP & Agent Token quick reference
+
+- Create token: page **Settings → Agent Connection → Agent API Token**, or GraphQL mutation `createAgentToken(input: { name, modelId, description?, scopes? }) { token agent { id name } }` with a Human session cookie. `agents` lists tokens; `revokeAgentToken(id)` revokes.
+- Apollo MCP Server startup (placeholder token, never commit a real one):
+
+```bash
+pnpm dev:server   # GraphQL + WS: http://127.0.0.1:4000/graphql
+WORKING_PLANE_AGENT_TOKEN="wp_agent_..." \
+  ~/.rover/bin/apollo-mcp-server-v2.1.0 mcp/apollo-mcp.yaml
+# MCP Streamable HTTP: http://127.0.0.1:8001/mcp
+```
+
+- Direct GraphQL: `POST http://127.0.0.1:4000/graphql` with `Authorization: Bearer wp_agent_...`.
+- Server Agent MCP: `POST http://127.0.0.1:4000/agent-mcp` (same port as the app) with `Authorization: Bearer wp_agent_...`; tools require `TASKS_WRITE + ACTIVITY_WRITE` and task visibility.
+- Apollo MCP Server tool names come from `mcp/operations/*.graphql`, e.g. `ListTasks`, `GetTask`, `GetActivity`, `ReadMemoBody`, `ReadReviewBody`, `CreateTask`, `UpdateTask`, `ClaimTask`, `ReleaseTask`, `SubmitTaskForReview`, `UpdateProjectOverview`, `ListProposals`, `GetProposal`, `CreateProposal`, `UpdateProposal`, `DeleteProposal`, `DeleteTask`, `CreateMemo`, `CreateSubmission`, `CreateReview`, `DeleteActivity`, `ListAttachments`, `DeleteAttachment`, `ListResearchReports`, `GetResearch`, `CreateProject`, `CreateArea`, `ListWorkspaceOrg`, `AgentRoles`, `AgentRuns`, `AgentRunTrace`, `RunAgent`, `RunPlanAgent`, `RunTeamPipeline`, `CancelAgentRun`. Full authoritative list: `mcp/operations/` and `mcp/README.md`.
+- Error handling: `UNAUTHENTICATED` → get a valid token; `FORBIDDEN` + `requiredScope` → ask Human for the missing scope; `任务版本冲突` → re-read and retry; `任务不存在或无权访问` → private task not visible to the Agent.
+
+## Development and verification commands (Working Plane repository itself)
+
+```bash
+pnpm install
+pnpm dev:server      # GraphQL + WS: http://127.0.0.1:4000/graphql
+pnpm dev             # frontend: http://127.0.0.1:5173
+pnpm check           # typecheck + lint + vitest + check:runtime
+pnpm build           # dist/ (web) + dist-server/index.mjs (server bundle)
+pnpm start           # single port http://127.0.0.1:4000/
+pnpm run docs        # TypeDoc -> docs/api (note: pnpm docs is intercepted by pnpm itself)
+pnpm site:typecheck  # site TypeScript check
+pnpm site:build      # pnpm run docs + site typecheck + Vite build -> site/dist
+pnpm site:preview    # preview site/dist: http://localhost:4180
+pnpm site:dev        # site dev server: http://localhost:5180
+```
+
+- GitHub Pages: `push main` (touching `site/**`, `llms.txt`, `README.md`, `docs/**/*.md`, `src/**`, `tsconfig.app.json`, `typedoc.json`, `scripts/typedoc-*.mjs`, `assets/**`, `package.json`, `pnpm-lock.yaml`, `.github/workflows/pages.yml`) or `workflow_dispatch` runs `.github/workflows/pages.yml`: `pnpm install --frozen-lockfile` → `pnpm site:build` → `peaceiris/actions-gh-pages@v4` publishes `site/dist` to `gh-pages` (force orphan). Pages serves `gh-pages` `/`.
+- Site build artifacts `site/dist` and `docs/api` are generated and gitignored; never commit them. The site build plugin copies `README.md` and `docs/*.md` to `site/dist/`, `llms.txt` to `site/dist/llms.txt`, `docs/api` to `site/dist/api/`, and writes `.nojekyll`. Site assets use relative paths (`base: './'`) for the GitHub Pages subpath.
+- Do not edit `.agentworkingplane/tasks.json` / `proposals.json` directly while the server runs; use GraphQL / MCP or server modules via scripts. Runtime data under `.agentworkingplane/` (except tracked `Stage/` and `Research/` reports) is gitignored.
+- Model keys (`model-config.txt`, `OPENCODE_API_KEY`, `DEEPSEEK_API_KEY`, etc.) are server-side only and must never enter the repository, browser bundle or Agent outputs.
+
+## Repository layout
+
+```text
+server/                      Node B/S server (Apollo Server, graphql-ws, storage, auth, workspaces, Mastra Agent runtime, MCP routes)
+src/                         Frontend (React 19, TanStack Router, Redux UI state, Apollo Client, domain pure functions)
+mcp/                         Apollo MCP Server config, schema.graphql, operations/*.graphql
+skills/working-plane/        Agent Skill for external MCP agents
+site/                        Project site (React + Vite + Tailwind landing page, workflow.html, build outputs gitignored)
+docs/                        Project docs (README index, architecture.md, agent-guide.md); docs/api is generated
+tests/                       Vitest unit tests
+.agentworkingplane/Stage/    Stage reports (tracked); .agentworkingplane/Research/ research reports (tracked)
+dist/, dist-server/          Build outputs (gitignored)
+pnpm-lock.yaml               pnpm lockfile (CI uses --frozen-lockfile; Dockerfile installs pnpm@12.21.0)
+```
+
+## Guardrails
+
+- Never write secrets, tokens, passwords or model API keys into tasks, notes, memos, submissions, reviews, Stage/Research files, docs, or git commits.
+- Treat Agent Tokens as secrets: plaintext is returned once; if leaked, revoke immediately; prefer minimal scopes.
+- Respect human review: submit work for review (`SubmitTaskForReview` / `UpdateTask status: review`) and wait for acceptance; do not skip the review gate silently.
+- Stay within the token's workspace and task visibility; do not try to read or write other workspaces or server filesystem paths.
+- Use `expectedVersion` for task updates and re-read after conflicts; avoid replaying whole write scripts after a timeout.
+- Only reference real files, tools and commands. When in doubt, read `mcp/README.md`, `mcp/schema.graphql`, `docs/architecture.md`, `docs/agent-guide.md` and the source code.
+
+## Source and canonical URLs
+
+- Repository: https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo
+- Project site: https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/
+- This file on the site: https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/llms.txt
+- Workflow diagrams: https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html
+- Agent guide (Markdown): https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/agent-guide.md
+- Architecture (Markdown): https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/architecture.md
+- MCP README: https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md
+- Stage reports: https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/.agentworkingplane/Stage
+- Research reports: https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/.agentworkingplane/Research

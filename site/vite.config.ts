@@ -32,11 +32,18 @@ function publishDocs(): Plugin {
       }
       cpSync(apiDir, path.join(outDir, 'api'), { recursive: true })
 
+      // llms.txt 是外部 Agent 的入口索引，README 是首页资源链接；缺了直接失败，避免发布断链。
       const llms = path.join(REPO_ROOT, 'llms.txt')
-      if (existsSync(llms)) cpSync(llms, path.join(outDir, 'llms.txt'))
+      if (!existsSync(llms)) {
+        throw new Error('根目录 llms.txt 不存在：站点资源区链接了 ./llms.txt，请先补全 Agent 入口索引')
+      }
+      cpSync(llms, path.join(outDir, 'llms.txt'))
 
       const readme = path.join(REPO_ROOT, 'README.md')
-      if (existsSync(readme)) cpSync(readme, path.join(outDir, 'README.md'))
+      if (!existsSync(readme)) {
+        throw new Error('根目录 README.md 不存在：站点资源区链接了 ./README.md')
+      }
+      cpSync(readme, path.join(outDir, 'README.md'))
 
       const docsDir = path.join(REPO_ROOT, 'docs')
       const docsOut = path.join(outDir, 'docs')
