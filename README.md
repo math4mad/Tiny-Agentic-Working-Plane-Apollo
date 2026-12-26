@@ -74,3 +74,5 @@ docs/              项目文档（预留，入口 docs/README.md；不再存放 
 dist/              前端构建产物（pnpm build:web）
 dist-server/       服务端单文件包（pnpm build:server）
 ```
+
+> `.agentworkingplane/` 下的运行时数据（任务、活动、附件、Memo、Review、索引与 context-map 等）默认被 `.gitignore` 忽略，本地保留、不随仓库提交；仅 `Stage/` 与 `Research/` 报告目录纳入版本管理。
