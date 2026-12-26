@@ -647,6 +647,19 @@
       "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
       "note": "Board 快速添加：项目 Board 视图顶部与待办列「添加任务」改为直接打开快速添加弹窗（不再跳转 Forms 页签）；TaskFormDialog 新增 quick 模式，两列布局（设置 / 备注与备忘录），隐藏提交信息、评论、时间轴、Snapshot 及空内容区块，并补充中英文案。typecheck/build 通过。git commit 75a88a6",
       "createdAt": "2026-12-26T00:44:17.812Z"
+    },
+    {
+      "id": "6853d4d5-ab19-484c-9442-773bf6346f10",
+      "taskId": "c4b24793-9804-48bf-a1df-8da1dad9b11b",
+      "actor": {
+        "kind": "agent",
+        "name": "opencode-agent",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:aa20cebd69416e722c3a1c1e877974660c6d6bf55aabeb0a5599ceddb6aa0cf6",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "快速任务弹窗样式改进：标题提升为顶部通栏主视觉并加项目/状态/优先级/到期日上下文胶囊；两列布局减弱边框、备忘录默认折叠；下拉框统一向下箭头+图标/色点；项目全宽与完整名称提示；到期日快捷 chips（今天/明天/本周）；标签改为 Chip 输入（回车/逗号确认、建议标签）；Markdown 编辑器去除横向滚动条并前置格式工具栏；底部固定操作栏新增 ⌘/Ctrl+Enter 提示、空标题禁用与「创建并继续添加」；补充中英文案。typecheck/build 通过。git commit a56513d",
+      "createdAt": "2026-12-26T01:14:29.403Z"
     }
   ],
   "reviews": [
