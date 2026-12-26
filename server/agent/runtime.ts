@@ -16,9 +16,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { Agent } from '@mastra/core/agent'
 import type { Memo, Review, Submission } from '../../src/domain/activity'
+import type { Expert } from '../../src/domain/expert'
 import type { Task } from '../../src/domain/task'
 import type { Project } from '../../src/domain/workspace'
 import { createMemo, createReview, createSubmission } from '../activity'
+import { getExpertById } from '../experts'
 import { getDataDir, workspaceInfo } from '../storage'
 import { recordModelUsage, type ModelUsageInput } from '../usage'
 import { getTask } from '../tasks'
@@ -31,6 +33,7 @@ import {
   type AgentContextStats,
 } from './context'
 import { emitAgentRunEvent, type AgentRunEventInput } from './events'
+import { applyExpertToResolvedAgent } from './expertRuntime'
 import { buildAgentFailureDiagnostics, sanitizeAgentError } from './failure'
 import { agentMemoryKeys, getWorkspaceMastra } from './mastraRuntime'
 import {
@@ -58,11 +61,15 @@ export interface RunAgentInput {
   extraInstructions?: string | null
   /** 若本次运行由重试创建，指向被重试的原 runId。 */
   previousRunId?: string | null
+  /** 可选：使用工作区专家配置运行（角色需与专家 baseRole 一致）。 */
+  expertId?: string | null
 }
 
 export interface RunPlanAgentInput {
   taskId: string
   extraInstructions?: string | null
+  /** 可选：使用 plan 基础角色的专家配置运行。 */
+  expertId?: string | null
 }
 
 export interface AgentRunResult {
@@ -218,9 +225,19 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
 
   const contextTaskId = task !== null ? task.id : `project:${project?.id ?? ''}`
   const baseRole = task !== null ? resolveAgentForTask(task, input.role) : resolveDefaultAgent(input.role)
+  let expert: Expert | null = null
+  if (input.expertId !== undefined && input.expertId !== null && input.expertId.length > 0) {
+    expert = await getExpertById(input.expertId)
+    if (expert === null) throw new Error('专家不存在或已被删除')
+    if (!expert.enabled) throw new Error('专家已停用，无法用于新的运行')
+    if (expert.baseRole !== input.role) {
+      throw new Error(`专家「${expert.name}」的基础角色为 ${expert.baseRole}，不能以 ${input.role} 运行`)
+    }
+  }
+  const expertAgent = applyExpertToResolvedAgent(baseRole, expert)
   // 工作区 Agent 策略（模型 allowlist / 角色开关 / 步数上限 / 审批）叠加到模板解析结果上。
   const workspacePolicy = await getWorkspaceAgentPolicy()
-  const effectiveConfig = resolveEffectiveAgentConfig(baseRole, workspacePolicy)
+  const effectiveConfig = resolveEffectiveAgentConfig(expertAgent, workspacePolicy)
   const role = effectiveConfig.definition
   const { workspaceId } = await workspaceInfo()
   const { resourceId, threadId } = agentMemoryKeys(workspaceId, contextTaskId, role.role)
@@ -323,6 +340,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     submissionId: null,
     reviewId: null,
     previousRunId: input.previousRunId ?? null,
+    expertId: expert?.id ?? null,
+    expertName: expert?.name ?? null,
     orphanedAt: null,
     roleTemplateVersion: effectiveConfig.roleTemplateVersion,
     modelSource: effectiveConfig.modelSource,
@@ -671,7 +690,12 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
 
 /** 兼容 Step A 的 plan 角色入口。 */
 export async function runPlanAgent(input: RunPlanAgentInput): Promise<AgentRunResult> {
-  return runAgent({ taskId: input.taskId, role: 'plan', extraInstructions: input.extraInstructions })
+  return runAgent({
+    taskId: input.taskId,
+    role: 'plan',
+    extraInstructions: input.extraInstructions,
+    expertId: input.expertId ?? null,
+  })
 }
 
 /** 一条 trace 中的 span 摘要。 */

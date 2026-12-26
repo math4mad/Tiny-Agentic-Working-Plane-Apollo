@@ -61,7 +61,7 @@ export interface WorkspaceAgentPolicyInput {
 /** 生效策略快照（写入 AgentRunRecord.policySnapshot）。 */
 export interface EffectivePolicySnapshot {
   roleTemplateVersion: string
-  modelSource: 'task_team' | 'workspace_policy' | 'instance_default'
+  modelSource: 'task_team' | 'expert' | 'workspace_policy' | 'instance_default'
   model: string
   maxSteps: number
   allowedModels: string[]
@@ -374,7 +374,15 @@ export function resolveEffectiveAgentConfig(
   let model = base.model
   let modelSource: EffectivePolicySnapshot['modelSource'] = 'instance_default'
 
-  if (base.hasTaskModelOverride === true) {
+  if (base.expertModelOverride === true) {
+    const normalized = validateTeamModelId(base.model)
+    if (normalized === null) throw new Error('专家模型标识不能为空')
+    if (allowed.length > 0 && !allowed.includes(normalized)) {
+      throw new Error(`模型「${normalized}」不在工作区模型 allowlist 中`)
+    }
+    model = normalized
+    modelSource = 'expert'
+  } else if (base.hasTaskModelOverride === true) {
     const normalized = validateTeamModelId(base.model)
     if (normalized === null) throw new Error('模型标识不能为空')
     if (allowed.length > 0 && !allowed.includes(normalized)) {

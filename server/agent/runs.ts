@@ -67,6 +67,9 @@ export interface AgentRunRecord {
   reviewId: string | null
   /** 若本运行由重试创建，指向原 runId；否则 null。 */
   previousRunId: string | null
+  /** 若本次运行使用专家配置，记录专家 id 与名称（旧记录为 null）。 */
+  expertId?: string | null
+  expertName?: string | null
   /** 服务重启后被标记为孤儿运行的时间；否则 null。 */
   orphanedAt: string | null
   /** 运行时生效的角色模板版本（旧记录为 null）。 */
@@ -201,6 +204,8 @@ export function normalizeAgentRunRecord(raw: unknown): AgentRunRecord | null {
     submissionId: strOrNull(item.submissionId),
     reviewId: strOrNull(item.reviewId),
     previousRunId: strOrNull(item.previousRunId),
+    expertId: strOrNull(item.expertId),
+    expertName: strOrNull(item.expertName),
     orphanedAt: strOrNull(item.orphanedAt),
     roleTemplateVersion: strOrNull(item.roleTemplateVersion),
     modelSource: strOrNull(item.modelSource),

@@ -28,6 +28,7 @@ export type SettingsSectionId =
   | 'appearance'
   | 'language'
   | 'workspace'
+  | 'experts'
   | 'agent'
   | 'usage'
   | 'instance'

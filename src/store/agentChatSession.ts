@@ -530,6 +530,19 @@ export function setChatRoleChoice(key: string, choice: ChatRoleChoice): void {
   updateState(session, { roleChoice: choice })
 }
 
+/** 选择 / 清除 Chat 会话使用的专家（Assistant）；运行中不允许切换。 */
+export function setChatExpertId(key: string, expertId: string | null): void {
+  const session = getOrCreateSession(key)
+  if (session.state.running) return
+  if (session.state.expertId === expertId) return
+  updateState(session, { expertId })
+  pushLog(
+    session,
+    'info',
+    expertId === null ? '已切回内置角色默认配置' : '已切换专家助手',
+  )
+}
+
 /** 清空错误提示。 */
 export function clearChatError(key: string): void {
   const session = getOrCreateSession(key)
@@ -577,6 +590,8 @@ export async function sendChatMessage(
     echoUser?: boolean
     /** 指定本次运行方式（重试历史失败时沿用原角色）。 */
     roleChoice?: ChatRoleChoice
+    /** 可选：显式指定专家 id（重试等场景）；省略时使用会话当前专家选择。 */
+    expertId?: string | null
     /** 只对指定任务运行（重试单条失败消息时使用）。 */
     taskIds?: string[]
     /** 强制项目直接对话（重试无任务卡消息时使用）。 */
@@ -599,6 +614,7 @@ export async function sendChatMessage(
   const trimmed = input.text.trim()
   const messageText = trimmed.length > 0 ? trimmed : input.fallbackText
   const roleChoice = input.roleChoice ?? session.state.roleChoice
+  const expertId = input.expertId !== undefined ? input.expertId : session.state.expertId
   const echoUser = input.echoUser !== false
   const taskTargets = targets.filter(
     (target): target is { kind: 'task'; id: string } => target.kind === 'task',
@@ -664,6 +680,7 @@ export async function sendChatMessage(
             const result = await runTeamPipeline({
               projectId: projectTargetId,
               extraInstructions: messageText,
+              expertId,
             })
             for (const run of result.runs) applyRunResult(session, run)
             pushLog(session, 'ok', `Team 流水线完成：${result.roles.join(' → ')}`)
@@ -672,6 +689,7 @@ export async function sendChatMessage(
               projectId: projectTargetId,
               role: roleChoice,
               extraInstructions: messageText,
+              expertId,
             })
             applyRunResult(session, result)
           }
@@ -679,6 +697,7 @@ export async function sendChatMessage(
           const result = await runTeamPipeline({
             taskId: targetId,
             extraInstructions: messageText,
+            expertId,
           })
           for (const run of result.runs) applyRunResult(session, run)
           pushLog(session, 'ok', `Team 流水线完成：${result.roles.join(' → ')}`)
@@ -687,6 +706,7 @@ export async function sendChatMessage(
             taskId: targetId,
             role: roleChoice,
             extraInstructions: messageText,
+            expertId,
           })
           applyRunResult(session, result)
         }

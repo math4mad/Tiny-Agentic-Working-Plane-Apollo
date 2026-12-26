@@ -3,10 +3,11 @@
  *
  * 放在项目页签栏右侧（ProjectTabBar 的 rightSlot），避免 Chat 视图再叠一层独立 Header。
  */
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useQuery } from '@apollo/client/react'
 import { Bot, Check, ChevronDown, RefreshCw } from 'lucide-react'
 import { AGENT_ROLES_QUERY } from '@/apollo/agentRuntimeGraphql'
+import { EXPERTS_QUERY } from '@/apollo/expertsGraphql'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -23,12 +24,27 @@ import { useAppSelector } from '@/store/hooks'
 import {
   getChatStore,
   reloadChatHistory,
+  setChatExpertId,
   setChatRoleChoice,
 } from '@/store/agentChatSession'
 import { selectWorkspaceId } from '@/store/workspaceSelectors'
 
 interface AgentRolesData {
   agentRoles: AgentRoleInfo[]
+}
+
+interface ExpertOption {
+  id: string
+  name: string
+  avatar: string
+  baseRole: string
+  model: string | null
+  enabled: boolean
+  canUse: boolean
+}
+
+interface ExpertsData {
+  experts: ExpertOption[]
 }
 
 /** 角色选项排序（与服务端 config.ts 一致）。 */
@@ -58,11 +74,46 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
       return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi)
     })
   }, [data])
-  const ready = roles.length > 0
+  const { data: expertsData, loading: expertsLoading } = useQuery<ExpertsData>(EXPERTS_QUERY, {
+    fetchPolicy: 'cache-first',
+  })
+  const experts = useMemo(
+    () => (expertsData?.experts ?? []).filter((expert) => expert.enabled && expert.canUse),
+    [expertsData],
+  )
   const selectedRole = roles.find((role) => role.role === chat.roleChoice) ?? null
+  const selectedExpert =
+    chat.expertId === null ? null : (experts.find((expert) => expert.id === chat.expertId) ?? null)
   const isTeam = chat.roleChoice === 'team'
-  const roleLabel = isTeam ? t('Team 流水线') : chat.roleChoice
-  const modelLabel = selectedRole?.model ?? (isTeam ? 'team pipeline' : null)
+  const ready = roles.length > 0
+  const roleLabel =
+    selectedExpert !== null
+      ? `${selectedExpert.avatar} ${selectedExpert.name}`
+      : isTeam
+        ? t('Team 流水线')
+        : chat.roleChoice
+  const modelLabel = selectedExpert?.model ?? selectedRole?.model ?? (isTeam ? 'team pipeline' : null)
+
+  useEffect(() => {
+    if (chat.running || expertsLoading) return
+    if (chat.expertId !== null && selectedExpert === null) {
+      setChatExpertId(sessionKey, null)
+    }
+  }, [chat.running, chat.expertId, expertsLoading, selectedExpert, sessionKey])
+
+  const chooseRole = (role: ChatRoleChoice): void => {
+    if (selectedExpert !== null && role !== 'team' && role !== selectedExpert.baseRole) {
+      setChatExpertId(sessionKey, null)
+    }
+    setChatRoleChoice(sessionKey, role)
+  }
+
+  const chooseExpert = (expert: ExpertOption | null): void => {
+    setChatExpertId(sessionKey, expert?.id ?? null)
+    if (expert !== null && chat.roleChoice !== 'team' && chat.roleChoice !== expert.baseRole) {
+      setChatRoleChoice(sessionKey, expert.baseRole as ChatRoleChoice)
+    }
+  }
   const statusDotClass = chat.running
     ? 'bg-amber-500 animate-pulse'
     : error !== null && error !== undefined
@@ -101,7 +152,7 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
           {roles.map((role) => (
             <DropdownMenuItem
               key={role.role}
-              onSelect={() => setChatRoleChoice(sessionKey, role.role)}
+              onSelect={() => chooseRole(role.role)}
               className="flex flex-col items-start gap-0.5"
             >
               <span className="flex w-full items-center gap-1.5 text-[12px] font-medium">
@@ -125,7 +176,7 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
           ))}
           {roles.length > 0 && <DropdownMenuSeparator />}
           <DropdownMenuItem
-            onSelect={() => setChatRoleChoice(sessionKey, 'team')}
+            onSelect={() => chooseRole('team')}
             className="flex flex-col items-start gap-0.5"
           >
             <span className="flex w-full items-center gap-1.5 text-[12px] font-medium">
@@ -136,6 +187,43 @@ export function ChatSessionControls({ projectId }: ChatSessionControlsProps) {
               {t('按任务 Team 配置或默认 plan → coding → test → reviewer 依次运行')}
             </span>
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>{t('专家助手')}</DropdownMenuLabel>
+          <DropdownMenuItem onSelect={() => chooseExpert(null)}>
+            <span className="flex w-full items-center gap-1.5 text-[11.5px]">
+              <span>{t('不使用专家')}</span>
+              {chat.expertId === null && <Check className="ml-auto size-3 text-primary" />}
+            </span>
+          </DropdownMenuItem>
+          {experts.length === 0 ? (
+            <DropdownMenuItem disabled>
+              {expertsLoading ? t('读取中') : t('暂无可用专家')}
+            </DropdownMenuItem>
+          ) : (
+            experts.map((expert) => (
+              <DropdownMenuItem
+                key={expert.id}
+                onSelect={() => chooseExpert(expert)}
+                className="flex flex-col items-start gap-0.5"
+              >
+                <span className="flex w-full items-center gap-1.5 text-[11.5px] font-medium">
+                  <span>{expert.avatar}</span>
+                  <span className="truncate">{expert.name}</span>
+                  <span className="font-mono text-[9.5px] font-normal text-muted-foreground">
+                    {expert.baseRole}
+                  </span>
+                  {chat.expertId === expert.id && (
+                    <Check className="ml-auto size-3 text-primary" />
+                  )}
+                </span>
+                {expert.model !== null && (
+                  <span className="font-mono text-[9.5px] font-normal text-muted-foreground">
+                    {expert.model}
+                  </span>
+                )}
+              </DropdownMenuItem>
+            ))
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

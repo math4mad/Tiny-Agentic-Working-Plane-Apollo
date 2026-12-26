@@ -80,6 +80,8 @@ export interface AgentRunRecord {
   submissionId: string | null
   reviewId: string | null
   previousRunId: string | null
+  expertId?: string | null
+  expertName?: string | null
   retriedBy: string[]
   retryable: boolean
   orphanedAt: string | null
@@ -216,6 +218,8 @@ export interface ChatLogLine {
 export interface AgentChatState {
   attachedTaskIds: string[]
   roleChoice: ChatRoleChoice
+  /** 可选：当前会话使用的专家（Assistant）id；null 表示使用内置角色默认配置。 */
+  expertId: string | null
   messages: ChatMessage[]
   logs: ChatLogLine[]
   running: boolean

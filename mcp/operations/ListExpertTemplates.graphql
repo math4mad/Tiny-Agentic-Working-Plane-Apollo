@@ -1,0 +1,20 @@
+query ListExpertTemplates {
+  expertTemplates {
+    id
+    name
+    description
+    category
+    icon
+    baseRole
+    job
+    tools
+    model
+    approvalPolicy
+    skills
+    permissions {
+      editRoles
+      useRoles
+    }
+    tags
+  }
+}

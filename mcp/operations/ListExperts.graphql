@@ -1,0 +1,30 @@
+query ListExperts {
+  experts {
+    id
+    name
+    avatar
+    description
+    job
+    baseRole
+    model
+    effort
+    tools
+    approvalPolicy
+    skills
+    defaultProjectId
+    defaultWorkdir
+    permissions {
+      editRoles
+      useRoles
+    }
+    canCallExpertIds
+    enabled
+    templateId
+    createdBy
+    createdAt
+    updatedAt
+    version
+    canEdit
+    canUse
+  }
+}

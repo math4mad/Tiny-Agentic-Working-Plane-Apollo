@@ -37,6 +37,7 @@ export function emptyState(): AgentChatState {
   return {
     attachedTaskIds: [],
     roleChoice: 'plan',
+    expertId: null,
     messages: [],
     logs: [],
     running: false,
@@ -71,6 +72,10 @@ export function hydrateState(session: PersistableChatSession): void {
     if (typeof record.roleChoice === 'string' && ROLE_CHOICES.includes(record.roleChoice as ChatRoleChoice)) {
       session.state.roleChoice = record.roleChoice as ChatRoleChoice
     }
+    session.state.expertId =
+      typeof record.expertId === 'string' && record.expertId.length > 0
+        ? record.expertId
+        : null
     if (Array.isArray(record.messages)) {
       const messages: ChatMessage[] = []
       for (const item of record.messages) {
@@ -129,6 +134,7 @@ function persistSession(session: PersistableChatSession): void {
     const payload = {
       attachedTaskIds: session.state.attachedTaskIds,
       roleChoice: session.state.roleChoice,
+      expertId: session.state.expertId,
       messages: session.state.messages.slice(-PERSIST_MESSAGES),
       logs: session.state.logs.slice(-PERSIST_LOGS),
     }

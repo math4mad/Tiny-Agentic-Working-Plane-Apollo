@@ -69,6 +69,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `GetActivity` — memos, submissions, reviews for a `taskId`.
 - `ListAttachments` / `DeleteAttachment` — project attachments list and delete (upload uses GraphQL multipart `uploadAttachment(projectId, file, kind)`; `kind: general | stage | research`). Stage and Research documents are `.md` attachments with `kind: "stage"` / `kind: "research"`; list them with `attachments(projectId, kind)`. Research attachments return a stable `researchUri` (`workingplane://workspace/<workspaceId>/research/<id>`).
 - `ListResearchReports` / `GetResearch` — 读取旧 Research 报告列表 / 按 id 读取研究报告元数据（兼容 Research 附件；返回稳定 `uri` 与 `bodyUrl`）。
+- `ListExperts` / `GetExpert` / `ListExpertTemplates` — 读取当前工作区可见的持久化专家（Assistant）配置与静态助手市场模板；`RunAgent` / `RunPlanAgent` / `RunTeamPipeline` 的 `input.expertId` 可选用专家配置。
 - `ReadMemoBody` / `ReadReviewBody` — Markdown body by activity `id`.
 
 ### Write
@@ -83,6 +84,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `ListProposals(projectId?)` / `GetProposal(id)` — 读取提案（含稳定 `uri`）
 - `CreateProposal(input: { projectId, title, goal?, status? })` / `UpdateProposal(input: { id, expectedVersion?, title?, goal?, status? })` / `DeleteProposal(id)` — 维护提案；任务归属通过 `UpdateTask(proposalId)` 设置
 - `ListResearchReports` / `GetResearch(id)` — 读取旧 Research 报告 / 研究报告元数据（兼容 Research 附件；含稳定 `uri` 与 `bodyUrl`）
+- 专家写操作（`CreateExpert` / `UpdateExpert` / `DeleteExpert` / `AddExpertFromTemplate`）仅限 Human 工作区所有者 / 管理员；Agent Token 调用返回 `FORBIDDEN`。
 
 ## 5. Recommended Workflow
 

@@ -143,6 +143,12 @@ roles:
 - Agent 查询 `agentRoles` 会返回各角色当前生效的 `provider/model`；在任务 `team` 里给 Agent 角色配置 `modelId`（如 `deepseek/deepseek-chat`）可覆盖该次运行的模型（provider 必须在已配置 provider 集合内）。
 - **安全**：`config.yml` / `config.yaml` / `model-config.txt` 均不提交仓库；`apiKey` 尽量用 `apiKeyEnv` 引用环境变量，模型密钥只存在服务端，不进入浏览器产物。
 
+## 8.1 专家与助手（可选 `expertId`）
+
+- Human 在 **Settings → 专家与助手** 创建 / 维护工作区级专家（或从 6 个静态助手市场模板一键添加），`RunAgent` / `RunTeamPipeline` 与项目 Chat 可选择专家（`input.expertId`）。
+- 专家只能收窄内置角色的工具 / 审批 / 模型边界；Agent Token 可通过 MCP `ListExperts` / `GetExpert` / `ListExpertTemplates` 读取专家与模板（需 `TASKS_READ`），但创建 / 更新 / 删除仅限 Human 所有者 / 管理员。
+- 完整数据模型、权限与安全边界见 [专家与助手](./expert-assistants.md)。
+
 ## 9. 相关入口
 
 - [mcp/README.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md)：工具表、启动方式、Scope、安全限制

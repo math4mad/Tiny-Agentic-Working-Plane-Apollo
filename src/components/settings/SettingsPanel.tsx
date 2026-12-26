@@ -16,6 +16,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { uiActions, type SettingsSectionId } from '@/store/uiSlice'
 import { AgentSettings } from './AgentSettings'
 import { AppearanceSettings } from './AppearanceSettings'
+import { ExpertsSettings } from './ExpertsSettings'
 import { InstanceAdminSection } from './InstanceAdminSection'
 import { LanguageSettings } from './LanguageSettings'
 import { SettingsNav } from './SettingsNav'
@@ -36,6 +37,8 @@ function SectionContent({ id }: { id: SettingsSectionId }) {
       return null
     case 'workspace':
       return <WorkspaceSettings />
+    case 'experts':
+      return <ExpertsSettings />
     case 'agent':
       return <AgentSettings />
     case 'usage':

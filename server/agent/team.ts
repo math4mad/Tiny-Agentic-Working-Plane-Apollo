@@ -151,6 +151,8 @@ export interface ResolvedTeamAgent extends AgentRoleDefinition {
   teamEntry: Task['team'][number] | null
   /** 是否由 Task.team 显式覆盖了模型。 */
   hasTaskModelOverride?: boolean
+  /** 是否由专家配置显式覆盖了模型（优先级高于 Task.team）。 */
+  expertModelOverride?: boolean
 }
 
 /** 解析某任务上指定角色的运行配置（模板 + Task.team 覆盖）。 */

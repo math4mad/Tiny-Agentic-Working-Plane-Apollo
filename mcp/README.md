@@ -74,8 +74,11 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `GetUsageMeta` | Query | 用量账本与定价表元信息（版本 / 是否配置 / 币种 / 保留策略） |
 | `AgentRuns` / `GetAgentRun` / `ListAgentRuns` | Query | 读取 Agent 运行记录 / 单次运行详情（生命周期状态、迁移历史、失败分类与脱敏摘要、重试关系）/ 按项目、任务、生命周期、失败分类、活动项、时间范围筛选并分页的运行列表 |
 | `AgentRunTrace` | Query | 读取运行 Trace（span 树，带 `limit` 上限与 `totalSpans` / `truncated` / `limit` 元信息；默认 200，最大 1000） |
-| `RunAgent` / `RunPlanAgent` / `RunTeamPipeline` / `CancelAgentRun` | Mutation | 触发单角色 / Team Agent 运行与取消运行（需对应写权限 Scope） |
-| `RetryAgentRun` | Mutation | 重试已结束的运行：创建新 run 并记录 `previousRunId` 关联；原 run 保留；仅终态运行可重试（需 `TASKS_WRITE + ACTIVITY_WRITE`） |
+| `RunAgent` / `RunPlanAgent` / `RunTeamPipeline` / `CancelAgentRun` | Mutation | 触发单角色 / Team Agent 运行与取消运行（需对应写权限 Scope）；`RunAgent` / `RunPlanAgent` / `RunTeamPipeline` 的 `input` 支持可选 `expertId` 使用工作区专家配置 |
+| `RetryAgentRun` | Mutation | 重试已结束的运行：创建新 run 并记录 `previousRunId` 关联；原 run 保留；仅终态运行可重试（需 `TASKS_WRITE + ACTIVITY_WRITE`）；原运行使用专家时沿用专家配置 |
+| `ListExperts` / `GetExpert` | Query | 读取当前工作区可见的专家（Assistant）配置；`Expert` 含 `canEdit / canUse` 计算字段（需 `TASKS_READ`；member 仅可见已启用且允许 member 使用的专家） |
+| `ListExpertTemplates` | Query | 列出 6 个静态助手市场模板（内置无网络依赖；需 `TASKS_READ`） |
+| `CreateExpert` / `UpdateExpert` / `DeleteExpert` / `AddExpertFromTemplate` | Mutation | 专家 CRUD 与模板一键添加；**仅 Human 工作区所有者 / 管理员**可调用（Agent Token 调用返回 `FORBIDDEN`）；`UpdateExpert` 支持 `expectedVersion` 乐观锁，版本冲突返回 `CONFLICT` |
 
 > 附件上传使用 GraphQL multipart request（浏览器端 `UploadHttpLink` → `uploadAttachment` mutation，需 `Apollo-Require-Preflight` 头）；二进制 `Upload` 变量不适合作为 MCP JSON 工具参数，因此 MCP 仅暴露列表与删除。
 
@@ -87,7 +90,7 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 
 | Scope | 允许操作 |
 | --- | --- |
-| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
+| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
 | `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`） |
 | `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody`、`activityChanged` 订阅 |
 | `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity` |
@@ -106,5 +109,6 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 
 - Token 仅以 SHA-256 哈希保存在 `~/.agentworking-plane/agents.json`，按工作区 `workspaceId` 隔离；可在页面或 `revokeAgentToken` mutation 中吊销。
 - Token 按住户授予的 scope 限定 API 能力；旧版本无 `scopes` 字段的 Agent 记录按全部范围处理。不要泄露 Token，泄露后立即吊销。
-- Agent Token 不能管理用户 / Token / 切换工作区（这些仍仅限 Human 会话）。
+- Agent Token 不能管理用户 / Token / 切换工作区 / 管理专家配置（这些仍仅限 Human 会话）；专家配置只能收窄模型 allowlist、工具白名单与审批策略，不保存任何密钥。
+- 专家 CRUD 写操作仅限 Human 工作区所有者 / 管理员，并写入实例审计日志（不记录 Job / 技能全文）；运行时 `expertId` 运行记录会保存 `expertId / expertName`，重试时沿用专家。
 - 当前使用静态 Header 注入 Token（`WORKING_PLANE_AGENT_TOKEN`）；如改为多租户/每客户端透传，可将 `headers.Authorization` 改为 `forward_headers: [authorization]` 并使用 MCP 客户端提供的凭据。

@@ -1,7 +1,7 @@
 /**
  * 设置面板的分区注册表：导航与搜索都从这里读取，新增分区只需追加一项。
  */
-import { BarChart3, Languages, MonitorCog, Plug, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { BarChart3, Bot, Languages, MonitorCog, Plug, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
 import type { TranslateTextFn } from '@/i18n'
 import type { SettingsSectionId } from '@/store/uiSlice'
 
@@ -60,6 +60,28 @@ export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionDef> = [
     hint: '工作区成员、上下文地图与研究报告',
     icon: Settings2,
     keywords: ['目录', '仓库', '上下文', '地图', 'Research', '路径', 'workspace'],
+  },
+  {
+    id: 'experts',
+    label: '专家与助手',
+    group: 'workspace',
+    hint: '持久化专家配置、助手市场模板与模型可用性检查',
+    icon: Bot,
+    keywords: [
+      '专家',
+      '助手',
+      'Assistant',
+      'Expert',
+      '模板',
+      '市场',
+      'Job',
+      '技能',
+      '模型',
+      '审批',
+      'experts',
+      'assistant',
+      'template',
+    ],
   },
   {
     id: 'agent',

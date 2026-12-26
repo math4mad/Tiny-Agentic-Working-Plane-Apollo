@@ -611,6 +611,8 @@ export const typeDefs = /* GraphQL */ `
     taskId: ID!
     """可选：在任务上下文之外追加的补充指令。"""
     extraInstructions: String
+    """可选：使用 plan 基础角色的工作区专家配置运行。"""
+    expertId: ID
   }
 
   """按角色发起 Agent 运行的入参：taskId 与 projectId 至少提供一个（都提供时按任务运行）。"""
@@ -622,6 +624,8 @@ export const typeDefs = /* GraphQL */ `
     role: String!
     """可选：在项目 / 任务上下文之外追加的补充指令。"""
     extraInstructions: String
+    """可选：使用工作区专家配置运行（专家 baseRole 需与 role 一致）。"""
+    expertId: ID
   }
 
   """多角色 Team 流程串联的入参：taskId 与 projectId 至少提供一个。"""
@@ -633,6 +637,8 @@ export const typeDefs = /* GraphQL */ `
     roles: [String!]
     """可选：追加到每个角色运行的补充指令。"""
     extraInstructions: String
+    """可选：使用工作区专家配置运行（指定时角色只能是专家 baseRole）。"""
+    expertId: ID
   }
 
   """一次 Agent 运行的结果。"""
@@ -772,6 +778,10 @@ export const typeDefs = /* GraphQL */ `
     reviewId: ID
     """若由重试创建，指向原 runId。"""
     previousRunId: ID
+    """若本次运行使用工作区专家配置，记录专家 id；否则 null。"""
+    expertId: ID
+    """若本次运行使用工作区专家配置，记录专家名称；否则 null。"""
+    expertName: String
     """重试本运行创建的新 runId 列表（升序）。"""
     retriedBy: [ID!]!
     """仅终态运行允许重试。"""
@@ -780,7 +790,7 @@ export const typeDefs = /* GraphQL */ `
     orphanedAt: String
     """运行时生效的角色模板版本。"""
     roleTemplateVersion: String
-    """模型来源：task_team / workspace_policy / instance_default。"""
+    """模型来源：task_team / expert / workspace_policy / instance_default。"""
     modelSource: String
     """生效策略快照（JSON 字符串；不含密钥）。"""
     policySnapshot: String
@@ -1198,6 +1208,138 @@ export const typeDefs = /* GraphQL */ `
     recentRuns: [AgentRunRecord!]!
   }
 
+  # —— 持久化专家 / 助手与助手市场模板 ——
+
+  """专家审批策略（只能沿用或收窄，不能放宽）。"""
+  enum ExpertApprovalPolicy {
+    inherit
+    deny_high_risk
+  }
+
+  """专家可见 / 可编辑 / 可使用的成员角色。"""
+  enum ExpertWorkspaceRole {
+    owner
+    admin
+    member
+  }
+
+  type ExpertPermissions {
+    editRoles: [ExpertWorkspaceRole!]!
+    useRoles: [ExpertWorkspaceRole!]!
+  }
+
+  """工作区持久化专家（Assistant）配置；不含任何密钥字段。"""
+  type Expert {
+    id: ID!
+    name: String!
+    avatar: String!
+    description: String!
+    """职责 Job（提示词 / 职责说明），仅追加在基础角色安全规则之后。"""
+    job: String!
+    """基础角色：plan / coding / test / reviewer / research。"""
+    baseRole: String!
+    """模型覆盖（provider/model）；null 表示跟随默认 / 工作区策略。"""
+    model: String
+    """推理强度元数据；null 表示跟随默认。"""
+    effort: String
+    """工具白名单（基础角色内置工具的子集）。"""
+    tools: [String!]!
+    approvalPolicy: ExpertApprovalPolicy!
+    skills: [String!]!
+    defaultProjectId: ID
+    defaultWorkdir: String
+    permissions: ExpertPermissions!
+    canCallExpertIds: [ID!]!
+    enabled: Boolean!
+    templateId: String
+    createdBy: String!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+    """当前请求主体是否可以编辑该专家（仅 Human 工作区成员按权限计算）。"""
+    canEdit: Boolean!
+    """当前请求主体是否可以使用该专家发起运行。"""
+    canUse: Boolean!
+  }
+
+  """静态助手市场模板（只读、无网络依赖）。"""
+  type ExpertTemplate {
+    id: ID!
+    name: String!
+    description: String!
+    category: String!
+    icon: String!
+    baseRole: String!
+    job: String!
+    tools: [String!]!
+    model: String
+    approvalPolicy: ExpertApprovalPolicy!
+    skills: [String!]!
+    permissions: ExpertPermissions!
+    tags: [String!]!
+  }
+
+  input ExpertPermissionsInput {
+    editRoles: [ExpertWorkspaceRole!]
+    useRoles: [ExpertWorkspaceRole!]
+  }
+
+  input CreateExpertInput {
+    name: String!
+    avatar: String
+    description: String
+    job: String!
+    baseRole: String!
+    model: String
+    effort: String
+    tools: [String!]
+    approvalPolicy: ExpertApprovalPolicy
+    skills: [String!]
+    defaultProjectId: ID
+    defaultWorkdir: String
+    permissions: ExpertPermissionsInput
+    canCallExpertIds: [ID!]
+    enabled: Boolean
+    templateId: String
+  }
+
+  input UpdateExpertInput {
+    id: ID!
+    expectedVersion: Int
+    name: String
+    avatar: String
+    description: String
+    job: String
+    baseRole: String
+    model: String
+    effort: String
+    tools: [String!]
+    approvalPolicy: ExpertApprovalPolicy
+    skills: [String!]
+    defaultProjectId: ID
+    defaultWorkdir: String
+    permissions: ExpertPermissionsInput
+    canCallExpertIds: [ID!]
+    enabled: Boolean
+    templateId: String
+  }
+
+  input AddExpertFromTemplateInput {
+    templateId: String!
+    name: String
+    avatar: String
+    description: String
+    model: String
+    effort: String
+    enabled: Boolean
+  }
+
+  type ExpertModelAvailability {
+    model: String!
+    available: Boolean!
+    reason: String
+  }
+
   type Subscription {
     """Agent 运行流式事件；只接收指定任务的事件（需 TASKS_READ 且任务可见）。
     传 runId + afterSeq 时先重放该 run 序号大于 afterSeq 的持久化事件（delta 不重放），
@@ -1275,6 +1417,14 @@ export const typeDefs = /* GraphQL */ `
     agentRunList(filter: AgentRunFilterInput, limit: Int, offset: Int): AgentRunList!
     """读取一次运行的 Mastra Observability trace（span 树，limit 截断）；运行不存在返回 null。"""
     agentRunTrace(runId: ID!, limit: Int): AgentRunTrace
+    """当前工作区可见的专家列表（Human 按角色可见性过滤；Agent Token 需 TASKS_READ）。"""
+    experts: [Expert!]!
+    """按 id 读取单个专家；不可见或不存在返回 null。"""
+    expert(id: ID!): Expert
+    """静态助手市场模板列表。"""
+    expertTemplates: [ExpertTemplate!]!
+    """静态检查模型标识是否可用（规则 + 工作区 allowlist，不发起计费调用）。"""
+    checkExpertModel(model: String!): ExpertModelAvailability!
     """实例概览指标（仅实例所有者 / 管理员）。"""
     instanceOverview: InstanceOverview!
     """实例全部账号（仅实例所有者 / 管理员）。"""
@@ -1370,6 +1520,16 @@ export const typeDefs = /* GraphQL */ `
     updateInstanceSettings(input: UpdateInstanceSettingsInput!): InstanceSettings!
     """更新当前工作区 Agent 策略（仅工作区所有者 / 管理员）。"""
     updateWorkspaceAgentPolicy(input: WorkspaceAgentPolicyInput!): WorkspaceAgentPolicy!
+    """创建专家（仅工作区所有者 / 管理员）。"""
+    createExpert(input: CreateExpertInput!): Expert!
+    """更新专家（需要编辑权限；可携带 expectedVersion 做乐观并发控制）。"""
+    updateExpert(input: UpdateExpertInput!): Expert!
+    """启用 / 停用专家（需要编辑权限；可携带 expectedVersion）。"""
+    setExpertEnabled(id: ID!, enabled: Boolean!, expectedVersion: Int): Expert!
+    """删除专家（需要编辑权限）；同步清理其他专家 canCallExpertIds 中的引用。"""
+    deleteExpert(id: ID!): Boolean!
+    """从静态助手市场模板一键添加专家（仅工作区所有者 / 管理员）。"""
+    addExpertFromTemplate(input: AddExpertFromTemplateInput!): Expert!
     """新建 Area（工作区内项目分组）。"""
     createArea(name: String!): Area!
     """新建 Project（工作区内任务容器）。"""

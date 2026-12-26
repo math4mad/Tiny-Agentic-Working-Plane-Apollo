@@ -1259,6 +1259,83 @@ export const en = {
   '最近 7 天': 'Last 7 days',
   '最近 30 天': 'Last 30 days',
   '—': '—',
+
+  // —— 专家与助手 ——
+  '专家与助手': 'Experts & assistants',
+  '持久化专家配置、助手市场模板与模型可用性检查':
+    'Persistent expert configs, assistant templates and model availability check',
+  '专家配置': 'Expert configs',
+  '专家配置只能收窄基础角色的工具与审批边界，不会保存任何密钥。':
+    'Expert configs can only narrow the base role tool and approval boundaries; no secrets are stored.',
+  '当前账号为只读：只有工作区所有者或管理员可以创建或编辑专家。':
+    'Read-only: only workspace owners or admins can create or edit experts.',
+  '创建专家': 'Create expert',
+  '新建专家': 'New expert',
+  '编辑专家': 'Edit expert',
+  '头像': 'Avatar',
+  '简介': 'Description',
+  '职责 Job（叠加在基础角色安全规则之后）':
+    'Job (appended after base role safety rules)',
+  '基础角色': 'Base role',
+  '审批策略': 'Approval policy',
+  '沿用审批': 'Inherit approval policy',
+  '禁止高风险工具': 'Deny high-risk tools',
+  '推理强度（可选）': 'Reasoning effort (optional)',
+  '模型（留空跟随默认 / 工作区策略）':
+    'Model (blank follows default / workspace policy)',
+  '检查中…': 'Checking…',
+  '检查模型': 'Check model',
+  '模型可用': 'Model available',
+  '模型不可用': 'Model unavailable',
+  '工具白名单（只能收窄基础角色工具）':
+    'Tool whitelist (subset of base role tools)',
+  '该基础角色默认不启用任何工具。': 'This base role enables no tools by default.',
+  '技能/提示片段': 'Skills / prompt snippets',
+  '每行一个技能 / 提示片段': 'One skill / snippet per line',
+  '默认项目': 'Default project',
+  '不指定': 'None',
+  '默认工作区（已注册工作区目录）': 'Default workdir (registered workspace directory)',
+  '可编辑角色（至少包含 owner 或 admin）':
+    'Editable roles (must include owner or admin)',
+  '可使用角色': 'Usable roles',
+  '允许调用的其他专家': 'Other experts it may call',
+  '暂无其他专家。': 'No other experts yet.',
+  '启用该专家': 'Enable this expert',
+  '暂无专家。': 'No experts yet.',
+  '已启用': 'Enabled',
+  '已停用': 'Disabled',
+  '模板': 'Template',
+  '停用': 'Disable',
+  '默认模型': 'Default model',
+  '工具': 'Tools',
+  '权限': 'Permissions',
+  '可编辑': 'Editable',
+  '可使用': 'Usable',
+  '可调用专家': 'Callable experts',
+  '助手市场模板': 'Assistant template market',
+  '静态内置模板，无需联网；一键添加后仍可在专家配置中修改。':
+    'Built-in static templates with no network access; added experts remain editable.',
+  '正在添加…': 'Adding…',
+  '一键添加': 'Add',
+  '模型可用性检查': 'Model availability check',
+  '静态检查模型标识格式与工作区模型 allowlist，不发起真实模型调用。':
+    'Statically checks model format and workspace allowlist without making a real model call.',
+  '输入模型标识（provider/model）': 'Enter model id (provider/model)',
+  '输入模型标识后再检查。': 'Enter a model id to check.',
+  '名称和职责 Job 不能为空。': 'Name and Job are required.',
+  '专家已创建': 'Expert created',
+  '专家已更新': 'Expert updated',
+  '专家已停用': 'Expert disabled',
+  '专家已启用': 'Expert enabled',
+  '专家已删除': 'Expert deleted',
+  '版本冲突：已刷新最新数据，请确认后重试':
+    'Version conflict: latest data reloaded, please review and retry',
+  '确认删除专家「{{name}}」？其他专家配置中对它的调用引用也会被清理。':
+    'Delete expert “{{name}}”? References to it in other experts will also be removed.',
+  '已从模板添加专家：{{name}}': 'Added expert from template: {{name}}',
+  '专家助手': 'Expert assistant',
+  '不使用专家': 'No expert',
+  '暂无可用专家': 'No available experts',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

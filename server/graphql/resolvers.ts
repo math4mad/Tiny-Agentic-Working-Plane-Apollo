@@ -21,6 +21,26 @@ import {
 } from '../agents'
 import { appendAuditEvent, auditActorFromUser, listAuditEvents } from '../audit'
 import type { GraphQLContext } from '../context'
+import { listExpertTemplates } from '../expertTemplates'
+import {
+  addExpertFromTemplate,
+  canEditExpertByRole,
+  canUseExpertByRole,
+  checkExpertModelAvailability,
+  createExpert,
+  deleteExpert,
+  getExpertById,
+  getExpertForRole,
+  getUsableExpertForRun,
+  listExpertsForRole,
+  readAllExperts,
+  resolveExpertWorkspaceRole,
+  setExpertEnabled,
+  updateExpert,
+  type ExpertActor,
+  type ExpertRunActor,
+} from '../experts'
+import type { Expert, ExpertDraft, ExpertPatch } from '../../src/domain/expert'
 import {
   getInstanceAgentTokens,
   getInstanceAuditLog,
@@ -410,6 +430,105 @@ function clampUsageOffset(raw: number | null | undefined): number {
   return Math.max(0, Math.trunc(raw))
 }
 
+function toExpertGraphQLError(cause: unknown): GraphQLError {
+  if (cause instanceof GraphQLError) return cause
+  const message = cause instanceof Error ? cause.message : String(cause)
+  let code = 'BAD_USER_INPUT'
+  if (/权限|只有工作区所有者或管理员/.test(message)) code = 'FORBIDDEN'
+  else if (/版本冲突/.test(message)) code = 'CONFLICT'
+  return new GraphQLError(message, { extensions: { code } })
+}
+
+/** 专家写操作必须是当前工作区的 Human 成员；Agent Token 一律拒绝。 */
+async function requireExpertHumanActor(context: GraphQLContext): Promise<ExpertActor> {
+  if (context.user === null) {
+    if (context.agent !== null) {
+      throw new GraphQLError('专家管理仅支持 Human 登录用户', {
+        extensions: { code: 'FORBIDDEN' },
+      })
+    }
+    throw new GraphQLError('请先登录', { extensions: { code: 'UNAUTHENTICATED' } })
+  }
+  const role = await resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+  if (role === null) {
+    throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+  }
+  return { userId: context.user.id, role, auditActor: auditActorFromUser(context.user) }
+}
+
+async function requireExpertReader(
+  context: GraphQLContext,
+): Promise<{ kind: 'agent' } | { kind: 'human'; role: NonNullable<ExpertActor['role']> }> {
+  requirePrincipal(context, 'TASKS_READ')
+  if (context.agent !== null) return { kind: 'agent' }
+  if (context.user === null) {
+    throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+  }
+  const role = await resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+  if (role === null) {
+    throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+  }
+  return { kind: 'human', role }
+}
+
+async function currentHumanExpertRole(
+  context: GraphQLContext,
+): Promise<NonNullable<ExpertActor['role']> | null> {
+  if (context.user === null) return null
+  return resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+}
+
+/** 解析运行时使用的专家：必须存在、已启用且当前主体有权使用；可选校验预期角色。 */
+async function resolveRunExpert(
+  context: GraphQLContext,
+  raw: string | null | undefined,
+  expectedRole?: string,
+): Promise<Expert | null> {
+  if (raw === undefined || raw === null || raw.trim().length === 0) return null
+  const expertId = raw.trim()
+  let runActor: ExpertRunActor
+  if (context.agent !== null) {
+    runActor = { kind: 'agent' }
+  } else if (context.user !== null) {
+    const role = await resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+    if (role === null) {
+      throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+    }
+    runActor = { kind: 'human', role }
+  } else {
+    throw new GraphQLError('请先登录或提供有效的 Agent Token', {
+      extensions: { code: 'UNAUTHENTICATED' },
+    })
+  }
+  let expert: Expert
+  try {
+    expert = await getUsableExpertForRun(expertId, runActor)
+  } catch (cause) {
+    throw toExpertGraphQLError(cause)
+  }
+  if (expectedRole !== undefined && expert.baseRole !== expectedRole) {
+    throw new GraphQLError(
+      `专家「${expert.name}」的基础角色为 ${expert.baseRole}，不能以 ${expectedRole} 运行`,
+      { extensions: { code: 'BAD_USER_INPUT' } },
+    )
+  }
+  return expert
+}
+
+function toExpertPermissionsInput(
+  raw: { editRoles?: string[] | null; useRoles?: string[] | null } | null | undefined,
+): ExpertDraft['permissions'] {
+  if (raw === undefined || raw === null) return undefined
+  const out: NonNullable<ExpertDraft['permissions']> = {}
+  if (raw.editRoles !== undefined && raw.editRoles !== null) {
+    out.editRoles = raw.editRoles as NonNullable<ExpertDraft['permissions']>['editRoles']
+  }
+  if (raw.useRoles !== undefined && raw.useRoles !== null) {
+    out.useRoles = raw.useRoles as NonNullable<ExpertDraft['permissions']>['useRoles']
+  }
+  return out
+}
+
 export const resolvers = {
   Upload: GraphQLUpload,
   User: {
@@ -440,6 +559,17 @@ export const resolvers = {
       typeof task.blockers === 'number' ? task.blockers : blockersForTask(task),
     engagement: (task: Task & { engagement?: TaskEngagement }) =>
       task.engagement ?? getTaskEngagement(task.id),
+  },
+  Expert: {
+    canEdit: async (expert: Expert, _args: unknown, context: GraphQLContext) => {
+      const role = await currentHumanExpertRole(context)
+      return role !== null && canEditExpertByRole(expert, role)
+    },
+    canUse: async (expert: Expert, _args: unknown, context: GraphQLContext) => {
+      if (context.agent !== null) return expert.enabled
+      const role = await currentHumanExpertRole(context)
+      return role !== null && canUseExpertByRole(expert, role)
+    },
   },
   Proposal: {
     // 稳定 URI 由当前工作区 + 提案 id 推导，不写入 proposals.json 存储。
@@ -728,6 +858,37 @@ export const resolvers = {
       if (record === null) return null
       if (!(await isAgentRunVisible(record.taskId, context))) return null
       return getAgentRunTrace(args.runId, { limit: args.limit ?? null })
+    },
+    // —— 持久化专家 / 助手 ——
+    experts: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      const reader = await requireExpertReader(context)
+      if (reader.kind === 'agent') return readAllExperts()
+      return listExpertsForRole(reader.role)
+    },
+    expert: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const reader = await requireExpertReader(context)
+      if (reader.kind === 'agent') return getExpertById(args.id)
+      return getExpertForRole(args.id, reader.role)
+    },
+    expertTemplates: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      await requireExpertReader(context)
+      return listExpertTemplates()
+    },
+    checkExpertModel: async (
+      _parent: unknown,
+      args: { model: string },
+      context: GraphQLContext,
+    ) => {
+      await requireExpertReader(context)
+      try {
+        return await checkExpertModelAvailability(args.model)
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
     },
     // —— 实例管理（实例所有者 / 实例管理员） ——
     instanceOverview: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
@@ -1397,6 +1558,182 @@ export const resolvers = {
         throw toGraphQLError(cause)
       }
     },
+    createExpert: async (
+      _parent: unknown,
+      args: { input: Record<string, unknown> },
+      context: GraphQLContext,
+    ) => {
+      const actor = await requireExpertHumanActor(context)
+      const raw = args.input as {
+        name: string
+        avatar?: string | null
+        description?: string | null
+        job: string
+        baseRole: string
+        model?: string | null
+        effort?: string | null
+        tools?: string[] | null
+        approvalPolicy?: 'inherit' | 'deny_high_risk' | null
+        skills?: string[] | null
+        defaultProjectId?: string | null
+        defaultWorkdir?: string | null
+        permissions?: { editRoles?: string[] | null; useRoles?: string[] | null } | null
+        canCallExpertIds?: string[] | null
+        enabled?: boolean | null
+        templateId?: string | null
+      }
+      const draft: ExpertDraft = {
+        name: raw.name,
+        avatar: raw.avatar ?? undefined,
+        description: raw.description ?? undefined,
+        job: raw.job,
+        baseRole: raw.baseRole as ExpertDraft['baseRole'],
+        model: raw.model ?? null,
+        effort: raw.effort ?? null,
+        tools: raw.tools ?? undefined,
+        approvalPolicy: raw.approvalPolicy ?? undefined,
+        skills: raw.skills ?? undefined,
+        defaultProjectId: raw.defaultProjectId ?? null,
+        defaultWorkdir: raw.defaultWorkdir ?? null,
+        permissions: toExpertPermissionsInput(raw.permissions),
+        canCallExpertIds: raw.canCallExpertIds ?? undefined,
+        enabled: raw.enabled ?? undefined,
+        templateId: raw.templateId ?? null,
+      }
+      try {
+        return await createExpert(draft, actor, context.workspaceId)
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    updateExpert: async (
+      _parent: unknown,
+      args: { input: Record<string, unknown> },
+      context: GraphQLContext,
+    ) => {
+      const actor = await requireExpertHumanActor(context)
+      const raw = args.input as {
+        id: string
+        expectedVersion?: number | null
+        name?: string | null
+        avatar?: string | null
+        description?: string | null
+        job?: string | null
+        baseRole?: string | null
+        model?: string | null
+        effort?: string | null
+        tools?: string[] | null
+        approvalPolicy?: 'inherit' | 'deny_high_risk' | null
+        skills?: string[] | null
+        defaultProjectId?: string | null
+        defaultWorkdir?: string | null
+        permissions?: { editRoles?: string[] | null; useRoles?: string[] | null } | null
+        canCallExpertIds?: string[] | null
+        enabled?: boolean | null
+        templateId?: string | null
+      }
+      const patch: ExpertPatch = {}
+      if (raw.name !== undefined) patch.name = raw.name ?? undefined
+      if (raw.avatar !== undefined) patch.avatar = raw.avatar ?? undefined
+      if (raw.description !== undefined) patch.description = raw.description ?? undefined
+      if (raw.job !== undefined) patch.job = raw.job ?? undefined
+      if (raw.baseRole !== undefined) {
+        patch.baseRole = (raw.baseRole ?? undefined) as ExpertDraft['baseRole'] | undefined
+      }
+      if (raw.model !== undefined) patch.model = raw.model
+      if (raw.effort !== undefined) patch.effort = raw.effort
+      if (raw.tools !== undefined) patch.tools = raw.tools ?? undefined
+      if (raw.approvalPolicy !== undefined) {
+        patch.approvalPolicy = raw.approvalPolicy ?? undefined
+      }
+      if (raw.skills !== undefined) patch.skills = raw.skills ?? undefined
+      if (raw.defaultProjectId !== undefined) patch.defaultProjectId = raw.defaultProjectId
+      if (raw.defaultWorkdir !== undefined) patch.defaultWorkdir = raw.defaultWorkdir
+      if (raw.permissions !== undefined) {
+        patch.permissions = toExpertPermissionsInput(raw.permissions)
+      }
+      if (raw.canCallExpertIds !== undefined) {
+        patch.canCallExpertIds = raw.canCallExpertIds ?? undefined
+      }
+      if (raw.enabled !== undefined) patch.enabled = raw.enabled ?? undefined
+      if (raw.templateId !== undefined) patch.templateId = raw.templateId
+      const expectedVersion =
+        raw.expectedVersion !== undefined && raw.expectedVersion !== null
+          ? raw.expectedVersion
+          : undefined
+      try {
+        return await updateExpert(raw.id, patch, actor, context.workspaceId, { expectedVersion })
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    setExpertEnabled: async (
+      _parent: unknown,
+      args: { id: string; enabled: boolean; expectedVersion?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const actor = await requireExpertHumanActor(context)
+      try {
+        return await setExpertEnabled(args.id, args.enabled, actor, context.workspaceId, {
+          expectedVersion:
+            args.expectedVersion !== undefined && args.expectedVersion !== null
+              ? args.expectedVersion
+              : undefined,
+        })
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    deleteExpert: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const actor = await requireExpertHumanActor(context)
+      try {
+        await deleteExpert(args.id, actor, context.workspaceId)
+        return true
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    addExpertFromTemplate: async (
+      _parent: unknown,
+      args: {
+        input: {
+          templateId: string
+          name?: string | null
+          avatar?: string | null
+          description?: string | null
+          model?: string | null
+          effort?: string | null
+          enabled?: boolean | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const actor = await requireExpertHumanActor(context)
+      const overrides: Parameters<typeof addExpertFromTemplate>[1] = {}
+      if (args.input.name !== undefined && args.input.name !== null) {
+        overrides.name = args.input.name
+      }
+      if (args.input.avatar !== undefined && args.input.avatar !== null) {
+        overrides.avatar = args.input.avatar
+      }
+      if (args.input.description !== undefined && args.input.description !== null) {
+        overrides.description = args.input.description
+      }
+      if (args.input.model !== undefined) overrides.model = args.input.model
+      if (args.input.effort !== undefined) overrides.effort = args.input.effort
+      if (args.input.enabled !== undefined && args.input.enabled !== null) {
+        overrides.enabled = args.input.enabled
+      }
+      try {
+        return await addExpertFromTemplate(args.input.templateId, overrides, actor, context.workspaceId)
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
     createArea: async (
       _parent: unknown,
       args: { name: string },
@@ -1497,7 +1834,13 @@ export const resolvers = {
     },
     runPlanAgent: async (
       _parent: unknown,
-      args: { input: { taskId: string; extraInstructions?: string | null } },
+      args: {
+        input: {
+          taskId: string
+          extraInstructions?: string | null
+          expertId?: string | null
+        }
+      },
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
@@ -1506,9 +1849,11 @@ export const resolvers = {
       if (principal.kind === 'agent') {
         await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
       }
+      const expert = await resolveRunExpert(context, args.input.expertId, 'plan')
       const result = await runPlanAgent({
         taskId: task.id,
         extraInstructions: args.input.extraInstructions ?? null,
+        expertId: expert?.id ?? null,
       })
       if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
       return result
@@ -1521,6 +1866,7 @@ export const resolvers = {
           projectId?: string | null
           role: string
           extraInstructions?: string | null
+          expertId?: string | null
         }
       },
       context: GraphQLContext,
@@ -1548,6 +1894,7 @@ export const resolvers = {
           extensions: { code: 'BAD_USER_INPUT' },
         })
       }
+      const expert = await resolveRunExpert(context, args.input.expertId, role)
       if (principal.kind === 'agent' && task !== null) {
         await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
       }
@@ -1556,6 +1903,7 @@ export const resolvers = {
         projectId: task === null ? projectId : null,
         role,
         extraInstructions: args.input.extraInstructions ?? null,
+        expertId: expert?.id ?? null,
       })
       if (task !== null) {
         if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
@@ -1574,6 +1922,7 @@ export const resolvers = {
           projectId?: string | null
           roles?: string[] | null
           extraInstructions?: string | null
+          expertId?: string | null
         }
       },
       context: GraphQLContext,
@@ -1610,6 +1959,17 @@ export const resolvers = {
         }
         roles = parsed
       }
+      const expert = await resolveRunExpert(context, args.input.expertId)
+      if (
+        expert !== null &&
+        roles !== undefined &&
+        (roles.length !== 1 || roles[0] !== expert.baseRole)
+      ) {
+        throw new GraphQLError(
+          `指定专家时运行角色只能是专家基础角色 ${expert.baseRole}，不能运行：${roles.join(', ')}`,
+          { extensions: { code: 'BAD_USER_INPUT' } },
+        )
+      }
       if (principal.kind === 'agent' && task !== null) {
         await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
       }
@@ -1618,6 +1978,7 @@ export const resolvers = {
         projectId: task === null ? projectId : null,
         roles,
         extraInstructions: args.input.extraInstructions ?? null,
+        expertId: expert?.id ?? null,
       })
       if (task !== null) {
         if (result.runs.some((run) => run.memo !== null)) {
@@ -1669,12 +2030,14 @@ export const resolvers = {
       const isProjectRun = source.taskId.startsWith('project:')
       const taskId = isProjectRun ? null : source.taskId
       const projectId = isProjectRun ? source.taskId.slice('project:'.length) : null
+      const expert = await resolveRunExpert(context, source.expertId ?? null, role)
       const result = await runAgent({
         taskId,
         projectId,
         role,
         extraInstructions: args.extraInstructions ?? null,
         previousRunId: source.runId,
+        expertId: expert?.id ?? null,
       })
       if (taskId !== null) {
         if (result.memo !== null) await publishActivityChange('MEMO_CREATED', taskId)

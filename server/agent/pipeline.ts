@@ -4,6 +4,7 @@
  * 每一步都通过 `runAgent` 重新装配上下文，因此后一角色能读取前一角色写入的
  * Memo / Submission / Review；Task.team 用来决定 actor 名称与模型覆盖。
  */
+import { getExpertById } from '../experts'
 import { getTask } from '../tasks'
 import { getWorkspaceOrg } from '../workspaceOrg'
 import type { AgentRole } from './config'
@@ -16,6 +17,8 @@ export interface RunTeamPipelineInput {
   /** 可选：显式指定角色顺序；省略时按 Task.team（仅含可识别角色）或默认 plan→coding→test→reviewer。 */
   roles?: AgentRole[] | null
   extraInstructions?: string | null
+  /** 可选：使用工作区专家配置运行；指定时角色只能是专家 baseRole。 */
+  expertId?: string | null
 }
 
 export interface TeamPipelineResult {
@@ -46,11 +49,31 @@ export async function runTeamPipeline(input: RunTeamPipelineInput): Promise<Team
     throw new Error('缺少任务或项目')
   }
 
-  const roles = input.roles !== undefined && input.roles !== null && input.roles.length > 0
-    ? [...new Set(input.roles)]
-    : task !== null
-      ? resolveTeamPipelineRoles(task)
-      : [...DEFAULT_TEAM_PIPELINE_ROLES]
+  const expertId =
+    input.expertId !== undefined && input.expertId !== null && input.expertId.length > 0
+      ? input.expertId
+      : null
+  let roles: AgentRole[]
+  if (expertId !== null) {
+    const expert = await getExpertById(expertId)
+    if (expert === null) throw new Error('专家不存在或已被删除')
+    if (!expert.enabled) throw new Error('专家已停用，无法用于新的运行')
+    if (input.roles !== undefined && input.roles !== null && input.roles.length > 0) {
+      const requested = [...new Set(input.roles)]
+      if (requested.length !== 1 || requested[0] !== expert.baseRole) {
+        throw new Error(
+          `指定专家时运行角色只能是专家基础角色 ${expert.baseRole}，不能运行：${requested.join(', ')}`,
+        )
+      }
+    }
+    roles = [expert.baseRole]
+  } else {
+    roles = input.roles !== undefined && input.roles !== null && input.roles.length > 0
+      ? [...new Set(input.roles)]
+      : task !== null
+        ? resolveTeamPipelineRoles(task)
+        : [...DEFAULT_TEAM_PIPELINE_ROLES]
+  }
   if (roles.length === 0) throw new Error('没有可执行的 Agent 角色')
 
   const runs: AgentRunResult[] = []
@@ -61,6 +84,7 @@ export async function runTeamPipeline(input: RunTeamPipelineInput): Promise<Team
         projectId: task === null ? input.projectId : null,
         role,
         extraInstructions: input.extraInstructions ?? null,
+        expertId,
       })
       runs.push(result)
     } catch (cause) {

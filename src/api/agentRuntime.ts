@@ -153,6 +153,7 @@ export async function runAgent(input: {
   projectId?: string | null
   role: string
   extraInstructions?: string | null
+  expertId?: string | null
 }): Promise<AgentRunResult> {
   const result = await apolloClient.mutate<RunAgentData, { input: typeof input }>({
     mutation: RUN_AGENT_MUTATION,
@@ -169,6 +170,7 @@ export async function runTeamPipeline(input: {
   projectId?: string | null
   roles?: string[]
   extraInstructions?: string | null
+  expertId?: string | null
 }): Promise<TeamPipelineResult> {
   const result = await apolloClient.mutate<RunTeamPipelineData, { input: typeof input }>({
     mutation: RUN_TEAM_PIPELINE_MUTATION,
