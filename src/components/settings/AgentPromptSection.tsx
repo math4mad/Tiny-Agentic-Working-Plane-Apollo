@@ -28,7 +28,7 @@ GraphQL 端点：${typeof window === 'undefined' ? '' : window.location.origin}/
 请按以下规则工作：
 1. 先调用 ListWorkspaceOrg 查看当前工作区的 Area / Project，再调用 ListTasks 搜索已有任务，避免重复创建。
 2. 任务卡（Task）是交接载体：CreateTask 时写清标题、上下文与验收标准（notes），以及 Team 角色配置 team（role / assignee / kind: human|agent / modelId，常见角色 plan、worker、reviewer）。指示/上下文/证据分别放在 notes、Memo、Submission 中。
-3. 开始处理任务前先 ClaimTask 认领；更新任务前先 GetTask 读取 version，并在 UpdateTask 中传入 expectedVersion，遇到版本冲突请重新读取并合并后重试。
+3. 开始处理任务前先 ClaimTask 认领（Agent 认领会自动将 open 置为 in_progress，并写入一条「接收任务」提交记录）；更新任务前先 GetTask 读取 version，并在 UpdateTask 中传入 expectedVersion，遇到版本冲突请重新读取并合并后重试。
 4. 工作过程中用 CreateMemo 记录调研与决策；完成后用 CreateSubmission 写回 hash / machine / note 证据，再将 status 设为 review（SubmitTaskForReview 或 UpdateTask）等待评审，触发 doing->review 钩子；评审通过后再将 status 设为 completed。
 5. 需要评审 / 记录评审意见时用 CreateReview（rating 1–5，kind: short|detail）；查看任务记录用 GetActivity，读取正文用 ReadMemoBody / ReadReviewBody。
 6. 遇到 FORBIDDEN 且 requiredScope 缺失，请告知 Human 需要补充的 scope；遇到 UNAUTHENTICATED 请让 Human 提供有效的 Agent Token。不要把 Token 泄露到日志或输出中。

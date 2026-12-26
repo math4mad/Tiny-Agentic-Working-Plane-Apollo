@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CopyTaskLink } from '@/components/CopyTaskLink'
 import { TaskContextMenu } from '@/components/TaskContextMenu'
+import { TaskPeople } from '@/components/TaskPeople'
 import { useT } from '@/i18n'
 import { formatDueDate } from '@/domain/date'
 import { tagMeta } from '@/domain/tags'
@@ -141,8 +142,8 @@ export function TaskRow({ task, selected, onSelect, onToggle }: TaskRowProps) {
             )}
           </div>
 
-          {task.tags.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap gap-1">
+          <div className="mt-1.5 flex items-end justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap gap-1">
               {task.tags.map((tag) => {
                 const meta = tagMeta(tag)
                 return (
@@ -156,7 +157,8 @@ export function TaskRow({ task, selected, onSelect, onToggle }: TaskRowProps) {
                 )
               })}
             </div>
-          )}
+            <TaskPeople task={task} className="ml-auto justify-end" />
+          </div>
         </div>
 
         <CopyTaskLink

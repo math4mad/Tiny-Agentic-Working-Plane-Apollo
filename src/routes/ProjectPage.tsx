@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskDetail } from '@/components/TaskDetail'
+import { TaskPeople } from '@/components/TaskPeople'
 import { AttachmentsPanel } from '@/components/project/AttachmentsPanel'
 import { CalendarPanel } from '@/components/project/CalendarPanel'
 import { FormsPanel } from '@/components/project/FormsPanel'
@@ -235,6 +236,8 @@ function KanbanCard({
                 )
               })}
             </div>
+
+            <TaskPeople task={task} className="mt-1.5 w-full justify-end" />
           </div>
         </motion.div>
       </div>

@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@apollo/client/react'
 import {
+  Bot,
   CalendarDays,
   Check,
   ChevronDown,
@@ -26,6 +27,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { AGENTS_QUERY } from '@/apollo/agentsGraphql'
 import { ME_QUERY, USERS_QUERY } from '@/apollo/authGraphql'
 import { fetchProposals } from '@/api/proposals'
 import { claimTask, releaseTask } from '@/api/tasks'
@@ -103,13 +105,18 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
   const { data: meData } = useQuery<{ me: { id: string } | null }>(ME_QUERY, {
     fetchPolicy: 'cache-first',
   })
+  const { data: agentsData } = useQuery<{
+    agents: Array<{ id: string; name: string; modelId: string | null }>
+  }>(AGENTS_QUERY, { fetchPolicy: 'cache-first' })
   const users = usersData?.users ?? []
+  const agents = agentsData?.agents ?? []
   const me = meData?.me ?? null
   const completed = task.status === 'completed'
   const project = projects.find((candidate) => candidate.id === task.projectId) ?? null
   const assignee = users.find((candidate) => candidate.id === task.assigneeId) ?? null
   const reporter = users.find((candidate) => candidate.id === task.reporterId) ?? null
   const claimer = users.find((candidate) => candidate.id === task.claimedBy) ?? null
+  const claimerAgent = agents.find((candidate) => candidate.id === task.claimedBy) ?? null
   const claimedByMe = me !== null && task.claimedBy === me.id
   const visibleUserIds = task.visibleUserIds ?? []
   const currentProposal =
@@ -520,8 +527,15 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
 
             <div className="flex h-9 items-center gap-2 px-2.5">
               <FieldLabel icon={CircleDot}>{t('认领')}</FieldLabel>
-              <span className="min-w-0 flex-1 truncate text-right text-[12.5px] text-foreground/90">
-                {claimer !== null ? claimer.name || claimer.username : t('无人认领')}
+              <span className="flex min-w-0 flex-1 items-center justify-end gap-1 truncate text-right text-[12.5px] text-foreground/90">
+                {claimerAgent !== null && (
+                  <Bot className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
+                )}
+                {claimerAgent !== null
+                  ? claimerAgent.name
+                  : claimer !== null
+                    ? claimer.name || claimer.username
+                    : t('无人认领')}
               </span>
               <Button
                 variant="outline"

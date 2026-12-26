@@ -854,6 +854,7 @@ export const en = {
   '已归档': 'Archived',
 
   // —— Chat 页：服务端 Agent Runtime（Mastra） ——
+  'Agent Team': 'Agent Team',
   '与服务端 Agent 围绕项目任务对话': 'Chat with the server-side Agent about project tasks',
   'Agent 角色': 'Agent role',
   'Team 流水线': 'Team pipeline',

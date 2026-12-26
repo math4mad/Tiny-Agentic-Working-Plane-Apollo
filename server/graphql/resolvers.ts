@@ -571,6 +571,19 @@ export const resolvers = {
           },
         })
       }
+      // Agent 接收 / 认领任务时：除自动进入进行中外，再写入一条「接收信息」提交记录。
+      const isNewClaim =
+        previous.claimedBy !== task.claimedBy || previous.claimedAt !== task.claimedAt
+      if (principal.kind === 'agent' && isNewClaim) {
+        await createSubmission({
+          taskId: task.id,
+          actor: context.actor,
+          hash: '',
+          machine: `Agent ${context.actor.name || principal.id}${context.actor.modelId ? ` · ${context.actor.modelId}` : ''}`,
+          note: `接收任务「${task.title}」并开始处理（状态 ${previous.status} → ${task.status}）`,
+        })
+        await publishActivityChange('SUBMISSION_CREATED', task.id)
+      }
       await publishTaskChange('CLAIMED', task)
       return task
     },

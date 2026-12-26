@@ -7,6 +7,7 @@
 import { useState, type DragEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, GripVertical, Maximize2, Plus } from 'lucide-react'
+import { TaskPeople } from '@/components/TaskPeople'
 import { proposalProgress, type Proposal } from '@/domain/proposal'
 import { sortTasks, type Task } from '@/domain/task'
 import { useT } from '@/i18n'
@@ -191,6 +192,8 @@ function RailTaskCard({
           {progress}%
         </span>
       </div>
+
+      <TaskPeople task={task} className="mt-1.5 w-full justify-end" />
     </div>
   )
 }
