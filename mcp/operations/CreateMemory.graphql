@@ -1,0 +1,27 @@
+mutation CreateMemory($input: CreateMemoryInput!) {
+  createMemory(input: $input) {
+    id
+    scope
+    expertId
+    kind
+    content
+    enabled
+    alwaysInject
+    provenance {
+      sourceType
+      sourceActor {
+        kind
+        name
+        modelId
+      }
+      sourceTaskId
+      sourceRunId
+      sourceActivityId
+      sourceUri
+    }
+    createdBy
+    createdAt
+    updatedAt
+    version
+  }
+}

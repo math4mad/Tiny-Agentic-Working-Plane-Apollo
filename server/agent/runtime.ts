@@ -20,8 +20,15 @@ import type { Expert } from '../../src/domain/expert'
 import type { Task } from '../../src/domain/task'
 import type { Project } from '../../src/domain/workspace'
 import { createMemo, createReview, createSubmission } from '../activity'
+import { collectMemoryEntriesForRun } from '../agentMemory'
 import { getExpertById } from '../experts'
-import { getDataDir, workspaceInfo } from '../storage'
+import { getDataDir, readTasks, workspaceInfo } from '../storage'
+import {
+  buildMemoryPromptSection,
+  filterMemoryEntriesForTaskContext,
+  resolveMemoryBudgetChars,
+  searchMemoryEntries,
+} from '../../src/domain/memory'
 import { recordModelUsage, type ModelUsageInput } from '../usage'
 import { getTask } from '../tasks'
 import { getWorkspaceOrg } from '../workspaceOrg'
@@ -240,6 +247,29 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
   const effectiveConfig = resolveEffectiveAgentConfig(expertAgent, workspacePolicy)
   const role = effectiveConfig.definition
   const { workspaceId } = await workspaceInfo()
+  // 长期记忆：只注入启用项；alwaysInject / rule 始终注入，Background / Lessons / Done 按任务关键词检索命中并受预算裁剪。
+  const memoryTasks = await readTasks()
+  const allMemoryEntries = await collectMemoryEntriesForRun({ expertId: expert?.id ?? null })
+  const visibleMemoryEntries = filterMemoryEntriesForTaskContext(
+    allMemoryEntries,
+    memoryTasks,
+    task?.id ?? null,
+  )
+  const memoryQuery =
+    task !== null
+      ? [task.title, task.notes, input.extraInstructions ?? ''].join('\n')
+      : [project?.name ?? '', project?.description ?? '', project?.overview ?? '', input.extraInstructions ?? ''].join('\n')
+  const matchedMemoryEntries = searchMemoryEntries(
+    visibleMemoryEntries.filter((entry) => !entry.alwaysInject && entry.kind !== 'rule'),
+    memoryQuery,
+    { limit: 5 },
+  )
+  const memorySection = buildMemoryPromptSection(visibleMemoryEntries, {
+    matched: matchedMemoryEntries,
+    budgetChars: resolveMemoryBudgetChars(process.env.WORKING_PLANE_AGENT_MEMORY_MAX_CHARS),
+  })
+  const effectiveInstructions =
+    memorySection.text.length > 0 ? `${role.instructions}\n\n${memorySection.text}` : role.instructions
   const { resourceId, threadId } = agentMemoryKeys(workspaceId, contextTaskId, role.role)
   const runId = randomUUID()
   const startedAtMs = Date.now()
@@ -375,6 +405,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       signal: controller.signal,
       role: role.role,
       policy: effectiveConfig.policy,
+      memoryEntries: visibleMemoryEntries,
+      expertId: expert?.id ?? null,
       onFileWrite: (relativePath, content) => {
         changedFiles.set(relativePath, content)
       },
@@ -410,7 +442,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     const agent = new Agent({
       id: role.name,
       name: role.actorName,
-      instructions: role.instructions,
+      instructions: effectiveInstructions,
       model: resolveModelRuntimeConfig(role.model),
       memory: workspaceMastra.memory,
       tools: Object.keys(instrumentedTools).length > 0 ? instrumentedTools : undefined,

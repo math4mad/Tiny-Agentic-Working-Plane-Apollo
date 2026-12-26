@@ -1,0 +1,28 @@
+query GetMemory($id: ID!) {
+  memory(id: $id) {
+    id
+    scope
+    expertId
+    kind
+    content
+    enabled
+    alwaysInject
+    provenance {
+      sourceType
+      sourceActor {
+        kind
+        name
+        modelId
+      }
+      sourceTaskId
+      sourceRunId
+      sourceActivityId
+      sourceUri
+    }
+    createdBy
+    createdAt
+    updatedAt
+    version
+    canEdit
+  }
+}

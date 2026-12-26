@@ -70,6 +70,8 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `ListAttachments` / `DeleteAttachment` — project attachments list and delete (upload uses GraphQL multipart `uploadAttachment(projectId, file, kind)`; `kind: general | stage | research`). Stage and Research documents are `.md` attachments with `kind: "stage"` / `kind: "research"`; list them with `attachments(projectId, kind)`. Research attachments return a stable `researchUri` (`workingplane://workspace/<workspaceId>/research/<id>`).
 - `ListResearchReports` / `GetResearch` — 读取旧 Research 报告列表 / 按 id 读取研究报告元数据（兼容 Research 附件；返回稳定 `uri` 与 `bodyUrl`）。
 - `ListExperts` / `GetExpert` / `ListExpertTemplates` — 读取当前工作区可见的持久化专家（Assistant）配置与静态助手市场模板；`RunAgent` / `RunPlanAgent` / `RunTeamPipeline` 的 `input.expertId` 可选用专家配置。
+- `ListMemories` / `GetMemory` — 读取当前工作区共享规则与可见专家 Notes（Background / Lessons / Done / 常驻规则，带来源 URI）。
+- `CreateMemory` / `RememberMemory` — 受控追加长期记忆：Agent Token 仅可写带来源（`sourceTaskId / sourceRunId / sourceActivityId / sourceUri`）且非常驻的 `background / lesson`；更新 / 删除 / 启停 / 常驻规则仅限 Human。
 - `ReadMemoBody` / `ReadReviewBody` — Markdown body by activity `id`.
 
 ### Write

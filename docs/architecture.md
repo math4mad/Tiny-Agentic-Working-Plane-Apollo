@@ -40,8 +40,8 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 服务端 schema 定义在 `server/graphql/schema.ts`，resolver 在 `server/graphql/resolvers.ts`；`mcp/schema.graphql` 是它的 SDL 快照。
 
-- **Query**：`tasks` / `task` / `activity` / `memoBody` / `reviewBody`、`proposals` / `proposal`、`attachments`、`researchReports` / `researchReport` / `researchBody`、`stages` / `stageBody`、`agentRoles` / `agentRuns` / `agentRunTrace`、`experts` / `expert` / `expertTemplates` / `checkExpertModel`、`myWorkspaces`、实例治理与审计查询等。
-- **Mutation**：任务（`createTask` / `updateTask` / `claimTask` / `releaseTask` / `deleteTask`）、活动（`createMemo` / `updateMemo` / `createSubmission` / `createReview` / `deleteActivity`）、提案（`createProposal` / `updateProposal` / `deleteProposal`）、工作区与成员（`createWorkspace` / `addWorkspaceMember` / `updateWorkspaceMemberRole` / `removeWorkspaceMember` / `transferWorkspaceOwnership` / `archiveWorkspace` / `restoreWorkspace`）、项目（`createArea` / `createProject` / `updateProjectOverview`）、Agent（`createAgentToken` / `revokeAgentToken` / `runAgent` / `runPlanAgent` / `runTeamPipeline` / `cancelAgentRun`）、专家（`createExpert` / `updateExpert` / `setExpertEnabled` / `deleteExpert` / `addExpertFromTemplate`）、附件与 Research（`uploadAttachment` / `deleteAttachment` / `createResearch`）、实例治理（`setUserRole` / `setUserDisabled` / `forceLogoutUser` / `resetUserPassword` / `revokeAgentTokenAsAdmin` / `updateInstanceSettings` / `updateWorkspaceAgentPolicy`）等。
+- **Query**：`tasks` / `task` / `activity` / `memoBody` / `reviewBody`、`proposals` / `proposal`、`attachments`、`researchReports` / `researchReport` / `researchBody`、`stages` / `stageBody`、`agentRoles` / `agentRuns` / `agentRunTrace`、`experts` / `expert` / `expertTemplates` / `checkExpertModel`、`memories` / `memory`、`myWorkspaces`、实例治理与审计查询等。
+- **Mutation**：任务（`createTask` / `updateTask` / `claimTask` / `releaseTask` / `deleteTask`）、活动（`createMemo` / `updateMemo` / `createSubmission` / `createReview` / `deleteActivity`）、提案（`createProposal` / `updateProposal` / `deleteProposal`）、工作区与成员（`createWorkspace` / `addWorkspaceMember` / `updateWorkspaceMemberRole` / `removeWorkspaceMember` / `transferWorkspaceOwnership` / `archiveWorkspace` / `restoreWorkspace`）、项目（`createArea` / `createProject` / `updateProjectOverview`）、Agent（`createAgentToken` / `revokeAgentToken` / `runAgent` / `runPlanAgent` / `runTeamPipeline` / `cancelAgentRun`）、专家（`createExpert` / `updateExpert` / `setExpertEnabled` / `deleteExpert` / `addExpertFromTemplate`）、长期记忆（`createMemory` / `rememberMemory` / `updateMemory` / `setMemoryEnabled` / `deleteMemory`）、附件与 Research（`uploadAttachment` / `deleteAttachment` / `createResearch`）、实例治理（`setUserRole` / `setUserDisabled` / `forceLogoutUser` / `resetUserPassword` / `revokeAgentTokenAsAdmin` / `updateInstanceSettings` / `updateWorkspaceAgentPolicy`）等。
 - **Subscription**：`taskStatusChanged`、`activityChanged`、`agentRunEvent`。
 - 完整类型参考站点 [TypeDoc API](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html)。
 
@@ -85,6 +85,10 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 - 权限：owner/admin 可创建；编辑 / 启停 / 删除按 `editRoles`（默认 owner/admin）；member 列表仅可见启用且 `useRoles` 含 `member` 的专家；Agent Token 只能读取，运行时仅要求专家启用。
 - 详见 [专家与助手](./expert-assistants.md)。
 
+### Memory / Notes
+
+- 存储于 `<dataDir>/agent-memory.json`：`scope`（`workspace` 共享 / `expert` 私有 + `expertId`）、`kind`（`background / lesson / done / rule`）、`content`、`enabled`、`alwaysInject`、`provenance`（来源类型 / actor / task / run / activity / 同工作区稳定 URI）、`version`。常驻 `rule` 始终注入；Background / Lessons / Done 按关键词检索或通过只读工具 `read_memory / search_memory` 读取，受预算与 `[truncated]` 标记约束；任务完成自动追加一行幂等 Done（不复制任务正文，可开关）。权限与工作区/专家隔离、private 任务来源可见性过滤与审计见 [长期记忆与规则](./agent-memory.md)。
+
 ### Workspace / Project / Area
 
 - 一个工作区拥有独立的 `rootDir` 与 `dataDir`：默认工作区数据目录为 `<WORKING_PLANE_ROOT>/.agentworkingplane/`；新建工作区由应用管理，位于 `<root>/workspaces/<workspaceId>`。
@@ -119,6 +123,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 - 模型配置集中在服务端：根目录 `config.yml`（或 `config.yaml`，示例见 `config.example.yml`）声明 `providers` / `models` / `defaultModel` / `roles`，支持多模型按角色分配（`plan / coding / test / reviewer / research`）与自定义 OpenAI 兼容端点（`baseUrl` + `apiKeyEnv`）。优先级：`Task.team.modelId` > 角色环境变量 `WORKING_PLANE_AGENT_MODEL_<ROLE>` > 全局 `WORKING_PLANE_AGENT_MODEL` > `roles.<role>` > `defaultModel` > 内置默认模型；旧版 `model-config.txt` 仍兼容。`server/agent/config.ts` 集中声明角色模板与内置默认模型，`server/agent/modelConfig.ts` 负责加载配置并把自定义端点解析为 Mastra 模型配置。**浏览器构建产物不包含模型密钥**，`config.yml` / `config.yaml` / `model-config.txt` 均被 `.gitignore` 忽略，不要提交任何密钥。
 - Chat 视图（项目 Chat 页签）通过 GraphQL `agentRoles` / `runAgent` / `runTeamPipeline` / `cancelAgentRun` / `agentRunEvent` / `agentRuns` 驱动，展示流式消息、关联任务卡与 Terminal / Logs；可选专家助手（`expertId`，见 [专家与助手](./expert-assistants.md)）。
 - 专家运行时（`server/experts.ts` / `server/agent/expertRuntime.ts`）：`runAgent` / `runPlanAgent` / `runTeamPipeline` 支持可选 `expertId`；在解析基础角色后按专家配置收窄工具 / 审批、追加 Job / skills 提示并覆盖模型（受 allowlist 校验），`AgentRunRecord` 写入 `expertId` / `expertName`；静态模板位于 `server/expertTemplates.ts`。
+- 长期记忆（`server/agentMemory.ts`）：运行时在 `expert` 合并之后、创建 Mastra Agent 前收集启用记忆并按任务可见性过滤，将常驻规则与关键词匹配的 Background / Lessons / Done 以预算裁剪后追加到 instructions；新增只读工具 `read_memory / search_memory`；模型无记忆写工具。
 - 生命周期与可观测（详见 `docs/agent-run-lifecycle.md`）：`server/agent/lifecycle.ts` 定义统一状态机（queued / running / waiting_approval / waiting_input / completed / failed / cancelled）；`runs.ts` 记录迁移历史 `transitions[]`、失败分类/脱敏摘要、重试关系 `previousRunId` 与 `orphanedAt`；`events.ts` + `eventStore.ts` 为非 delta 事件分配 run 内 `seq` 并持久化到 `agent-run-events.json`，支持 `agentRunEvent(taskId, runId, afterSeq)` 重连重放与 `resync` 控制事件；`failure.ts` 负责失败分类与脱敏；运行时包装工具 execute 发出 tool/approval/step 事件；服务启动时 `server/index.ts` 对全部已注册工作区执行孤儿运行清理（非终态 → failed + server_restart + orphanedAt）。GraphQL 新增 `agentRun` / `agentRunList` / `agentRunTrace(limit)` / `retryAgentRun`，前端项目页新增「Runs 运行」面板（列表筛选、详情迁移时间线、Trace、取消/重试、打开任务/项目）。
 
 ## 9. MCP 通道

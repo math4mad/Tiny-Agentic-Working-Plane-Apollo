@@ -1336,6 +1336,53 @@ export const en = {
   '专家助手': 'Expert assistant',
   '不使用专家': 'No expert',
   '暂无可用专家': 'No available experts',
+
+  // —— 长期记忆与规则 ——
+  '记忆与规则': 'Memory & rules',
+  '工作区共享规则与专家 Notes（Background / Lessons / Done）':
+    'Workspace shared rules and expert Notes (Background / Lessons / Done)',
+  '工作区共享规则对所有成员生效；专家 Notes 仅作用于该专家的运行。常驻规则始终注入，Background / Lessons / Done 按需检索并遵守预算；Agent 运行默认不可改写长期规则。':
+    'Workspace rules apply to all members; expert Notes apply only to that expert. Always-injected rules are included every run; Background / Lessons / Done are retrieved on demand within budget; Agent runs cannot rewrite long-term rules by default.',
+  '常驻规则': 'Standing rule',
+  '背景知识': 'Background',
+  '经验教训': 'Lesson',
+  '完成记录': 'Done',
+  '记忆内容不能为空': 'Memory content is required',
+  '专家私有记忆必须选择专家': 'Expert-private memory requires an expert',
+  '记忆已创建': 'Memory created',
+  '记忆已更新': 'Memory updated',
+  '记忆已停用': 'Memory disabled',
+  '记忆已启用': 'Memory enabled',
+  '确认删除这条长期记忆？删除后不可恢复。':
+    'Delete this memory entry? This cannot be undone.',
+  '记忆已删除': 'Memory deleted',
+  '复制失败': 'Copy failed',
+  '全部作用域': 'All scopes',
+  '工作区共享': 'Workspace shared',
+  '专家 Notes': 'Expert Notes',
+  '长期记忆与规则': 'Long-term memory & rules',
+  '常驻规则始终注入；Background / Lessons / Done 按需检索并可启停；每条附来源。':
+    'Standing rules are always injected; Background / Lessons / Done are retrieved on demand and can be disabled; every entry has provenance.',
+  '新建记忆': 'New memory',
+  '编辑记忆': 'Edit memory',
+  '作用域': 'Scope',
+  '专家私有': 'Expert private',
+  '专家': 'Expert',
+  '请选择专家': 'Select an expert',
+  '内容': 'Content',
+  '来源任务 ID（可选）': 'Source task ID (optional)',
+  '来源 URI（可选，须属于当前工作区）': 'Source URI (optional, must belong to this workspace)',
+  '始终注入（常驻）': 'Always inject (standing)',
+  '全部类型': 'All kinds',
+  '启用状态': 'Enabled status',
+  '全部状态': 'All states',
+  '搜索记忆内容 / 来源…': 'Search memory content / provenance…',
+  '暂无长期记忆或规则。': 'No long-term memory or rules yet.',
+  '常驻': 'Standing',
+  '来源': 'Source',
+  '复制': 'Copy',
+  '打开来源任务': 'Open source task',
+  '笔记': 'Notes',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

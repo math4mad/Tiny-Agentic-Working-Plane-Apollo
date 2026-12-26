@@ -79,6 +79,9 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `ListExperts` / `GetExpert` | Query | 读取当前工作区可见的专家（Assistant）配置；`Expert` 含 `canEdit / canUse` 计算字段（需 `TASKS_READ`；member 仅可见已启用且允许 member 使用的专家） |
 | `ListExpertTemplates` | Query | 列出 6 个静态助手市场模板（内置无网络依赖；需 `TASKS_READ`） |
 | `CreateExpert` / `UpdateExpert` / `DeleteExpert` / `AddExpertFromTemplate` | Mutation | 专家 CRUD 与模板一键添加；**仅 Human 工作区所有者 / 管理员**可调用（Agent Token 调用返回 `FORBIDDEN`）；`UpdateExpert` 支持 `expectedVersion` 乐观锁，版本冲突返回 `CONFLICT` |
+| `ListMemories` / `GetMemory` | Query | 读取当前主体可见的长期记忆 / 规则（工作区共享 + 可见专家 Notes；遵守 private 任务来源可见性；需 `TASKS_READ`） |
+| `CreateMemory` / `RememberMemory` | Mutation | 创建 / 「记住」长期记忆（需 `TASKS_WRITE`）；Human 按作用域权限（工作区 owner/admin；专家 `editRoles`）；Agent Token 仅可创建带来源且非常驻的 `background / lesson`（`sourceTaskId / sourceRunId / sourceActivityId / sourceUri` 至少一项） |
+| `UpdateMemory` / `SetMemoryEnabled` / `DeleteMemory` | Mutation | 修改 / 启停 / 删除记忆；**仅 Human**（按作用域权限，`expectedVersion` 乐观锁，冲突返回 `CONFLICT`）；Agent Token 调用返回 `FORBIDDEN` |
 
 > 附件上传使用 GraphQL multipart request（浏览器端 `UploadHttpLink` → `uploadAttachment` mutation，需 `Apollo-Require-Preflight` 头）；二进制 `Upload` 变量不适合作为 MCP JSON 工具参数，因此 MCP 仅暴露列表与删除。
 
@@ -90,8 +93,8 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 
 | Scope | 允许操作 |
 | --- | --- |
-| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
-| `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`） |
+| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`memories / memory`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
+| `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`）、受控 `CreateMemory / RememberMemory`（仅带来源的非常驻 lesson/background；更新/删除/规则需 Human） |
 | `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody`、`activityChanged` 订阅 |
 | `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity` |
 | `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users` |

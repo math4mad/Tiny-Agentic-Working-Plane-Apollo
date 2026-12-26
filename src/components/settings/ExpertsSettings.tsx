@@ -34,6 +34,7 @@ import {
   type ExpertBaseRole,
   type ExpertWorkspaceRole,
 } from '@/domain/expert'
+import { MemoryPanel } from './MemoryPanel'
 import { SettingsSection } from './SettingsShared'
 
 interface AgentRoleInfo {
@@ -227,6 +228,7 @@ export function ExpertsSettings() {
     baseRoleOptions.length > 0 ? baseRoleOptions : [...EXPERT_BASE_ROLES]
 
   const [form, setForm] = useState<FormState | null>(null)
+  const [notesExpertId, setNotesExpertId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -798,6 +800,19 @@ export function ExpertsSettings() {
                         )}
                       </div>
                     </div>
+                    {!canCreate && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() =>
+                            setNotesExpertId((current) => (current === expert.id ? null : expert.id))
+                          }
+                        >
+                          {t('笔记')}
+                        </Button>
+                      </div>
+                    )}
                     {canCreate && (
                       <div className="flex flex-wrap items-center gap-1">
                         <Button
@@ -807,6 +822,15 @@ export function ExpertsSettings() {
                           onClick={() => openEdit(expert)}
                         >
                           {t('编辑')}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() =>
+                            setNotesExpertId((current) => (current === expert.id ? null : expert.id))
+                          }
+                        >
+                          {t('笔记')}
                         </Button>
                         <Button
                           variant="outline"
@@ -827,6 +851,15 @@ export function ExpertsSettings() {
                       </div>
                     )}
                   </div>
+                  {notesExpertId === expert.id && (
+                    <MemoryPanel
+                      mode="expert"
+                      fixedExpertId={expert.id}
+                      experts={experts}
+                      canManageWorkspace={canCreate}
+                      onClose={() => setNotesExpertId(null)}
+                    />
+                  )}
                   <div className="grid grid-cols-1 gap-1 text-[10.5px] text-muted-foreground sm:grid-cols-2">
                     <div>
                       <span className="text-foreground/70">{t('模型')}：</span>

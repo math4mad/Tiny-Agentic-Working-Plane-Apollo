@@ -21,6 +21,23 @@ import {
 } from '../agents'
 import { appendAuditEvent, auditActorFromUser, listAuditEvents } from '../audit'
 import type { GraphQLContext } from '../context'
+import {
+  appendDoneForTaskSafe,
+  createMemory,
+  deleteMemory,
+  getMemoryById,
+  readAllMemoryEntries,
+  setMemoryEnabled,
+  updateMemory,
+  type MemoryWriteActor,
+} from '../agentMemory'
+import { filterMemoryEntries, searchMemoryEntries } from '../../src/domain/memory'
+import type {
+  MemoryDraft,
+  MemoryEntry,
+  MemoryKind,
+  MemoryScope,
+} from '../../src/domain/memory'
 import { listExpertTemplates } from '../expertTemplates'
 import {
   addExpertFromTemplate,
@@ -434,9 +451,115 @@ function toExpertGraphQLError(cause: unknown): GraphQLError {
   if (cause instanceof GraphQLError) return cause
   const message = cause instanceof Error ? cause.message : String(cause)
   let code = 'BAD_USER_INPUT'
-  if (/权限|只有工作区所有者或管理员/.test(message)) code = 'FORBIDDEN'
+  if (/权限|只有工作区所有者或管理员|Agent Token 不能|Agent Token 只能写入/.test(message)) {
+    code = 'FORBIDDEN'
+  }
   else if (/版本冲突/.test(message)) code = 'CONFLICT'
   return new GraphQLError(message, { extensions: { code } })
+}
+
+/** 记忆 / 规则写操作（更新 / 删除 / 启停）仅限当前工作区 Human 成员。 */
+async function requireMemoryHumanActor(
+  context: GraphQLContext,
+): Promise<Extract<MemoryWriteActor, { kind: 'human' }>> {
+  if (context.user === null) {
+    if (context.agent !== null) {
+      throw new GraphQLError('长期记忆管理仅支持 Human 登录用户', {
+        extensions: { code: 'FORBIDDEN' },
+      })
+    }
+    throw new GraphQLError('请先登录', { extensions: { code: 'UNAUTHENTICATED' } })
+  }
+  const role = await resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+  if (role === null) {
+    throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+  }
+  return {
+    kind: 'human',
+    userId: context.user.id,
+    role,
+    auditActor: auditActorFromUser(context.user),
+  }
+}
+
+/** 创建记忆支持 Human（按权限）与 Agent Token（受控带来源 lesson / background）。 */
+async function memoryWriteActorFromContext(context: GraphQLContext): Promise<MemoryWriteActor> {
+  if (context.user !== null) return requireMemoryHumanActor(context)
+  if (context.agent !== null) {
+    return {
+      kind: 'agent',
+      agentId: context.agent.id,
+      name: context.agent.name,
+      modelId: context.agent.modelId ?? null,
+      auditActor: { id: context.agent.id, name: context.agent.name, kind: 'agent' },
+    }
+  }
+  throw new GraphQLError('请先登录或提供有效的 Agent Token', {
+    extensions: { code: 'UNAUTHENTICATED' },
+  })
+}
+
+function toMemoryProvenanceInput(
+  raw:
+    | {
+        sourceType?: string | null
+        sourceTaskId?: string | null
+        sourceRunId?: string | null
+        sourceActivityId?: string | null
+        sourceUri?: string | null
+      }
+    | null
+    | undefined,
+): MemoryDraft['provenance'] {
+  if (raw === undefined || raw === null) return undefined
+  const result: NonNullable<MemoryDraft['provenance']> = {}
+  if (raw.sourceType !== undefined && raw.sourceType !== null) {
+    result.sourceType = raw.sourceType as NonNullable<MemoryDraft['provenance']>['sourceType']
+  }
+  if (raw.sourceTaskId !== undefined) result.sourceTaskId = raw.sourceTaskId
+  if (raw.sourceRunId !== undefined) result.sourceRunId = raw.sourceRunId
+  if (raw.sourceActivityId !== undefined) result.sourceActivityId = raw.sourceActivityId
+  if (raw.sourceUri !== undefined) result.sourceUri = raw.sourceUri
+  return result
+}
+
+/** 按当前主体过滤可见记忆：专家可见性 + 来源 private 任务可见性 + 工作区隔离。 */
+async function filterVisibleMemories(
+  context: GraphQLContext,
+  entries: readonly MemoryEntry[],
+): Promise<MemoryEntry[]> {
+  const tasks = await readTasks()
+  const taskMap = new Map(tasks.map((task) => [task.id, task]))
+  const role =
+    context.user !== null
+      ? await resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+      : null
+  const expertCache = new Map<string, Expert | null>()
+  const loadExpert = async (id: string): Promise<Expert | null> => {
+    if (expertCache.has(id)) return expertCache.get(id) ?? null
+    const expert = await getExpertById(id)
+    expertCache.set(id, expert)
+    return expert
+  }
+  const visible: MemoryEntry[] = []
+  for (const entry of entries) {
+    const sourceTaskId = entry.provenance.sourceTaskId
+    if (sourceTaskId !== null) {
+      const task = taskMap.get(sourceTaskId)
+      if (task === undefined || !canViewTask(task, context)) continue
+    }
+    if (entry.scope === 'expert') {
+      if (entry.expertId === null) continue
+      const expert = await loadExpert(entry.expertId)
+      if (expert === null) continue
+      if (context.agent === null) {
+        if (role === null) continue
+        if (role !== 'owner' && role !== 'admin' && !canUseExpertByRole(expert, role)) continue
+      }
+    }
+    visible.push(entry)
+  }
+  return visible
 }
 
 /** 专家写操作必须是当前工作区的 Human 成员；Agent Token 一律拒绝。 */
@@ -569,6 +692,17 @@ export const resolvers = {
       if (context.agent !== null) return expert.enabled
       const role = await currentHumanExpertRole(context)
       return role !== null && canUseExpertByRole(expert, role)
+    },
+  },
+  MemoryEntry: {
+    canEdit: async (entry: MemoryEntry, _args: unknown, context: GraphQLContext) => {
+      if (context.agent !== null || context.user === null) return false
+      const role = await currentHumanExpertRole(context)
+      if (role === null) return false
+      if (entry.scope === 'workspace') return role === 'owner' || role === 'admin'
+      if (entry.expertId === null) return false
+      const expert = await getExpertById(entry.expertId)
+      return expert !== null && canEditExpertByRole(expert, role)
     },
   },
   Proposal: {
@@ -890,6 +1024,59 @@ export const resolvers = {
         throw toExpertGraphQLError(cause)
       }
     },
+    memories: async (
+      _parent: unknown,
+      args: {
+        filter?: {
+          scope?: string | null
+          expertId?: string | null
+          kind?: string | null
+          enabled?: boolean | null
+          search?: string | null
+          limit?: number | null
+        } | null
+      },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      if (context.user === null && context.agent === null) return []
+      if (context.user !== null) {
+        const role = await resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+        if (role === null) return []
+      }
+      const all = await readAllMemoryEntries()
+      const visible = await filterVisibleMemories(context, all)
+      const filter = args.filter ?? {}
+      const base = filterMemoryEntries(visible, {
+        scope: (filter.scope ?? null) as MemoryScope | null,
+        expertId: filter.expertId,
+        kind: (filter.kind ?? null) as MemoryKind | null,
+        enabled: filter.enabled ?? null,
+      })
+      const limit =
+        filter.limit !== undefined && filter.limit !== null && Number.isFinite(filter.limit)
+          ? Math.max(1, Math.min(500, Math.trunc(filter.limit)))
+          : 200
+      const search = typeof filter.search === 'string' ? filter.search.trim() : ''
+      if (search.length > 0) {
+        return searchMemoryEntries(base, search, { includeDisabled: true, limit })
+      }
+      return [...base]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+        .slice(0, limit)
+    },
+    memory: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      if (context.user === null && context.agent === null) return null
+      const raw = await getMemoryById(args.id)
+      if (raw === null) return null
+      const visible = await filterVisibleMemories(context, [raw])
+      return visible[0] ?? null
+    },
     // —— 实例管理（实例所有者 / 实例管理员） ——
     instanceOverview: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requireInstanceAdmin(context)
@@ -1167,6 +1354,16 @@ export const resolvers = {
             kind: principal.kind,
             name: context.actor.name || principal.id,
           },
+        })
+      }
+      if (task.status === 'completed' && previous.status !== 'completed') {
+        await appendDoneForTaskSafe(task, {
+          actor: context.actor,
+          createdBy: principal.id,
+          auditActor:
+            context.user !== null
+              ? auditActorFromUser(context.user)
+              : { id: principal.id, name: context.actor.name || principal.id, kind: 'agent' },
         })
       }
       await publishTaskChange('UPDATED', task)
@@ -1730,6 +1927,159 @@ export const resolvers = {
       }
       try {
         return await addExpertFromTemplate(args.input.templateId, overrides, actor, context.workspaceId)
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    createMemory: async (
+      _parent: unknown,
+      args: {
+        input: {
+          scope: string
+          expertId?: string | null
+          kind: string
+          content: string
+          enabled?: boolean | null
+          alwaysInject?: boolean | null
+          provenance?: {
+            sourceType?: string | null
+            sourceTaskId?: string | null
+            sourceRunId?: string | null
+            sourceActivityId?: string | null
+            sourceUri?: string | null
+          } | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      const actor = await memoryWriteActorFromContext(context)
+      const raw = args.input
+      try {
+        return await createMemory(
+          {
+            scope: raw.scope as MemoryScope,
+            expertId: raw.expertId ?? null,
+            kind: raw.kind as MemoryKind,
+            content: raw.content,
+            enabled: raw.enabled ?? undefined,
+            alwaysInject: raw.alwaysInject ?? undefined,
+            provenance: toMemoryProvenanceInput(raw.provenance),
+          },
+          actor,
+        )
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    rememberMemory: async (
+      _parent: unknown,
+      args: {
+        input: {
+          scope: string
+          expertId?: string | null
+          kind?: string | null
+          content: string
+          alwaysInject?: boolean | null
+          provenance?: {
+            sourceType?: string | null
+            sourceTaskId?: string | null
+            sourceRunId?: string | null
+            sourceActivityId?: string | null
+            sourceUri?: string | null
+          } | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      const actor = await memoryWriteActorFromContext(context)
+      const raw = args.input
+      try {
+        return await createMemory(
+          {
+            scope: raw.scope as MemoryScope,
+            expertId: raw.expertId ?? null,
+            kind: (raw.kind ?? 'lesson') as MemoryKind,
+            content: raw.content,
+            enabled: true,
+            alwaysInject: raw.alwaysInject ?? undefined,
+            provenance: toMemoryProvenanceInput(raw.provenance),
+          },
+          actor,
+        )
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    updateMemory: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          expectedVersion?: number | null
+          content?: string | null
+          kind?: string | null
+          enabled?: boolean | null
+          alwaysInject?: boolean | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      const actor = await requireMemoryHumanActor(context)
+      const raw = args.input
+      const patch: {
+        content?: string
+        kind?: MemoryKind
+        enabled?: boolean
+        alwaysInject?: boolean
+      } = {}
+      if (raw.content !== undefined && raw.content !== null) patch.content = raw.content
+      if (raw.kind !== undefined && raw.kind !== null) patch.kind = raw.kind as MemoryKind
+      if (raw.enabled !== undefined && raw.enabled !== null) patch.enabled = raw.enabled
+      if (raw.alwaysInject !== undefined && raw.alwaysInject !== null) {
+        patch.alwaysInject = raw.alwaysInject
+      }
+      try {
+        return await updateMemory(raw.id, patch, actor, {
+          expectedVersion:
+            raw.expectedVersion !== undefined && raw.expectedVersion !== null
+              ? raw.expectedVersion
+              : undefined,
+        })
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    setMemoryEnabled: async (
+      _parent: unknown,
+      args: { id: string; enabled: boolean; expectedVersion?: number | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      const actor = await requireMemoryHumanActor(context)
+      try {
+        return await setMemoryEnabled(args.id, args.enabled, actor, {
+          expectedVersion:
+            args.expectedVersion !== undefined && args.expectedVersion !== null
+              ? args.expectedVersion
+              : undefined,
+        })
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    deleteMemory: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      const actor = await requireMemoryHumanActor(context)
+      try {
+        await deleteMemory(args.id, actor)
+        return true
       } catch (cause) {
         throw toExpertGraphQLError(cause)
       }

@@ -19,6 +19,7 @@ import { AppearanceSettings } from './AppearanceSettings'
 import { ExpertsSettings } from './ExpertsSettings'
 import { InstanceAdminSection } from './InstanceAdminSection'
 import { LanguageSettings } from './LanguageSettings'
+import { MemorySettings } from './MemorySettings'
 import { SettingsNav } from './SettingsNav'
 import { UsageSettings } from './UsageSettings'
 import { visibleSettingsSections } from './registry'
@@ -39,6 +40,8 @@ function SectionContent({ id }: { id: SettingsSectionId }) {
       return <WorkspaceSettings />
     case 'experts':
       return <ExpertsSettings />
+    case 'memory':
+      return <MemorySettings />
     case 'agent':
       return <AgentSettings />
     case 'usage':

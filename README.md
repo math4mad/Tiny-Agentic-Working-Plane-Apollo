@@ -13,6 +13,7 @@
 - **Task Card 互动计数**：Human / Agent 分别记录点击与阅读次数（`<dataDir>/task-engagement.json`，不改任务 version）；界面只显示 Human 点击次数；`taskEngagementChanged` 订阅实时刷新
 - **Agent 运行生命周期**：统一状态机与迁移记录、`seq` 事件流与 `runId + afterSeq` 重连重放、失败分类与错误脱敏、运行列表/详情/Trace/重试 API、重启孤儿运行显式标记（`server_restart`，不伪造成功）、项目页「Runs 运行」面板
 - **专家与助手**：工作区级持久化 Assistant 配置（`<dataDir>/experts.json`，只收窄基础角色工具 / 审批 / 模型 allowlist）、owner/admin 编辑与 member 只读、审计、6 个静态助手市场模板、模型静态检查；`runAgent / runPlanAgent / runTeamPipeline` 与 Chat 支持可选 `expertId` 并在运行记录中保留 `expertId / expertName`；入口在「设置 → 专家与助手」
+- **长期记忆与规则**：工作区共享 / 专家私有 Notes（`<dataDir>/agent-memory.json`：Background / Lessons / Done / 常驻规则），带来源 URI、启停与预算注入（`read_memory / search_memory` + 关键词检索）、任务完成自动追加 Done、权限矩阵与 GraphQL/MCP；入口在「设置 → 记忆与规则」与专家卡片「笔记」
 - **部署**：单端口托管前端静态文件 + GraphQL HTTP + WebSocket；提供 Dockerfile 与部署文档
 
 ## 快速开始（开发）
@@ -94,7 +95,7 @@ Settings → Agent Connection 的「Agent 提示词」也可以直接复制带�
 ## 文档索引
 
 - [llms.txt](./llms.txt)：Agent 入口索引（核心概念、工作流、MCP、站点 Markdown 直链）
-- [项目文档索引](./docs/README.md) · [架构总览](./docs/architecture.md) · [Agent 接入指南](./docs/agent-guide.md) · [专家与助手](./docs/expert-assistants.md)
+- [项目文档索引](./docs/README.md) · [架构总览](./docs/architecture.md) · [Agent 接入指南](./docs/agent-guide.md) · [专家与助手](./docs/expert-assistants.md) · [长期记忆与规则](./docs/agent-memory.md)
 - [工作流图解（站点静态页）](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html)
 - [Step 1：可行性评测报告](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step1-feasibility-report.md)
 - [Step 2：最小实现（Task/Team + Apollo）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step2-minimal-implementation.md)

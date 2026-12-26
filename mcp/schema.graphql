@@ -1423,6 +1423,108 @@ type ExpertModelAvailability {
   reason: String
 }
 
+"""记忆作用域：工作区共享 / 专家私有。"""
+enum MemoryScope {
+  workspace
+  expert
+}
+
+"""记忆类型：Background / Lessons / Done / 常驻规则。"""
+enum MemoryKind {
+  background
+  lesson
+  done
+  rule
+}
+
+"""记忆来源类型。"""
+enum MemorySourceType {
+  human
+  agent
+  task_completed
+  review
+  system
+}
+
+type MemoryProvenance {
+  sourceType: MemorySourceType!
+  sourceActor: Actor!
+  sourceTaskId: ID
+  sourceRunId: ID
+  sourceActivityId: ID
+  sourceUri: String
+}
+
+"""一条长期记忆 / 规则（不保存完整会话或密钥）。"""
+type MemoryEntry {
+  id: ID!
+  scope: MemoryScope!
+  expertId: ID
+  kind: MemoryKind!
+  content: String!
+  enabled: Boolean!
+
+  """是否始终注入（rule 强制 true）。"""
+  alwaysInject: Boolean!
+  provenance: MemoryProvenance!
+  createdBy: String!
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+
+  """当前请求主体是否可编辑 / 停用 / 删除该记忆。"""
+  canEdit: Boolean!
+}
+
+input MemoryFilterInput {
+  scope: MemoryScope
+  expertId: ID
+  kind: MemoryKind
+  enabled: Boolean
+
+  """关键词搜索（中文按 2-gram 匹配，不依赖向量库）。"""
+  search: String
+  limit: Int
+}
+
+input MemoryProvenanceInput {
+  sourceType: MemorySourceType
+  sourceTaskId: ID
+  sourceRunId: ID
+  sourceActivityId: ID
+  sourceUri: String
+}
+
+input CreateMemoryInput {
+  scope: MemoryScope!
+  expertId: ID
+  kind: MemoryKind!
+  content: String!
+  enabled: Boolean
+  alwaysInject: Boolean
+  provenance: MemoryProvenanceInput
+}
+
+input RememberMemoryInput {
+  scope: MemoryScope!
+  expertId: ID
+
+  """省略时默认 lesson（受控「记住这条规则 / 教训」入口）。"""
+  kind: MemoryKind
+  content: String!
+  alwaysInject: Boolean
+  provenance: MemoryProvenanceInput
+}
+
+input UpdateMemoryInput {
+  id: ID!
+  expectedVersion: Int
+  content: String
+  kind: MemoryKind
+  enabled: Boolean
+  alwaysInject: Boolean
+}
+
 type Subscription {
   """
   Agent 运行流式事件；只接收指定任务的事件（需 TASKS_READ 且任务可见）。
@@ -1540,6 +1642,12 @@ type Query {
 
   """静态检查模型标识是否可用（规则 + 工作区 allowlist，不发起计费调用）。"""
   checkExpertModel(model: String!): ExpertModelAvailability!
+
+  """当前主体可见的长期记忆列表（工作区共享 + 可见专家私有；遵守 private 任务来源可见性）。"""
+  memories(filter: MemoryFilterInput): [MemoryEntry!]!
+
+  """按 id 读取单条长期记忆；不可见或不存在返回 null。"""
+  memory(id: ID!): MemoryEntry
 
   """实例概览指标（仅实例所有者 / 管理员）。"""
   instanceOverview: InstanceOverview!
@@ -1695,6 +1803,21 @@ type Mutation {
 
   """从静态助手市场模板一键添加专家（仅工作区所有者 / 管理员）。"""
   addExpertFromTemplate(input: AddExpertFromTemplateInput!): Expert!
+
+  """创建长期记忆 / 规则（Human 按作用域权限；Agent Token 仅可创建带来源的 lesson/background）。"""
+  createMemory(input: CreateMemoryInput!): MemoryEntry!
+
+  """受控「记住这条规则 / 教训」入口（默认 lesson；权限同 createMemory）。"""
+  rememberMemory(input: RememberMemoryInput!): MemoryEntry!
+
+  """更新长期记忆（Human；支持 expectedVersion 乐观锁）。"""
+  updateMemory(input: UpdateMemoryInput!): MemoryEntry!
+
+  """启用 / 停用长期记忆（Human；支持 expectedVersion）。"""
+  setMemoryEnabled(id: ID!, enabled: Boolean!, expectedVersion: Int): MemoryEntry!
+
+  """删除长期记忆（Human 按作用域权限）。"""
+  deleteMemory(id: ID!): Boolean!
 
   """新建 Area（工作区内项目分组）。"""
   createArea(name: String!): Area!

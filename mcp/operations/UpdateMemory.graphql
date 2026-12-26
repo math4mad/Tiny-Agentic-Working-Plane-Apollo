@@ -1,0 +1,20 @@
+mutation UpdateMemory($input: UpdateMemoryInput!) {
+  updateMemory(input: $input) {
+    id
+    scope
+    expertId
+    kind
+    content
+    enabled
+    alwaysInject
+    provenance {
+      sourceType
+      sourceTaskId
+      sourceRunId
+      sourceActivityId
+      sourceUri
+    }
+    updatedAt
+    version
+  }
+}

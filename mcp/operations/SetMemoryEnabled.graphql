@@ -1,0 +1,13 @@
+mutation SetMemoryEnabled($id: ID!, $enabled: Boolean!, $expectedVersion: Int) {
+  setMemoryEnabled(id: $id, enabled: $enabled, expectedVersion: $expectedVersion) {
+    id
+    scope
+    expertId
+    kind
+    content
+    enabled
+    alwaysInject
+    updatedAt
+    version
+  }
+}

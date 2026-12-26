@@ -135,6 +135,8 @@ export const EXPERT_TOOL_NAMES = [
   'write_file',
   'run_command',
   'dispatch_cli_agent',
+  'read_memory',
+  'search_memory',
 ] as const
 
 export function isExpertBaseRole(value: unknown): value is ExpertBaseRole {

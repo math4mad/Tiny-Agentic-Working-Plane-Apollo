@@ -29,6 +29,7 @@ export type SettingsSectionId =
   | 'language'
   | 'workspace'
   | 'experts'
+  | 'memory'
   | 'agent'
   | 'usage'
   | 'instance'

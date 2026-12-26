@@ -1,7 +1,7 @@
 /**
  * 设置面板的分区注册表：导航与搜索都从这里读取，新增分区只需追加一项。
  */
-import { BarChart3, Bot, Languages, MonitorCog, Plug, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { BarChart3, BookOpen, Bot, Languages, MonitorCog, Plug, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
 import type { TranslateTextFn } from '@/i18n'
 import type { SettingsSectionId } from '@/store/uiSlice'
 
@@ -81,6 +81,27 @@ export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionDef> = [
       'experts',
       'assistant',
       'template',
+    ],
+  },
+  {
+    id: 'memory',
+    label: '记忆与规则',
+    group: 'workspace',
+    hint: '工作区共享规则与专家 Notes（Background / Lessons / Done）',
+    icon: BookOpen,
+    keywords: [
+      '记忆',
+      '规则',
+      'Notes',
+      'Background',
+      'Lessons',
+      'Done',
+      '常驻',
+      '经验',
+      '完成记录',
+      'memory',
+      'rules',
+      'lesson',
     ],
   },
   {

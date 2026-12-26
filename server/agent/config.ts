@@ -166,7 +166,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- 完成后用中文输出简短总结，固定包含：## 变更内容、## 验证结果、## 遗留问题（没有则写「无」）。',
       '- 不输出思考过程或与任务无关的内容。',
     ].join('\n'),
-    tools: ['list_files', 'read_file', 'search_files', 'write_file', 'run_command', 'dispatch_cli_agent'],
+    tools: ['list_files', 'read_file', 'search_files', 'write_file', 'run_command', 'dispatch_cli_agent', 'read_memory', 'search_memory'],
     outputKind: 'memo',
   },
   test: {
@@ -191,7 +191,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- 用中文输出 Markdown 测试报告，固定包含：## 测试范围、## 执行记录、## 结果（通过 / 失败）、## 问题与建议。',
       '- 不输出思考过程或与任务无关的内容。',
     ].join('\n'),
-    tools: ['list_files', 'read_file', 'search_files', 'run_command', 'dispatch_cli_agent'],
+    tools: ['list_files', 'read_file', 'search_files', 'run_command', 'dispatch_cli_agent', 'read_memory', 'search_memory'],
     outputKind: 'memo',
   },
   reviewer: {
@@ -221,7 +221,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- 评审聚焦当前任务，不扩散到无关模块。',
       '- 不输出思考过程或与评审无关的内容。',
     ].join('\n'),
-    tools: ['list_files', 'read_file', 'search_files'],
+    tools: ['list_files', 'read_file', 'search_files', 'read_memory', 'search_memory'],
     outputKind: 'review',
   },
   research: {
@@ -249,7 +249,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- 上下文已包含任务卡、协作记录、上下文地图与 Research 文档正文，通常无需再调用工具；如确需核对具体文件，最多调用 1 次只读工具，随后必须直接输出完整调研报告。',
       '- 不输出思考过程或与报告无关的内容。',
     ].join('\n'),
-    tools: ['list_files', 'read_file', 'search_files'],
+    tools: ['list_files', 'read_file', 'search_files', 'read_memory', 'search_memory'],
     outputKind: 'memo',
   },
 }
