@@ -13,6 +13,8 @@
     "start:remote": "NODE_ENV=production HOST=127.0.0.1 PORT=4100 node dist-server/index.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b",
+    "test": "vitest run",
+    "check": "pnpm typecheck && pnpm test",
     "docs": "node --import ./scripts/typedoc-register.mjs node_modules/typedoc/bin/typedoc"
   },
   "pnpm": {
@@ -67,6 +69,7 @@
     "typedoc": "^0.28.20",
     "typescript": "^7.1.2",
     "typescript-docs": "npm:typescript@6.0.3",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   }
 }
