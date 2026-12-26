@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Clock3,
   FileText,
+  FolderOpen,
   GitCommitHorizontal,
   Layers,
   LayoutDashboard,
@@ -69,6 +70,12 @@ export const PROJECT_TAB_DEFS: ReadonlyArray<ProjectTabDef> = [
     label: 'Attachments 附件',
     hint: '上传、浏览、插入文档与导出项目附件',
     icon: Paperclip,
+  },
+  {
+    id: 'local',
+    label: 'Local Files 本地文件',
+    hint: '选择本地文件夹或文件，直接浏览并导入为项目附件',
+    icon: FolderOpen,
   },
   {
     id: 'list',

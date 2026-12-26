@@ -181,6 +181,32 @@
       "kind": "general",
       "title": "SCR-20261225-oiwz.png",
       "summary": ""
+    },
+    {
+      "id": "4786ed76-703b-4d00-b566-41960440b4ef",
+      "projectId": "project-working-plane",
+      "filename": "research-web-local-file-access.md",
+      "mimeType": "text/markdown",
+      "size": 26076,
+      "uploadedBy": "research-agent",
+      "createdAt": "2026-12-25T14:40:21.380Z",
+      "storageName": "4786ed76-703b-4d00-b566-41960440b4ef.bin",
+      "kind": "research",
+      "title": "Web 端读取本地文件能力调研报告",
+      "summary": "Web 端读取本地文件能力调研报告 日期：2026 12 25 对应任务： 43659ff4 57d5 4d94 8ce3 ffd1d3c6ce28 （调研 web 端读取本地文件的能力） 目标：调研…"
+    },
+    {
+      "id": "9c4e0402-6372-4a80-bb17-b4d74ab9bfbe",
+      "projectId": "project-working-plane",
+      "filename": "taskcard-detail.png",
+      "mimeType": "image/png",
+      "size": 726927,
+      "uploadedBy": "math4mad",
+      "createdAt": "2026-12-25T14:50:40.461Z",
+      "storageName": "9c4e0402-6372-4a80-bb17-b4d74ab9bfbe.bin",
+      "kind": "general",
+      "title": "taskcard-detail.png",
+      "summary": ""
     }
   ]
 }

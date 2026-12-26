@@ -1,7 +1,127 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T08:56:23.012Z",
+  "generatedAt": "2026-12-25T15:19:36.249Z",
   "entries": [
+    {
+      "id": "memo:9935da53-33b5-4a83-9da7-f9200d9f236b",
+      "kind": "memo",
+      "taskId": "3bedd416-db7d-4e1e-8036-dd9d6495727c",
+      "title": "实现记录：Local Files Phase 2（句柄持久化 / 变更监听 / 目录拖拽 / 导入去重）",
+      "summary": "结论 Phase 2 四项增强已完成： 1. IndexedDB 保存目录句柄；刷新后权限仍有效自动恢复，否则显示「重新连接文件夹」并在用户手势里 reques…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/3bedd416-db7d-4e1e-8036-dd9d6495727c/memo/9935da53-33b5-4a83-9da7-f9200d9f236b",
+      "path": "Memo/9935da53-33b5-4a83-9da7-f9200d9f236b.md",
+      "updatedAt": "2026-12-25T14:54:50.786Z"
+    },
+    {
+      "id": "memo:0c557f4f-0134-4f86-9e86-957d3dea322c",
+      "kind": "memo",
+      "taskId": "3bedd416-db7d-4e1e-8036-dd9d6495727c",
+      "title": "实现记录：Local Files 页签（Web 端读取本地文件 Phase 1）",
+      "summary": "结论 Local Files 页签 Phase 1 已完成：浏览器端选择本地文件夹/文件并浏览、预览 Markdown / 文本文件；按需导入为项目附件（gen…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/3bedd416-db7d-4e1e-8036-dd9d6495727c/memo/0c557f4f-0134-4f86-9e86-957d3dea322c",
+      "path": "Memo/0c557f4f-0134-4f86-9e86-957d3dea322c.md",
+      "updatedAt": "2026-12-25T14:48:24.265Z"
+    },
+    {
+      "id": "task:3bedd416-db7d-4e1e-8036-dd9d6495727c",
+      "kind": "task-note",
+      "taskId": "3bedd416-db7d-4e1e-8036-dd9d6495727c",
+      "title": "实现 Web 端读取本地文件能力：本地文件夹浏览与按需导入附件",
+      "summary": "背景与目标 实现 Web 端直接读取本地文件的能力：在项目内新增「本地文件」入口，浏览器端选择本地文件夹/文件（Chromium 用 File System Access API，Firefox/Sa…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/3bedd416-db7d-4e1e-8036-dd9d6495727c",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T14:45:50.807Z"
+    },
+    {
+      "id": "memo:9cf9ba63-c64f-4756-9130-57fa2d3e010d",
+      "kind": "memo",
+      "taskId": "43659ff4-57d5-4d94-8ce3-ffd1d3c6ce28",
+      "title": "web dsh4.1 flash 对 web端读取本地文件的回复",
+      "summary": "在浏览器中访问本地文件夹内的文件，具体方法取决于你的 使用场景 ：是作为普通用户想浏览文件，还是作为开发者在网页应用中读写文件。 下面按 推荐程度 和 适用场景…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/43659ff4-57d5-4d94-8ce3-ffd1d3c6ce28/memo/9cf9ba63-c64f-4756-9130-57fa2d3e010d",
+      "path": "Memo/9cf9ba63-c64f-4756-9130-57fa2d3e010d.md",
+      "updatedAt": "2026-12-25T14:42:29.360Z"
+    },
+    {
+      "id": "research:4786ed76-703b-4d00-b566-41960440b4ef",
+      "kind": "research",
+      "taskId": null,
+      "title": "Web 端读取本地文件能力调研报告",
+      "summary": "Web 端读取本地文件能力调研报告 日期：2026 12 25 对应任务： 43659ff4 57d5 4d94 8ce3 ffd1d3c6ce28 （调研 web 端读取本地文件的能力） 目标：调研…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/research/4786ed76-703b-4d00-b566-41960440b4ef",
+      "path": "Attachments/4786ed76-703b-4d00-b566-41960440b4ef.bin",
+      "updatedAt": "2026-12-25T14:40:21.380Z"
+    },
+    {
+      "id": "task:43659ff4-57d5-4d94-8ce3-ffd1d3c6ce28",
+      "kind": "task-note",
+      "taskId": "43659ff4-57d5-4d94-8ce3-ffd1d3c6ce28",
+      "title": "调研web端读取本地文件的能力",
+      "summary": "背景与目标 web端读取本地文件的能力 参照 https://chat.deepseek.com/share/fhfr6afvjuwgg0hq08 功能描述 需要直接在web端读取本地文件能力 验收标…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/43659ff4-57d5-4d94-8ce3-ffd1d3c6ce28",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T14:35:19.131Z"
+    },
+    {
+      "id": "task:95a20349-88e6-4851-b98b-50bb5b329832",
+      "kind": "task-note",
+      "taskId": "95a20349-88e6-4851-b98b-50bb5b329832",
+      "title": "Chat中的卡片默认关闭， 示意图中是显示， 不是功能",
+      "summary": "Chat中的卡片默认关闭， 示意图中是显示， 不是功能 所以默认改为关系， 点击显示",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/95a20349-88e6-4851-b98b-50bb5b329832",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T10:35:40.002Z"
+    },
+    {
+      "id": "review:36e4b21a-7f7e-47d2-baf7-2c0ea81fb941",
+      "kind": "review",
+      "taskId": "68279a03-4d6b-42e4-8933-80bc458ee82e",
+      "title": "pi-workder 的 4 分评论",
+      "summary": "客观评述 功能实现 web 端 chat view 已实现与 agent 的基础交互，满足任务核心目标。 优点 任务卡结构完整：背景、功能描述、验收标准三段式清…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/68279a03-4d6b-42e4-8933-80bc458ee82e/review/36e4b21a-7f7e-47d2-baf7-2c0ea81fb941",
+      "path": "Review/36e4b21a-7f7e-47d2-baf7-2c0ea81fb941.md",
+      "updatedAt": "2026-12-25T10:27:35.026Z"
+    },
+    {
+      "id": "memo:fee75030-68e1-49a7-9c6c-a194696d8b3a",
+      "kind": "memo",
+      "taskId": "68279a03-4d6b-42e4-8933-80bc458ee82e",
+      "title": "Review Summary",
+      "summary": "客观评述 功能实现 ：chat view 已在 web 内实现，支持基本聊天交互。 可用性 ：界面友好，响应及时，符合用户预期。 质量 ：代码结构清晰，注释完整…",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/68279a03-4d6b-42e4-8933-80bc458ee82e/memo/fee75030-68e1-49a7-9c6c-a194696d8b3a",
+      "path": "Memo/fee75030-68e1-49a7-9c6c-a194696d8b3a.md",
+      "updatedAt": "2026-12-25T10:27:04.504Z"
+    },
+    {
+      "id": "task:0081cf40-02ef-4a72-8be1-12f9355b8bc4",
+      "kind": "task-note",
+      "taskId": "0081cf40-02ef-4a72-8be1-12f9355b8bc4",
+      "title": "Research 报告需要可靠URL 链接",
+      "summary": "问题描述 Research 报告需要可靠URL 链接 复现步骤 1. 现在的链接是文件路径， 没有持久性，容易破坏 2. 期望结果 改为持久链接方法呈现 实际结果",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/0081cf40-02ef-4a72-8be1-12f9355b8bc4",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T09:13:23.683Z"
+    },
+    {
+      "id": "task:15430362-e752-46ea-bc23-2866668e4a0a",
+      "kind": "task-note",
+      "taskId": "15430362-e752-46ea-bc23-2866668e4a0a",
+      "title": "Proposals 需要稳定，可拷贝的URL",
+      "summary": "问题描述 聚合Proposals也需要URL， 用于human agent，或者agent agent交互 复现步骤 1. 2. 期望结果 提供可拷贝链接 实际结果",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/15430362-e752-46ea-bc23-2866668e4a0a",
+      "path": "tasks.json",
+      "updatedAt": "2026-12-25T09:11:28.599Z"
+    },
+    {
+      "id": "review:4d75746b-d636-4e86-9a4d-f52e29056178",
+      "kind": "review",
+      "taskId": "68569c35-4703-4e95-8f22-f4b0b338da6b",
+      "title": "chora 的 5 分评论",
+      "summary": "m1 16 256 打开页面, 创建用户正常. 通过",
+      "uri": "workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/68569c35-4703-4e95-8f22-f4b0b338da6b/review/4d75746b-d636-4e86-9a4d-f52e29056178",
+      "path": null,
+      "updatedAt": "2026-12-25T08:58:45.449Z"
+    },
     {
       "id": "task:68569c35-4703-4e95-8f22-f4b0b338da6b",
       "kind": "task-note",

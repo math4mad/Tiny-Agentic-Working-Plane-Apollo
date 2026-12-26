@@ -20,6 +20,7 @@ import { AttachmentsPanel } from '@/components/project/AttachmentsPanel'
 import { CalendarPanel } from '@/components/project/CalendarPanel'
 import { FormsPanel } from '@/components/project/FormsPanel'
 import { GitTreePanel } from '@/components/project/GitTreePanel'
+import { LocalFilesPanel } from '@/components/project/LocalFilesPanel'
 import { TaskFormDialog } from '@/components/project/TaskFormDialog'
 import { ArchivePanel, PendingPanel } from '@/components/project/ProjectCollections'
 import { ProjectListPanel } from '@/components/project/ProjectListPanel'
@@ -610,6 +611,8 @@ export function ProjectPage() {
               />
             ) : tab === 'attachments' ? (
               <AttachmentsPanel projectId={projectId} />
+            ) : tab === 'local' ? (
+              <LocalFilesPanel projectId={projectId} />
             ) : tab === 'calendar' ? (
               <CalendarPanel projectId={projectId} onOpen={openTask} />
             ) : tab === 'forms' ? (

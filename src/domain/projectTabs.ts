@@ -12,6 +12,7 @@ export const PROJECT_TAB_IDS = [
   'forms',
   'proposals',
   'attachments',
+  'local',
   'list',
   'pending',
   'archive',
@@ -33,6 +34,7 @@ export const DEFAULT_PROJECT_TABS: readonly ProjectTabId[] = [
   'forms',
   'proposals',
   'attachments',
+  'local',
 ]
 
 /** 类型守卫：任意字符串是否为合法页签。 */

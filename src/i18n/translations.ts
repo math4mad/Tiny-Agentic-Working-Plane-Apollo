@@ -885,6 +885,70 @@ export const en = {
   '复制 Research URI': 'Copy research URI',
   '链接中的研究报告不存在或已被删除':
     'The research report in this link does not exist or has been deleted',
+
+  // —— Local Files 本地文件 ——
+  'Local Files 本地文件': 'Local Files',
+  '选择本地文件夹或文件，直接浏览并导入为项目附件':
+    'Pick a local folder or files, browse them directly and import them as project attachments',
+  '本地文件': 'Local files',
+  '本地浏览': 'Local browse',
+  '选择文件夹': 'Choose folder',
+  '选择文件': 'Choose files',
+  '选择本地文件夹': 'Choose local folder',
+  '选择本地文件': 'Choose local files',
+  '搜索本地文件路径': 'Search local file paths',
+  '搜索本地文件': 'Search local files',
+  '导入分类': 'Import kind',
+  '普通附件': 'General',
+  'Stage 文档': 'Stage doc',
+  'Research 报告': 'Research report',
+  'File System Access API（只读）': 'File System Access API (read-only)',
+  '文件夹快照（只读）': 'Folder snapshot (read-only)',
+  '已选文件': 'Selected files',
+  '全选': 'Select all',
+  '导入选中 ({{n}})': 'Import selected ({{n}})',
+  '导入全部': 'Import all',
+  '导入': 'Import',
+  '导入为项目附件': 'Import as project attachment',
+  '仅导入': 'Import only',
+  '选择 {{name}}': 'Select {{name}}',
+  '{{size}} · 修改于 {{time}}': '{{size}} · modified {{time}}',
+  '共 {{n}} 个文件': '{{n}} files',
+  '尚未选择本地文件': 'No local files selected',
+  '点击「选择文件夹」或「选择文件」，也可以把文件或文件夹拖到这里；内容只在本浏览器读取，导入后才会保存到项目附件。':
+    'Click “Choose folder” or “Choose files”, or drop files or folders here. Contents are read in this browser only and saved as project attachments after import.',
+  '上次使用的本地文件夹：{{name}}（刷新后需要重新授权读取）':
+    'Last local folder: {{name}} (needs permission again after reload)',
+  '重新连接文件夹': 'Reconnect folder',
+  '忘记文件夹': 'Forget folder',
+  '忘记已记住的文件夹': 'Forget remembered folder',
+  '未获得本地文件夹读取权限，请重新选择文件夹。':
+    'Permission to read the local folder was not granted. Please choose the folder again.',
+  '检测到本地文件发生变化（{{n}} 项变更），列表可能已过期':
+    'Local files changed ({{n}} change event(s)); the list may be stale',
+  '重新扫描': 'Rescan',
+  '忽略': 'Dismiss',
+  '已跳过 {{n}} 个重复文件（{{kind}} 中已存在相同内容）':
+    'Skipped {{n}} duplicate file(s) (same content already exists in {{kind}})',
+  '已记住此文件夹，下次打开可一键重新连接（Chrome 122+ 可选择「每次访问时都允许」）':
+    'Remembered this folder; reconnect in one click next time (Chrome 122+ can choose “Allow on every visit”)',
+  '当前浏览器不支持目录句柄（Firefox / Safari），将使用只读快照读取文件夹，刷新或重新打开后需要重新选择；Chrome / Edge 桌面可使用 File System Access API。':
+    'This browser does not support directory handles (Firefox / Safari); folders are read as a read-only snapshot and must be re-selected after reload. Desktop Chrome / Edge supports the File System Access API.',
+  '正在读取本地文件…': 'Reading local files…',
+  '本地读取失败：{{error}}': 'Failed to read local files: {{error}}',
+  '仅读取前 {{n}} 个文件，其余已忽略':
+    'Only the first {{n}} files were read; the rest were ignored',
+  'Stage / Research 仅接受 .md 文件，已跳过 {{n}} 个文件':
+    'Stage / Research only accepts .md files; skipped {{n}} file(s)',
+  '已导入 {{n}} 个文件为项目附件（{{kind}}）':
+    'Imported {{n}} file(s) as project attachments ({{kind}})',
+  '导入失败：{{error}}': 'Import failed: {{error}}',
+  '没有可导入的本地文件。': 'No local files available to import.',
+  '正在读取本地文件内容…': 'Reading local file…',
+  '读取本地文件内容失败：{{error}}': 'Failed to read local file: {{error}}',
+  '该文件类型不支持在线预览，可导入为项目附件后查看。':
+    'Preview is not available for this file type; import it as a project attachment to view it.',
+  '没有匹配「{{query}}」的本地文件。': 'No local files match “{{query}}”.',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */
