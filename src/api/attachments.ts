@@ -8,6 +8,7 @@ import {
   UPLOAD_ATTACHMENT_MUTATION,
 } from '@/apollo/attachmentGraphql'
 import type { Attachment, AttachmentKind } from '@/shared/attachmentApi'
+import { compressImageFile } from '@/lib/imageCompression'
 
 interface AttachmentsData {
   attachments: Attachment[]
@@ -33,18 +34,22 @@ export async function fetchAttachments(
   return result.data?.attachments ?? []
 }
 
-/** 上传一个文件到项目（变量中的 File 由 UploadHttpLink 自动转 multipart）；kind 默认 general。 */
+/**
+ * 上传一个文件到项目（变量中的 File 由 UploadHttpLink 自动转 multipart）；kind 默认 general。
+ * general 图片附件会在浏览器端先缩放 / 重编码压缩（JPEG / PNG / WebP）。
+ */
 export async function uploadAttachment(
   projectId: string,
   file: File,
   kind: AttachmentKind = 'general',
 ): Promise<Attachment> {
+  const preparedFile = kind === 'general' ? await compressImageFile(file) : file
   const result = await apolloClient.mutate<
     UploadAttachmentData,
     { projectId: string; file: File; kind: AttachmentKind }
   >({
     mutation: UPLOAD_ATTACHMENT_MUTATION,
-    variables: { projectId, file, kind },
+    variables: { projectId, file: preparedFile, kind },
     fetchPolicy: 'no-cache',
   })
   const attachment = result.data?.uploadAttachment
