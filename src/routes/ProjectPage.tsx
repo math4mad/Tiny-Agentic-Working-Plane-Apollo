@@ -1,7 +1,7 @@
 /**
  * 项目主页：摘要指标 + 可配置页签（默认 Overview 与 Board，其余通过 + 手动添加）。
  */
-import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -18,22 +18,55 @@ import {
 import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskDetail } from '@/components/TaskDetail'
 import { TaskPeople } from '@/components/TaskPeople'
-import { AttachmentsPanel } from '@/components/project/AttachmentsPanel'
-import { CalendarPanel } from '@/components/project/CalendarPanel'
-import { FormsPanel } from '@/components/project/FormsPanel'
-import { GitTreePanel } from '@/components/project/GitTreePanel'
-import { LocalFilesPanel } from '@/components/project/LocalFilesPanel'
-import { TaskFormDialog } from '@/components/project/TaskFormDialog'
-import { ArchivePanel, PendingPanel } from '@/components/project/ProjectCollections'
-import { ProjectListPanel } from '@/components/project/ProjectListPanel'
-import { OverviewPanel } from '@/components/project/OverviewPanel'
-import { ProjectChatPanel } from '@/components/project/ProjectChatPanel'
 import { ChatSessionControls } from '@/components/project/chat/ChatSessionControls'
 import { ProjectTabBar } from '@/components/project/ProjectTabBar'
-import { ProposalsPanel } from '@/components/project/ProposalsPanel'
-import { TimelinePanel } from '@/components/project/ProjectPanels'
-import { ResearchPanel } from '@/components/project/ResearchPanel'
-import { StagePanel } from '@/components/project/StagePanel'
+
+// 项目页签面板按需加载：降低首屏主包体积，切换页签时再拉取对应 chunk。
+const AttachmentsPanel = lazy(() =>
+  import('@/components/project/AttachmentsPanel').then((module) => ({ default: module.AttachmentsPanel })),
+)
+const CalendarPanel = lazy(() =>
+  import('@/components/project/CalendarPanel').then((module) => ({ default: module.CalendarPanel })),
+)
+const FormsPanel = lazy(() =>
+  import('@/components/project/FormsPanel').then((module) => ({ default: module.FormsPanel })),
+)
+const GitTreePanel = lazy(() =>
+  import('@/components/project/GitTreePanel').then((module) => ({ default: module.GitTreePanel })),
+)
+const LocalFilesPanel = lazy(() =>
+  import('@/components/project/LocalFilesPanel').then((module) => ({ default: module.LocalFilesPanel })),
+)
+const TaskFormDialog = lazy(() =>
+  import('@/components/project/TaskFormDialog').then((module) => ({ default: module.TaskFormDialog })),
+)
+const ArchivePanel = lazy(() =>
+  import('@/components/project/ProjectCollections').then((module) => ({ default: module.ArchivePanel })),
+)
+const PendingPanel = lazy(() =>
+  import('@/components/project/ProjectCollections').then((module) => ({ default: module.PendingPanel })),
+)
+const ProjectListPanel = lazy(() =>
+  import('@/components/project/ProjectListPanel').then((module) => ({ default: module.ProjectListPanel })),
+)
+const OverviewPanel = lazy(() =>
+  import('@/components/project/OverviewPanel').then((module) => ({ default: module.OverviewPanel })),
+)
+const ProjectChatPanel = lazy(() =>
+  import('@/components/project/ProjectChatPanel').then((module) => ({ default: module.ProjectChatPanel })),
+)
+const ProposalsPanel = lazy(() =>
+  import('@/components/project/ProposalsPanel').then((module) => ({ default: module.ProposalsPanel })),
+)
+const TimelinePanel = lazy(() =>
+  import('@/components/project/ProjectPanels').then((module) => ({ default: module.TimelinePanel })),
+)
+const ResearchPanel = lazy(() =>
+  import('@/components/project/ResearchPanel').then((module) => ({ default: module.ResearchPanel })),
+)
+const StagePanel = lazy(() =>
+  import('@/components/project/StagePanel').then((module) => ({ default: module.StagePanel })),
+)
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -636,6 +669,11 @@ export function ProjectPage() {
             transition={{ duration: 0.14, ease: [0.25, 0.1, 0.25, 1] }}
             className="flex min-h-0 flex-1 flex-col"
           >
+            <Suspense
+              fallback={
+                <div className="px-5 py-8 text-[12px] text-muted-foreground">Loading…</div>
+              }
+            >
             {tab === 'overview' ? (
               <OverviewPanel project={project} onSwitchTab={switchTab} onOpenTask={openTask} />
             ) : tab === 'chat' ? (
@@ -826,6 +864,7 @@ export function ProjectPage() {
                 </div>
               </section>
             )}
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       </main>
@@ -848,12 +887,14 @@ export function ProjectPage() {
       )}
 
       {quickAddOpen && (
-        <TaskFormDialog
-          key="quick-add"
-          defaultProjectId={projectId}
-          quick
-          onClose={() => setQuickAddOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <TaskFormDialog
+            key="quick-add"
+            defaultProjectId={projectId}
+            quick
+            onClose={() => setQuickAddOpen(false)}
+          />
+        </Suspense>
       )}
 
       {expandedTaskId !== null &&
@@ -861,12 +902,13 @@ export function ProjectPage() {
           const expanded = tasks.find((task) => task.id === expandedTaskId)
           if (expanded === undefined) return null
           return (
-            <TaskFormDialog
-              key={expanded.id}
-              defaultProjectId={projectId}
-              task={expanded}
-              onClose={() => setExpandedTaskId(null)}
-            />
+            <Suspense key={expanded.id} fallback={null}>
+              <TaskFormDialog
+                defaultProjectId={projectId}
+                task={expanded}
+                onClose={() => setExpandedTaskId(null)}
+              />
+            </Suspense>
           )
         })()}
     </div>

@@ -1,8 +1,31 @@
+import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react'
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
 import { RootLayout } from '@/components/RootLayout'
-import { ProjectPage } from '@/routes/ProjectPage'
-import { ViewPage } from '@/routes/ViewPage'
 import { isViewId } from '@/domain/views'
+
+const ViewPage = lazy(() =>
+  import('@/routes/ViewPage').then((module) => ({ default: module.ViewPage })),
+)
+const ProjectPage = lazy(() =>
+  import('@/routes/ProjectPage').then((module) => ({ default: module.ProjectPage })),
+)
+
+/** 路由懒加载的过渡占位，避免整页空白。 */
+function lazyRoute(Component: LazyExoticComponent<ComponentType>) {
+  return function LazyRoute() {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex flex-1 items-center justify-center text-[12px] text-muted-foreground">
+            Loading…
+          </div>
+        }
+      >
+        <Component />
+      </Suspense>
+    )
+  }
+}
 
 /**
  * 路由表（code-based TanStack Router）。
@@ -51,7 +74,7 @@ const viewRoute = createRoute({
       throw redirect({ to: '/$view', params: { view: 'inbox' } })
     }
   },
-  component: ViewPage,
+  component: lazyRoute(ViewPage),
 })
 
 const projectRoute = createRoute({
@@ -64,7 +87,7 @@ const projectRoute = createRoute({
     proposal: typeof search.proposal === 'string' ? search.proposal : undefined,
     research: typeof search.research === 'string' ? search.research : undefined,
   }),
-  component: ProjectPage,
+  component: lazyRoute(ProjectPage),
 })
 
 const routeTree = rootRoute.addChildren([indexRoute, viewRoute, projectRoute])
