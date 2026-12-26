@@ -1,6 +1,6 @@
 import { GraphQLError } from 'graphql'
 import GraphQLUpload from 'graphql-upload/GraphQLUpload.mjs'
-import type { Task } from '../../src/domain/task'
+import { emptyTaskEngagement, type Task, type TaskEngagement } from '../../src/domain/task'
 import type { TaskDraft } from '../../src/domain/task'
 import {
   findUserByUsername,
@@ -91,7 +91,7 @@ import {
   type ProposalStatus,
 } from '../../src/domain/proposal'
 import { rebuildContextMap } from '../contextMap'
-import { filterAsyncIterable, subscribe } from '../pubsub'
+import { filterAsyncIterable, publish, subscribe } from '../pubsub'
 import { gitTree, listStage, readReadme, readStage } from '../repo'
 import { createResearch, getResearch, listResearch, readResearchBody } from '../research'
 import { researchUri } from '../../src/domain/research'
@@ -101,7 +101,6 @@ import {
   getWorkspaceOrg,
   updateProjectOverview,
 } from '../workspaceOrg'
-import { workspaceInfo } from '../storage'
 import {
   addMemberByUsername,
   canManageWorkspace,
@@ -153,6 +152,32 @@ import {
 } from '../agent/policy'
 import { getWorkspaceAgentStats } from '../agent/stats'
 import { validateTeamInput } from '../agent/team'
+import { readTasks, workspaceInfo } from '../storage'
+import {
+  getUsageLedgerMeta,
+  listUsageRecordsResolved,
+  resolveUsageFilter,
+  type ModelUsageRecord,
+  type NormalizedUsageFilter,
+  type UsageFilter,
+} from '../usage'
+import {
+  breakdownUsage,
+  buildUsageSeries,
+  formatUsageCsv,
+  summarizeUsage,
+  type UsageDimension,
+} from '../usageAnalytics'
+import {
+  getTaskEngagement,
+  incrementTaskEngagement,
+  readTaskEngagementMap,
+  TASK_ENGAGEMENT_CHANGED,
+  type TaskEngagementActorKind,
+  type TaskEngagementChangePayload,
+  type TaskEngagementDelta,
+  type TaskEngagementEvent,
+} from '../taskEngagement'
 
 /** 把内部工作区记录映射为 GraphQL WorkspaceSummary。 */
 function toWorkspaceSummary(record: WorkspaceRecord) {
@@ -218,6 +243,137 @@ function toGraphQLError(cause: unknown, code = 'BAD_USER_INPUT'): GraphQLError {
   })
 }
 
+interface UsageQueryContext {
+  filter: NormalizedUsageFilter
+  /** 已按当前用户任务可见性过滤后的账本记录。 */
+  records: ModelUsageRecord[]
+  projectNames: Map<string, string>
+  taskTitles: Map<string, string>
+}
+
+/**
+ * 读取用量查询上下文：
+ * - 校验 TASKS_READ；
+ * - 解析时间/字段过滤；
+ * - 按 private 任务可见性过滤（已删除任务的历史记录同样不返回）；
+ * - 提供项目/任务显示名映射（仅可见记录对应的任务）。
+ */
+async function loadUsageQueryContext(
+  context: GraphQLContext,
+  rawFilter: UsageFilter | null | undefined,
+): Promise<UsageQueryContext> {
+  requirePrincipal(context, 'TASKS_READ')
+  try {
+    const filter = resolveUsageFilter(rawFilter ?? null)
+    const allRecords = await listUsageRecordsResolved(filter)
+    const uniqueTaskIds = [
+      ...new Set(
+        allRecords
+          .map((record) => record.taskId)
+          .filter((id): id is string => id !== null),
+      ),
+    ]
+    const taskMap = new Map<string, Task>()
+    if (uniqueTaskIds.length > 0) {
+      const wanted = new Set(uniqueTaskIds)
+      const tasks = await readTasks()
+      for (const task of tasks) {
+        if (wanted.has(task.id)) taskMap.set(task.id, task)
+      }
+    }
+    const records = allRecords.filter((record) => {
+      if (record.taskId === null) return true
+      const task = taskMap.get(record.taskId)
+      return task !== undefined && canViewTask(task, context)
+    })
+    const taskTitles = new Map<string, string>()
+    for (const record of records) {
+      if (record.taskId === null) continue
+      const task = taskMap.get(record.taskId)
+      if (task !== undefined && !taskTitles.has(record.taskId)) {
+        taskTitles.set(record.taskId, task.title)
+      }
+    }
+    const org = await getWorkspaceOrg()
+    return {
+      filter,
+      records,
+      projectNames: new Map(org.projects.map((project) => [project.id, project.name])),
+      taskTitles,
+    }
+  } catch (cause) {
+    throw toGraphQLError(cause, 'BAD_USER_INPUT')
+  }
+}
+
+function usageRowLabel(query: UsageQueryContext, dimension: UsageDimension, key: string): string {
+  if (dimension === 'project') {
+    return key.length === 0 ? '未归属项目' : (query.projectNames.get(key) ?? key)
+  }
+  if (dimension === 'task') {
+    return key.length === 0 ? '项目对话' : (query.taskTitles.get(key) ?? key)
+  }
+  return key.length === 0 ? 'unknown' : key
+}
+
+function usageBreakdownRows(query: UsageQueryContext, dimension: UsageDimension) {
+  return breakdownUsage(query.records, dimension).map((row) => ({
+    key: row.key,
+    label: usageRowLabel(query, dimension, row.key),
+    bucket: row.bucket,
+  }))
+}
+
+/** 递增任务卡互动计数并广播变化事件（用于卡片上 Human 点击数的实时刷新）。 */
+async function recordTaskEngagementEvent(
+  context: GraphQLContext,
+  task: Task,
+  actorKind: TaskEngagementActorKind,
+  delta: TaskEngagementDelta,
+  event: TaskEngagementEvent,
+): Promise<TaskEngagement> {
+  const engagement = await incrementTaskEngagement(task.id, actorKind, delta)
+  const payload: TaskEngagementChangePayload = {
+    workspaceId: context.workspaceId,
+    task,
+    engagement,
+    actorKind,
+    event,
+    at: new Date().toISOString(),
+  }
+  publish(TASK_ENGAGEMENT_CHANGED, payload)
+  return engagement
+}
+
+/** Agent 自动计数：失败只打印诊断日志，不影响主查询/运行结果。 */
+async function trackAgentTaskEngagementSafe(
+  context: GraphQLContext,
+  task: Task,
+  delta: TaskEngagementDelta,
+  event: TaskEngagementEvent,
+): Promise<TaskEngagement> {
+  if (context.agent === null) return getTaskEngagement(task.id)
+  try {
+    return await recordTaskEngagementEvent(context, task, 'agent', delta, event)
+  } catch (cause) {
+    console.warn(
+      `[task-engagement] Agent 计数写入失败（task ${task.id}）:`,
+      cause instanceof Error ? cause.message : String(cause),
+    )
+    return getTaskEngagement(task.id)
+  }
+}
+
+function clampUsageLimit(raw: number | null | undefined): number {
+  if (raw === undefined || raw === null || !Number.isFinite(raw)) return 20
+  return Math.min(200, Math.max(1, Math.trunc(raw)))
+}
+
+function clampUsageOffset(raw: number | null | undefined): number {
+  if (raw === undefined || raw === null || !Number.isFinite(raw)) return 0
+  return Math.max(0, Math.trunc(raw))
+}
+
 export const resolvers = {
   Upload: GraphQLUpload,
   User: {
@@ -243,6 +399,8 @@ export const resolvers = {
   Task: {
     blockers: (task: Task) =>
       typeof task.blockers === 'number' ? task.blockers : blockersForTask(task),
+    engagement: (task: Task & { engagement?: TaskEngagement }) =>
+      task.engagement ?? getTaskEngagement(task.id),
   },
   Proposal: {
     // 稳定 URI 由当前工作区 + 提案 id 推导，不写入 proposals.json 存储。
@@ -311,31 +469,59 @@ export const resolvers = {
     },
     tasks: async (_parent: unknown, args: TasksArgs, context: GraphQLContext) => {
       requirePrincipal(context, 'TASKS_READ')
-      const tasks = await listTasks(toListQuery(args))
-      return tasks.filter((task) => canViewTask(task, context))
+      const [tasks, engagementMap] = await Promise.all([
+        listTasks(toListQuery(args)),
+        readTaskEngagementMap(),
+      ])
+      return tasks
+        .filter((task) => canViewTask(task, context))
+        .map((task) => ({
+          ...task,
+          engagement: engagementMap[task.id] ?? emptyTaskEngagement(),
+        }))
     },
     task: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
-      requirePrincipal(context, 'TASKS_READ')
+      const principal = requirePrincipal(context, 'TASKS_READ')
       const task = await getTask(args.id)
-      return task !== null && canViewTask(task, context) ? task : null
+      if (task === null || !canViewTask(task, context)) return null
+      // Agent 获取单个任务卡 = 打开卡片（点击）并查看内容（阅读）；Human 由 UI 显式调用记录 mutation。
+      const engagement =
+        principal.kind === 'agent'
+          ? await trackAgentTaskEngagementSafe(
+              context,
+              task,
+              { clicks: 1, reads: 1 },
+              'click+read',
+            )
+          : await getTaskEngagement(task.id)
+      return { ...task, engagement }
     },
     activity: async (_parent: unknown, args: { taskId: string }, context: GraphQLContext) => {
-      requirePrincipal(context, 'ACTIVITY_READ')
-      await requireVisibleTask(args.taskId, context)
+      const principal = requirePrincipal(context, 'ACTIVITY_READ')
+      const task = await requireVisibleTask(args.taskId, context)
+      if (principal.kind === 'agent') {
+        await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
+      }
       return listActivity(args.taskId)
     },
     memoBody: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
-      requirePrincipal(context, 'ACTIVITY_READ')
+      const principal = requirePrincipal(context, 'ACTIVITY_READ')
       const taskId = await activityTaskId('memo', args.id)
       if (taskId === null) throw new Error('备忘录不存在或已被删除')
-      await requireVisibleTask(taskId, context)
+      const task = await requireVisibleTask(taskId, context)
+      if (principal.kind === 'agent') {
+        await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
+      }
       return readMemoBody(args.id)
     },
     reviewBody: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
-      requirePrincipal(context, 'ACTIVITY_READ')
+      const principal = requirePrincipal(context, 'ACTIVITY_READ')
       const taskId = await activityTaskId('review', args.id)
       if (taskId === null) throw new Error('评论不存在或已被删除')
-      await requireVisibleTask(taskId, context)
+      const task = await requireVisibleTask(taskId, context)
+      if (principal.kind === 'agent') {
+        await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
+      }
       return readReviewBody(args.id)
     },
     workspace: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
@@ -531,6 +717,81 @@ export const resolvers = {
         offset: args.offset ?? null,
       })
     },
+    // —— 模型调用用量账本（Usage Ledger） ——
+    usageSummary: async (
+      _parent: unknown,
+      args: { filter?: UsageFilter | null },
+      context: GraphQLContext,
+    ) => {
+      const query = await loadUsageQueryContext(context, args.filter ?? null)
+      return {
+        totals: summarizeUsage(query.records),
+        byProject: usageBreakdownRows(query, 'project'),
+        byTask: usageBreakdownRows(query, 'task'),
+        byRole: usageBreakdownRows(query, 'role'),
+        byModel: usageBreakdownRows(query, 'model'),
+        byProvider: usageBreakdownRows(query, 'provider'),
+      }
+    },
+    usageBreakdown: async (
+      _parent: unknown,
+      args: { filter?: UsageFilter | null; dimension: UsageDimension },
+      context: GraphQLContext,
+    ) => {
+      const query = await loadUsageQueryContext(context, args.filter ?? null)
+      return usageBreakdownRows(query, args.dimension)
+    },
+    usageSeries: async (
+      _parent: unknown,
+      args: { filter?: UsageFilter | null },
+      context: GraphQLContext,
+    ) => {
+      const query = await loadUsageQueryContext(context, args.filter ?? null)
+      return {
+        points: buildUsageSeries(query.records, query.filter.fromMs, query.filter.toMs),
+      }
+    },
+    usageCalls: async (
+      _parent: unknown,
+      args: { filter?: UsageFilter | null; limit?: number | null; offset?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const query = await loadUsageQueryContext(context, args.filter ?? null)
+      const limit = clampUsageLimit(args.limit)
+      const offset = clampUsageOffset(args.offset)
+      return {
+        total: query.records.length,
+        limit,
+        offset,
+        records: query.records.slice(offset, offset + limit),
+      }
+    },
+    exportUsageCsv: async (
+      _parent: unknown,
+      args: { filter?: UsageFilter | null },
+      context: GraphQLContext,
+    ) => {
+      const query = await loadUsageQueryContext(context, args.filter ?? null)
+      return formatUsageCsv(query.records, {
+        projectName: (projectId) => query.projectNames.get(projectId) ?? projectId,
+        taskTitle: (taskId) => query.taskTitles.get(taskId) ?? taskId,
+      })
+    },
+    usageMeta: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      try {
+        const meta = await getUsageLedgerMeta()
+        return {
+          pricingVersion: meta.pricingVersion,
+          pricingConfigured: meta.pricingConfigured,
+          currency: meta.currency,
+          retentionDays: meta.retentionDays,
+          maxRecords: meta.maxRecords,
+        }
+      } catch (cause) {
+        throw toGraphQLError(cause, 'INTERNAL_SERVER_ERROR')
+      }
+    },
   },
   Mutation: {
     register: async (
@@ -698,6 +959,24 @@ export const resolvers = {
       }
       await publishTaskChange('CLAIMED', task)
       return task
+    },
+    recordTaskClick: async (
+      _parent: unknown,
+      args: { taskId: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_READ')
+      const task = await requireVisibleTask(args.taskId, context)
+      return recordTaskEngagementEvent(context, task, principal.kind, { clicks: 1 }, 'click')
+    },
+    recordTaskRead: async (
+      _parent: unknown,
+      args: { taskId: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_READ')
+      const task = await requireVisibleTask(args.taskId, context)
+      return recordTaskEngagementEvent(context, task, principal.kind, { reads: 1 }, 'read')
     },
     releaseTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
@@ -1137,9 +1416,12 @@ export const resolvers = {
       args: { input: { taskId: string; extraInstructions?: string | null } },
       context: GraphQLContext,
     ) => {
-      requirePrincipal(context, 'TASKS_WRITE')
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
       requirePrincipal(context, 'ACTIVITY_WRITE')
       const task = await requireVisibleTask(args.input.taskId, context)
+      if (principal.kind === 'agent') {
+        await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
+      }
       const result = await runPlanAgent({
         taskId: task.id,
         extraInstructions: args.input.extraInstructions ?? null,
@@ -1159,7 +1441,7 @@ export const resolvers = {
       },
       context: GraphQLContext,
     ) => {
-      requirePrincipal(context, 'TASKS_WRITE')
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
       requirePrincipal(context, 'ACTIVITY_WRITE')
       const taskId =
         args.input.taskId !== undefined && args.input.taskId !== null && args.input.taskId.trim().length > 0
@@ -1181,6 +1463,9 @@ export const resolvers = {
         throw new GraphQLError(`未知 Agent 角色：${role}（可用：plan / coding / test / reviewer / research）`, {
           extensions: { code: 'BAD_USER_INPUT' },
         })
+      }
+      if (principal.kind === 'agent' && task !== null) {
+        await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
       }
       const result = await runAgent({
         taskId: task?.id ?? null,
@@ -1209,7 +1494,7 @@ export const resolvers = {
       },
       context: GraphQLContext,
     ) => {
-      requirePrincipal(context, 'TASKS_WRITE')
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
       requirePrincipal(context, 'ACTIVITY_WRITE')
       const taskId =
         args.input.taskId !== undefined && args.input.taskId !== null && args.input.taskId.trim().length > 0
@@ -1240,6 +1525,9 @@ export const resolvers = {
           parsed.push(role)
         }
         roles = parsed
+      }
+      if (principal.kind === 'agent' && task !== null) {
+        await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
       }
       const result = await runTeamPipeline({
         taskId: task?.id ?? null,
@@ -1389,6 +1677,31 @@ export const resolvers = {
         )
       },
       resolve: (payload: WorkspaceOrgChangePayload) => payload.org,
+    },
+    taskEngagementChanged: {
+      subscribe: (
+        _parent: unknown,
+        args: { taskId?: string | null },
+        context: GraphQLContext,
+      ) => {
+        requirePrincipal(context, 'TASKS_READ')
+        const taskId = args.taskId ?? null
+        const source = subscribe<TaskEngagementChangePayload>(TASK_ENGAGEMENT_CHANGED)
+        return filterAsyncIterable(
+          source,
+          (payload) =>
+            payload.workspaceId === context.workspaceId &&
+            canViewTask(payload.task, context) &&
+            (taskId === null || payload.task.id === taskId),
+        )
+      },
+      resolve: (payload: TaskEngagementChangePayload) => ({
+        taskId: payload.task.id,
+        engagement: payload.engagement,
+        actorKind: payload.actorKind,
+        event: payload.event,
+        at: payload.at,
+      }),
     },
   },
 }

@@ -1,0 +1,3 @@
+query ExportUsageCsv($filter: UsageFilterInput) {
+  exportUsageCsv(filter: $filter)
+}

@@ -8,7 +8,9 @@
 - **多用户协作**：用户名 + 密码 + HTTP-only Cookie 会话；任务可见性（工作区 / 私有）；负责人、认领（30 分钟超时释放）、乐观锁 `version`、动态阻塞数 `blockers`
 - **多工作区隔离**：独立数据目录与成员列表；owner 管理成员；页面内切换工作区
 - **实时同步**：Apollo Client `GraphQLWsLink` + `graphql-ws`；支持进程内 PubSub（单实例）或 Redis PubSub（多实例）
-- **Agent 接入**：Agent API Token（7 个权限 Scope）、Apollo MCP Server 操作文件（14 个 MCP 工具）
+- **Agent 接入**：Agent API Token（7 个权限 Scope）、Apollo MCP Server 操作文件（任务 / 提案 / 协作记录 / Research / 用量账本等，见 `mcp/README.md`）
+- **用量与成本**：模型调用用量账本（仅元数据，不含正文/密钥）、可选定价表估算费用、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv` 查询与「设置 → 用量与成本」视图
+- **Task Card 互动计数**：Human / Agent 分别记录点击与阅读次数（`<dataDir>/task-engagement.json`，不改任务 version）；界面只显示 Human 点击次数；`taskEngagementChanged` 订阅实时刷新
 - **部署**：单端口托管前端静态文件 + GraphQL HTTP + WebSocket；提供 Dockerfile 与部署文档
 
 ## 快速开始（开发）

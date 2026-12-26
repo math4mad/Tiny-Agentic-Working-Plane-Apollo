@@ -1,0 +1,24 @@
+query GetUsageSeries($filter: UsageFilterInput) {
+  usageSeries(filter: $filter) {
+    points {
+      date
+      bucket {
+        calls
+        successCalls
+        failedCalls
+        cancelledCalls
+        durationMs
+        inputTokens
+        outputTokens
+        cacheReadTokens
+        cacheWriteTokens
+        reasoningTokens
+        totalTokens
+        pricedCalls
+        unpricedCalls
+        noUsageCalls
+        estimatedCostUsd
+      }
+    }
+  }
+}

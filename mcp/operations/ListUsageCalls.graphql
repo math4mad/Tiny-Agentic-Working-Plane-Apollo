@@ -1,0 +1,35 @@
+query ListUsageCalls($filter: UsageFilterInput, $limit: Int, $offset: Int) {
+  usageCalls(filter: $filter, limit: $limit, offset: $offset) {
+    total
+    limit
+    offset
+    records {
+      id
+      workspaceId
+      projectId
+      taskId
+      runId
+      role
+      actorName
+      provider
+      model
+      status
+      startedAt
+      finishedAt
+      durationMs
+      inputTokens
+      outputTokens
+      cacheReadTokens
+      cacheWriteTokens
+      reasoningTokens
+      totalTokens
+      usageSource
+      pricingStatus
+      estimatedCostUsd
+      currency
+      pricingVersion
+      errorSummary
+      createdAt
+    }
+  }
+}

@@ -1,0 +1,9 @@
+query GetUsageMeta {
+  usageMeta {
+    pricingVersion
+    pricingConfigured
+    currency
+    retentionDays
+    maxRecords
+  }
+}

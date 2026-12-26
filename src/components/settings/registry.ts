@@ -1,7 +1,7 @@
 /**
  * 设置面板的分区注册表：导航与搜索都从这里读取，新增分区只需追加一项。
  */
-import { Languages, MonitorCog, Plug, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { BarChart3, Languages, MonitorCog, Plug, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
 import type { TranslateTextFn } from '@/i18n'
 import type { SettingsSectionId } from '@/store/uiSlice'
 
@@ -68,6 +68,26 @@ export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionDef> = [
     hint: 'Agent API Token 与权限范围',
     icon: Plug,
     keywords: ['MCP', 'Agent', 'Token', '连接', '工具', '权限', 'scope', '配置', '调用'],
+  },
+  {
+    id: 'usage',
+    label: '用量与成本',
+    group: 'workspace',
+    hint: '模型调用账本、每日趋势与估算费用',
+    icon: BarChart3,
+    keywords: [
+      '用量',
+      '成本',
+      '费用',
+      'Token',
+      'token',
+      '调用',
+      '账本',
+      'usage',
+      'cost',
+      'ledger',
+      '模型',
+    ],
   },
   {
     id: 'instance',

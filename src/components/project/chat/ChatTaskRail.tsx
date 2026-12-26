@@ -7,13 +7,17 @@
 import { useState, type DragEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, GripVertical, Maximize2, Plus } from 'lucide-react'
+import { recordTaskClick, recordTaskRead } from '@/api/taskEngagement'
+import { ChatTaskPopover } from './ChatTaskPopover'
+import { TaskClickCount } from '@/components/TaskClickCount'
 import { TaskPeople } from '@/components/TaskPeople'
 import { proposalProgress, type Proposal } from '@/domain/proposal'
 import { sortTasks, type Task } from '@/domain/task'
 import { useT } from '@/i18n'
 import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
 import { cn } from '@/lib/utils'
-import { ChatTaskPopover } from './ChatTaskPopover'
+import { useAppDispatch } from '@/store/hooks'
+import { todoActions } from '@/store/todoSlice'
 
 /** 右侧栏当前标签。 */
 export type ChatRailTab = 'proposals' | 'tasks'
@@ -176,6 +180,7 @@ function RailTaskCard({
         {task.tags.slice(0, 2).map((tag) => (
           <MiniTag key={tag}>{tag}</MiniTag>
         ))}
+        <TaskClickCount task={task} className="ml-auto pl-1" />
       </div>
 
       <div className="mt-2 flex items-center gap-2 pl-5.5">
@@ -211,6 +216,7 @@ export function ChatTaskRail({
   onSwitchBoard,
 }: ChatTaskRailProps) {
   const { t } = useT()
+  const dispatch = useAppDispatch()
   // 卡片浮层默认关闭（示意图中的展开只是展示，不是默认状态）；点击卡片 / 展开按钮才显示。
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
 
@@ -230,7 +236,22 @@ export function ChatTaskRail({
     expandedTaskId === null ? undefined : sorted.find((task) => task.id === expandedTaskId)
 
   const toggleExpand = (taskId: string): void => {
-    setExpandedTaskId((current) => (current === taskId ? null : taskId))
+    if (expandedTaskId === taskId) {
+      setExpandedTaskId(null)
+      return
+    }
+    setExpandedTaskId(taskId)
+    // 展开任务卡浮层：记录一次 Human 点击与阅读（失败不阻塞浏览）。
+    void recordTaskClick(taskId)
+      .then((engagement) => {
+        dispatch(todoActions.engagementUpdated({ taskId, engagement }))
+      })
+      .catch(() => undefined)
+    void recordTaskRead(taskId)
+      .then((engagement) => {
+        dispatch(todoActions.engagementUpdated({ taskId, engagement }))
+      })
+      .catch(() => undefined)
   }
 
   return (

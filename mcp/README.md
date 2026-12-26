@@ -44,8 +44,8 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 
 | 工具名 | 类型 | 说明 |
 | --- | --- | --- |
-| `ListTasks` | Query | 按 `status / bucket / view` 列出任务（含 Team、版本、认领、阻塞数） |
-| `GetTask` | Query | 按 id 读取单个任务 |
+| `ListTasks` | Query | 按 `status / bucket / view` 列出任务（含 Team、版本、认领、阻塞数与 `engagement` 互动计数） |
+| `GetTask` | Query | 按 id 读取单个任务（含 `engagement`；Agent 每次调用会自动记一次 Agent 点击 + 一次 Agent 阅读） |
 | `GetActivity` | Query | 读取任务的备忘录 / 提交 / 评论 |
 | `ReadMemoBody` | Query | 读取备忘录 Markdown 正文 |
 | `ReadReviewBody` | Query | 读取评论正文 |
@@ -66,6 +66,12 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `DeleteAttachment` | Mutation | 删除项目附件并清理磁盘文件 |
 | `ListResearchReports` | Query | 列出旧 Research 报告（含稳定 `uri` 与 `bodyUrl`） |
 | `GetResearch` | Query | 按 id 读取研究报告元数据（兼容 Research 附件与旧 Research 报告；返回 `uri`、`bodyUrl`：Research 附件用 `bodyUrl` 取正文，旧 Research 报告用 `researchBody(id)` 取正文） |
+| `GetUsageSummary` | Query | 模型调用用量汇总与五维分组（`filter` 支持 from/to/days/projectId/taskId/role/provider/model/status/runId） |
+| `GetUsageBreakdown` | Query | 按指定维度（`project` / `task` / `role` / `model` / `provider`）聚合用量 |
+| `GetUsageSeries` | Query | 按 UTC 日期聚合用量趋势（补齐空日） |
+| `ListUsageCalls` | Query | 分页列出模型调用明细（新→旧；limit 默认 20、最大 200） |
+| `ExportUsageCsv` | Query | 导出当前筛选条件的用量明细 CSV 文本 |
+| `GetUsageMeta` | Query | 用量账本与定价表元信息（版本 / 是否配置 / 币种 / 保留策略） |
 
 > 附件上传使用 GraphQL multipart request（浏览器端 `UploadHttpLink` → `uploadAttachment` mutation，需 `Apollo-Require-Preflight` 头）；二进制 `Upload` 变量不适合作为 MCP JSON 工具参数，因此 MCP 仅暴露列表与删除。
 
@@ -77,7 +83,7 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 
 | Scope | 允许操作 |
 | --- | --- |
-| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅 |
+| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`agentRoles / agentRuns / agentRunTrace`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
 | `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask` |
 | `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody`、`activityChanged` 订阅 |
 | `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity` |

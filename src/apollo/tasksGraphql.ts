@@ -26,6 +26,12 @@ const TASK_FIELDS = gql`
     blockers
     visibility
     visibleUserIds
+    engagement {
+      humanClicks
+      humanReads
+      agentClicks
+      agentReads
+    }
     team {
       role
       assignee
@@ -100,6 +106,50 @@ export const TASK_CHANGED_SUBSCRIPTION = gql`
       type
       task {
         ...TaskFields
+      }
+    }
+  }
+`
+
+/** 记录一次任务卡点击 / 阅读（Human 或 Agent；返回最新互动计数）。 */
+const TASK_ENGAGEMENT_FIELDS = gql`
+  fragment TaskEngagementFields on TaskEngagement {
+    humanClicks
+    humanReads
+    agentClicks
+    agentReads
+  }
+`
+
+export const RECORD_TASK_CLICK_MUTATION = gql`
+  ${TASK_ENGAGEMENT_FIELDS}
+  mutation RecordTaskClick($taskId: ID!) {
+    recordTaskClick(taskId: $taskId) {
+      ...TaskEngagementFields
+    }
+  }
+`
+
+export const RECORD_TASK_READ_MUTATION = gql`
+  ${TASK_ENGAGEMENT_FIELDS}
+  mutation RecordTaskRead($taskId: ID!) {
+    recordTaskRead(taskId: $taskId) {
+      ...TaskEngagementFields
+    }
+  }
+`
+
+/** 任务卡互动计数实时变化（用于刷新卡片上的 Human 点击数）。 */
+export const TASK_ENGAGEMENT_CHANGED_SUBSCRIPTION = gql`
+  ${TASK_ENGAGEMENT_FIELDS}
+  subscription TaskEngagementChanged($taskId: ID) {
+    taskEngagementChanged(taskId: $taskId) {
+      taskId
+      actorKind
+      event
+      at
+      engagement {
+        ...TaskEngagementFields
       }
     }
   }

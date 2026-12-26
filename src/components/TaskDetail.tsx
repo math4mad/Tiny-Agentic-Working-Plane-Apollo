@@ -30,6 +30,7 @@ import {
 import { AGENTS_QUERY } from '@/apollo/agentsGraphql'
 import { ME_QUERY, USERS_QUERY } from '@/apollo/authGraphql'
 import { fetchProposals } from '@/api/proposals'
+import { recordTaskRead } from '@/api/taskEngagement'
 import { claimTask, releaseTask } from '@/api/tasks'
 import { TaskActivityPanel } from '@/components/activity/TaskActivityPanel'
 import { TaskNotesField } from '@/components/task-detail/TaskNotesField'
@@ -133,6 +134,19 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
       alive = false
     }
   }, [task.projectId])
+
+  // Human 打开任务详情即记录一次阅读；组件按 task.id 挂载，不随任务字段更新重复计数。
+  useEffect(() => {
+    let alive = true
+    void recordTaskRead(task.id)
+      .then((engagement) => {
+        if (alive) dispatch(todoActions.engagementUpdated({ taskId: task.id, engagement }))
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [dispatch, task.id])
 
   const update = (patch: TaskPatch): void => {
     dispatch(todoActions.updateRequested({ id: task.id, patch }))

@@ -62,6 +62,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 | `claimedBy` / `claimedAt` | 当前认领人与认领时间（30 分钟未活跃自动释放） |
 | `version` | 乐观锁版本号；写操作可传 `expectedVersion` |
 | `visibility` / `visibleUserIds` | `workspace`（工作区成员可见）或 `private`（参与者与指定成员可见） |
+| `engagement`（派生） | Human 与 Agent 分别统计的点击 / 阅读次数（`humanClicks` / `humanReads` / `agentClicks` / `agentReads`），存于 `<dataDir>/task-engagement.json`，不写入 `tasks.json`、不递增 `version`；界面只显示 `humanClicks` |
 
 ### Proposal
 

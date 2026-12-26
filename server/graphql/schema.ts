@@ -50,6 +50,25 @@ export const typeDefs = /* GraphQL */ `
     modelId: String
   }
 
+  """任务卡互动计数：Human 与 Agent 分别记录点击与阅读次数。"""
+  type TaskEngagement {
+    humanClicks: Int!
+    humanReads: Int!
+    agentClicks: Int!
+    agentReads: Int!
+  }
+
+  """任务卡互动计数变化事件（用于实时刷新卡片上的 Human 点击数）。"""
+  type TaskEngagementChange {
+    taskId: ID!
+    engagement: TaskEngagement!
+    """触发主体：human 或 agent。"""
+    actorKind: ActorKind!
+    """事件类型：click / read / click+read。"""
+    event: String!
+    at: String!
+  }
+
   """任务卡。"""
   type Task {
     id: ID!
@@ -87,6 +106,8 @@ export const typeDefs = /* GraphQL */ `
     visibility: TaskVisibility!
     """private 任务额外可见的用户 id 列表。"""
     visibleUserIds: [ID!]!
+    """任务卡互动计数（只读派生；不改变任务 version；UI 仅显示 humanClicks）。"""
+    engagement: TaskEngagement!
   }
 
   """实例账号角色：实例所有者 / 实例管理员 / 普通成员。"""
@@ -729,6 +750,141 @@ export const typeDefs = /* GraphQL */ `
     createdAt: String!
   }
 
+  # —— 模型调用用量账本（Usage Ledger / 成本可观测） ——
+
+  """单次模型调用状态。"""
+  enum UsageCallStatus {
+    success
+    failed
+    cancelled
+  }
+
+  """用量记录的定价状态：已估算 / 无匹配定价 / 无 token 用量。"""
+  enum UsagePricingStatus {
+    priced
+    unpriced
+    no_usage
+  }
+
+  """用量聚合维度。"""
+  enum UsageDimension {
+    project
+    task
+    role
+    model
+    provider
+  }
+
+  """用量查询筛选条件；from/to 优先于 days；默认最近 30 天，最大 366 天。"""
+  input UsageFilterInput {
+    """起始时间（ISO；含边界）。"""
+    from: String
+    """结束时间（ISO；含边界）。"""
+    to: String
+    """最近 N 天（1–365；仅当未提供 from/to 时生效）。"""
+    days: Int
+    projectId: ID
+    taskId: ID
+    role: String
+    provider: String
+    model: String
+    status: UsageCallStatus
+    runId: ID
+  }
+
+  """一次模型调用的用量账本记录（仅元数据，不含提示词 / 正文 / 密钥）。"""
+  type UsageRecord {
+    id: ID!
+    workspaceId: String!
+    projectId: ID
+    taskId: ID
+    runId: ID!
+    role: String!
+    actorName: String!
+    provider: String!
+    model: String!
+    status: UsageCallStatus!
+    startedAt: String!
+    finishedAt: String!
+    durationMs: Int!
+    inputTokens: Int
+    outputTokens: Int
+    cacheReadTokens: Int
+    cacheWriteTokens: Int
+    reasoningTokens: Int
+    totalTokens: Int
+    usageSource: String!
+    pricingStatus: UsagePricingStatus!
+    estimatedCostUsd: Float
+    currency: String
+    pricingVersion: String
+    errorSummary: String
+    createdAt: String!
+  }
+
+  """用量聚合桶。"""
+  type UsageBucket {
+    calls: Int!
+    successCalls: Int!
+    failedCalls: Int!
+    cancelledCalls: Int!
+    durationMs: Int!
+    inputTokens: Int!
+    outputTokens: Int!
+    cacheReadTokens: Int!
+    cacheWriteTokens: Int!
+    reasoningTokens: Int!
+    totalTokens: Int!
+    pricedCalls: Int!
+    unpricedCalls: Int!
+    noUsageCalls: Int!
+    estimatedCostUsd: Float!
+  }
+
+  """按某个维度分组的一行用量。"""
+  type UsageBreakdownRow {
+    key: String!
+    label: String!
+    bucket: UsageBucket!
+  }
+
+  """用量汇总：总计 + 五维分组。"""
+  type UsageSummary {
+    totals: UsageBucket!
+    byProject: [UsageBreakdownRow!]!
+    byTask: [UsageBreakdownRow!]!
+    byRole: [UsageBreakdownRow!]!
+    byModel: [UsageBreakdownRow!]!
+    byProvider: [UsageBreakdownRow!]!
+  }
+
+  """按 UTC 日期聚合的用量点。"""
+  type UsageSeriesPoint {
+    date: String!
+    bucket: UsageBucket!
+  }
+
+  type UsageSeries {
+    points: [UsageSeriesPoint!]!
+  }
+
+  """分页用量调用明细。"""
+  type UsageCallPage {
+    total: Int!
+    limit: Int!
+    offset: Int!
+    records: [UsageRecord!]!
+  }
+
+  """用量账本配置与定价表元信息（不含密钥）。"""
+  type UsageMeta {
+    pricingVersion: String!
+    pricingConfigured: Boolean!
+    currency: String!
+    retentionDays: Int!
+    maxRecords: Int!
+  }
+
   # —— 实例管理（实例所有者 / 实例管理员） ——
 
   """注册策略：开放注册或关闭注册。"""
@@ -944,6 +1100,8 @@ export const typeDefs = /* GraphQL */ `
     activityChanged(taskId: ID): ActivityChange!
     """当前工作区 Area / Project 组织信息变更事件。"""
     workspaceOrgChanged: WorkspaceOrganization!
+    """任务卡互动计数变化（需 TASKS_READ；private 任务仅向可见者推送）；可按 taskId 过滤。"""
+    taskEngagementChanged(taskId: ID): TaskEngagementChange!
   }
 
   type Query {
@@ -1015,6 +1173,18 @@ export const typeDefs = /* GraphQL */ `
     workspaceAgentStats(days: Int): WorkspaceAgentStats!
     """当前工作区审计日志（工作区所有者 / 管理员或实例管理员）。"""
     workspaceAuditLog(action: String, limit: Int, offset: Int): InstanceAuditLog!
+    """模型调用用量汇总与分维度统计（需 TASKS_READ；遵守工作区与 private 任务可见性）。"""
+    usageSummary(filter: UsageFilterInput): UsageSummary!
+    """按指定维度聚合模型调用用量（需 TASKS_READ）。"""
+    usageBreakdown(filter: UsageFilterInput, dimension: UsageDimension!): [UsageBreakdownRow!]!
+    """按 UTC 日期聚合用量趋势（需 TASKS_READ）。"""
+    usageSeries(filter: UsageFilterInput): UsageSeries!
+    """分页查询模型调用明细（新→旧；需 TASKS_READ）。"""
+    usageCalls(filter: UsageFilterInput, limit: Int, offset: Int): UsageCallPage!
+    """导出当前筛选条件下的用量明细 CSV（需 TASKS_READ）。"""
+    exportUsageCsv(filter: UsageFilterInput): String!
+    """用量账本与定价表元信息（需 TASKS_READ）。"""
+    usageMeta: UsageMeta!
   }
 
   type Mutation {
@@ -1034,6 +1204,10 @@ export const typeDefs = /* GraphQL */ `
     updateTask(input: UpdateTaskInput!): Task!
     """认领任务（30 分钟无活跃自动释放）。"""
     claimTask(id: ID!): Task!
+    """记录一次任务卡点击（当前主体为 Human 或 Agent；仅 visible 任务可记），返回最新互动计数。"""
+    recordTaskClick(taskId: ID!): TaskEngagement!
+    """记录一次任务卡阅读（当前主体为 Human 或 Agent；仅 visible 任务可记），返回最新互动计数。"""
+    recordTaskRead(taskId: ID!): TaskEngagement!
     """释放自己认领的任务。"""
     releaseTask(id: ID!): Task!
     """删除任务卡并清理其协作记录。"""

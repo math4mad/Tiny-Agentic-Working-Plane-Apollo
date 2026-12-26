@@ -21,6 +21,12 @@ query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {
     claimedAt
     blockedBy
     blockers
+    engagement {
+      humanClicks
+      humanReads
+      agentClicks
+      agentReads
+    }
     team {
       role
       assignee

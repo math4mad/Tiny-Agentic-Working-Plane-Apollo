@@ -11,6 +11,7 @@
 - [工作流图解](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html) — 静态 HTML + SVG：核心闭环、Task Card、Proposals 三分区、Agent Team 流水线、Agent Token 与 MCP、三张对照表
 - [Agent 入口索引 `llms.txt`](./../llms.txt) — 给外部 Agent 的入口：核心概念、常用工作流、约束与站点 Markdown 直链
 - [架构总览](./architecture.md) — B/S 拓扑、GraphQL API、数据模型与存储、多用户与工作区隔离、实时同步、Agent Runtime、MCP 通道、部署
+- [模型调用用量账本](./usage-ledger.md) — 每次模型调用的元数据账本、定价表与费用估算、保留策略、GraphQL/MCP 查询与「设置 → 用量与成本」视图
 - [Agent 接入指南](./agent-guide.md) — Agent API Token 与 Scope、两条 MCP 通道、推荐工作流、多模型配置（config.yml / config.yaml）、错误处理、URI 与安全约定
 - [README](./../README.md) — 特性、快速开始、生产构建与运行、Apollo MCP Server、文档索引
 - [TypeDoc API 文档](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html) — 由 `src/` 源码生成的 API 参考（`docs/api/` 为生成物，不入库）

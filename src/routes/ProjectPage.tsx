@@ -72,6 +72,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useT } from '@/i18n'
 import { fetchProposals } from '@/api/proposals'
+import { recordTaskClick } from '@/api/taskEngagement'
 import { isProjectTabId, type ProjectTabId } from '@/domain/projectTabs'
 import {
   groupBoardTasks,
@@ -190,6 +191,12 @@ export function ProjectPage() {
         : (visibleTabs[0] ?? 'overview')
 
   const openTask = (id: string): void => {
+    // Human 点击任务卡：记录点击（失败不阻塞打开），返回值用于立即刷新卡片上的 Human 点击数。
+    void recordTaskClick(id)
+      .then((engagement) => {
+        dispatch(todoActions.engagementUpdated({ taskId: id, engagement }))
+      })
+      .catch(() => undefined)
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },

@@ -20,6 +20,7 @@ import type { Task } from '../../src/domain/task'
 import type { Project } from '../../src/domain/workspace'
 import { createMemo, createReview, createSubmission } from '../activity'
 import { getDataDir, workspaceInfo } from '../storage'
+import { recordModelUsage, type ModelUsageInput } from '../usage'
 import { getTask } from '../tasks'
 import { getWorkspaceOrg } from '../workspaceOrg'
 import type { AgentRole, AgentRoleDefinition } from './config'
@@ -42,6 +43,7 @@ import { resolveModelRuntimeConfig } from './modelConfig'
 import { getWorkspaceAgentPolicy, resolveEffectiveAgentConfig } from './policy'
 import { resolveAgentForTask, resolveDefaultAgent } from './team'
 import { createAgentTools } from './tools'
+import { buildFailureUsageInput, buildStepUsageInput, providerFromModel } from './usageCollector'
 
 export interface RunAgentInput {
   taskId?: string | null
@@ -157,6 +159,33 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
   let workspaceMastra: ReturnType<typeof getWorkspaceMastra> | null = null
   const changedFiles = new Map<string, string>()
 
+  // 用量账本上下文：taskId 仅存真实任务 id（项目直接对话为 null），projectId 独立记录。
+  const usageContext = {
+    workspaceId,
+    projectId: task?.projectId ?? project?.id ?? null,
+    taskId: task?.id ?? null,
+    runId,
+    role: role.role,
+    actorName: role.actorName,
+    provider: providerFromModel(role.model),
+    model: role.model,
+  }
+  let activeStreamStartMs: number | null = null
+  const persistUsage = async (input: ModelUsageInput): Promise<void> => {
+    try {
+      await recordModelUsage(input)
+    } catch (cause) {
+      // 账本写入失败只记录诊断日志，不影响主运行结果。
+      console.warn(
+        `[agent] 用量账本写入失败（run ${runId.slice(0, 8)}）:`,
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    }
+  }
+  const handleUsageStep = async (step: unknown): Promise<void> => {
+    await persistUsage(buildStepUsageInput(step, usageContext, Date.now()))
+  }
+
   await startAgentRun({
     runId,
     taskId: contextTaskId,
@@ -239,10 +268,14 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     workspaceMastra.mastra.addAgent(agent, agentKey)
     const runtimeAgent = workspaceMastra.mastra.getAgent(agentKey)
 
+    activeStreamStartMs = Date.now()
     const stream = await runtimeAgent.stream(context.prompt, {
       abortSignal: controller.signal,
       memory: { resource: resourceId, thread: threadId },
       maxSteps: role.maxSteps,
+      onStepFinish: async (step: unknown) => {
+        await handleUsageStep(step)
+      },
     })
     traceId = typeof stream.traceId === 'string' ? stream.traceId : null
     spanId = typeof stream.spanId === 'string' ? stream.spanId : null
@@ -271,6 +304,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       pendingDelta += chunk
       if (pendingDelta.length >= 100) await flushDelta()
     }
+    activeStreamStartMs = null
     await flushDelta()
 
     if (controller.signal.aborted) throw new Error('Agent 运行已取消')
@@ -293,10 +327,14 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
         '请不要再调用任何工具，直接基于以上上下文与已提供的协作记录输出完整的最终结果。',
         TASK_DIRECTIVES[role.role],
       ].join('\n')
+      activeStreamStartMs = Date.now()
       const fallbackStream = await runtimeAgent.stream(fallbackPrompt, {
         abortSignal: controller.signal,
         maxSteps: 1,
         toolChoice: 'none',
+        onStepFinish: async (step: unknown) => {
+          await handleUsageStep(step)
+        },
       })
       for await (const chunk of fallbackStream.textStream) {
         if (controller.signal.aborted) throw new Error('Agent 运行已取消')
@@ -305,6 +343,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
         pendingDelta += chunk
         if (pendingDelta.length >= 100) await flushDelta()
       }
+      activeStreamStartMs = null
       await flushDelta()
       if (controller.signal.aborted) throw new Error('Agent 运行已取消')
       const fallbackUsage = await fallbackStream.usage
@@ -414,8 +453,23 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)
     const aborted = controller.signal.aborted || /abort|cancel|取消/i.test(message)
-    const status: AgentRunStatus = aborted ? 'cancelled' : 'failed'
+    const failureStatus: 'cancelled' | 'failed' = aborted ? 'cancelled' : 'failed'
+    const status: AgentRunStatus = failureStatus
     const durationMs = Date.now() - startedAtMs
+    // 仅当异常/取消发生在一次模型流活跃期间（或兜底流期间）时记录一条无 token 的失败/取消调用；
+    // 若失败发生在上下文装配等模型调用之前，不伪造账本记录。
+    if (activeStreamStartMs !== null) {
+      const failedStreamStartMs = activeStreamStartMs
+      activeStreamStartMs = null
+      await persistUsage(
+        buildFailureUsageInput(usageContext, {
+          status: failureStatus,
+          startedAtMs: failedStreamStartMs,
+          finishedAtMs: Date.now(),
+          error: message,
+        }),
+      )
+    }
     try {
       await finishAgentRun(runId, {
         status,

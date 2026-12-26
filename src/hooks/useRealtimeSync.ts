@@ -4,10 +4,15 @@
  */
 import { useEffect } from 'react'
 import { apolloClient } from '@/apollo/client'
-import { TASK_CHANGED_SUBSCRIPTION, TASKS_QUERY } from '@/apollo/tasksGraphql'
+import {
+  TASK_CHANGED_SUBSCRIPTION,
+  TASK_ENGAGEMENT_CHANGED_SUBSCRIPTION,
+  TASKS_QUERY,
+} from '@/apollo/tasksGraphql'
 import { WORKSPACE_ORG_CHANGED_SUBSCRIPTION } from '@/apollo/workspaceOrgGraphql'
 import { fetchWorkspaceOrg } from '@/api/workspaceOrg'
 import { sortTasks, type Task } from '@/domain/task'
+import type { TaskEngagement } from '@/domain/task'
 import type { WorkspaceOrganization } from '@/domain/workspace'
 import { useAppDispatch } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
@@ -19,6 +24,16 @@ interface TaskChangedEvent {
   taskChanged: {
     type: TaskChangeType
     task: Task
+  }
+}
+
+interface TaskEngagementChangedEvent {
+  taskEngagementChanged: {
+    taskId: string
+    engagement: TaskEngagement
+    actorKind: string
+    event: string
+    at: string
   }
 }
 
@@ -75,6 +90,32 @@ export function useRealtimeSync(): void {
         error: () => undefined,
       })
 
+    const engagementSubscription = apolloClient
+      .subscribe<TaskEngagementChangedEvent>({
+        query: TASK_ENGAGEMENT_CHANGED_SUBSCRIPTION,
+      })
+      .subscribe({
+        next: ({ data }) => {
+          const event = data?.taskEngagementChanged
+          if (!event) return
+          dispatch(
+            todoActions.engagementUpdated({
+              taskId: event.taskId,
+              engagement: event.engagement,
+            }),
+          )
+          apolloClient.cache.updateQuery<TasksCacheData>({ query: TASKS_QUERY }, (cache) => {
+            if (!cache) return cache
+            return {
+              tasks: cache.tasks.map((item) =>
+                item.id === event.taskId ? { ...item, engagement: event.engagement } : item,
+              ),
+            }
+          })
+        },
+        error: () => undefined,
+      })
+
     // WebSocket 重连 / 窗口重新获得焦点时主动对齐最新数据：
     // 修复服务端重启或 Agent 通过 MCP 修改任务后页面缓存 version 过期导致的写入失败。
     const refresh = (): void => {
@@ -95,6 +136,7 @@ export function useRealtimeSync(): void {
       window.removeEventListener('focus', onFocus)
       subscription.unsubscribe()
       orgSubscription.unsubscribe()
+      engagementSubscription.unsubscribe()
     }
   }, [dispatch])
 }

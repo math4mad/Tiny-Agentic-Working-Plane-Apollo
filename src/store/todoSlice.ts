@@ -5,7 +5,14 @@
  * 网络副作用统一由 `todoSaga` 处理，切片本身保持纯函数。
  */
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import type { Task, TaskDraft, TaskId, TaskPatch } from '@/domain/task'
+import {
+  emptyTaskEngagement,
+  type Task,
+  type TaskDraft,
+  type TaskEngagement,
+  type TaskId,
+  type TaskPatch,
+} from '@/domain/task'
 
 /** 任务集合的加载状态。 */
 export type TodoLoadStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -131,6 +138,30 @@ export const todoSlice = createSlice({
       upsertTask(state.entities, action.payload)
       state.sync.lastSyncedAt = new Date().toISOString()
       state.sync.error = null
+    },
+
+    /**
+     * 更新任务卡互动计数（点击/阅读/实时广播）。
+     * 计数只增不减：按字段取当前值与传入值的最大值，避免乱序响应把新计数覆盖回旧值。
+     */
+    engagementUpdated(
+      state,
+      action: PayloadAction<{ taskId: TaskId; engagement: TaskEngagement }>,
+    ) {
+      const task = state.entities.byId[action.payload.taskId]
+      if (!task) return
+      const current = task.engagement ?? emptyTaskEngagement()
+      const incoming = action.payload.engagement
+      state.entities.byId[action.payload.taskId] = {
+        ...task,
+        engagement: {
+          humanClicks: Math.max(current.humanClicks, incoming.humanClicks),
+          humanReads: Math.max(current.humanReads, incoming.humanReads),
+          agentClicks: Math.max(current.agentClicks, incoming.agentClicks),
+          agentReads: Math.max(current.agentReads, incoming.agentReads),
+        },
+      }
+      state.entities.revision += 1
     },
 
     /** 创建或更新成功。 */

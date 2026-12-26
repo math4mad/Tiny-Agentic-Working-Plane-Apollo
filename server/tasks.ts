@@ -18,6 +18,7 @@ import { validateTaskDraft } from '../src/domain/validation'
 import { tasksForView } from '../src/domain/views'
 import type { TaskListQuery } from '../src/shared/taskApi'
 import { deleteActivityForTask } from './activity'
+import { deleteTaskEngagement } from './taskEngagement'
 import { enqueue, readTasks, writeTasks } from './storage'
 
 /**
@@ -167,4 +168,5 @@ export async function deleteTask(id: TaskId): Promise<void> {
     await writeTasks(tasks.filter((task) => task.id !== id))
   })
   await deleteActivityForTask(id)
+  await deleteTaskEngagement(id)
 }

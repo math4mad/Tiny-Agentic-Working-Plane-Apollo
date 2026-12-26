@@ -21,6 +21,12 @@ query GetTask($id: ID!) {
     claimedAt
     blockedBy
     blockers
+    engagement {
+      humanClicks
+      humanReads
+      agentClicks
+      agentReads
+    }
     team {
       role
       assignee

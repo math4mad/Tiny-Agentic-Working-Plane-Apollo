@@ -19,6 +19,7 @@ import { AppearanceSettings } from './AppearanceSettings'
 import { InstanceAdminSection } from './InstanceAdminSection'
 import { LanguageSettings } from './LanguageSettings'
 import { SettingsNav } from './SettingsNav'
+import { UsageSettings } from './UsageSettings'
 import { visibleSettingsSections } from './registry'
 import { WorkspaceSettings } from './WorkspaceSettings'
 
@@ -37,6 +38,8 @@ function SectionContent({ id }: { id: SettingsSectionId }) {
       return <WorkspaceSettings />
     case 'agent':
       return <AgentSettings />
+    case 'usage':
+      return <UsageSettings />
     case 'instance':
       return <InstanceAdminSection />
   }

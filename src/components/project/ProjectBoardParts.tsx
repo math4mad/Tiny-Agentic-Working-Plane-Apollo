@@ -4,6 +4,7 @@
 import type { DragEvent as ReactDragEvent } from 'react'
 import { motion } from 'motion/react'
 import { CalendarDays, Flag, Link2, MoreHorizontal, Pin } from 'lucide-react'
+import { TaskClickCount } from '@/components/TaskClickCount'
 import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskPeople } from '@/components/TaskPeople'
 import { Badge } from '@/components/ui/badge'
@@ -187,6 +188,7 @@ export function KanbanCard({
                   </Badge>
                 )
               })}
+              <TaskClickCount task={task} className="ml-auto" />
             </div>
 
             <TaskPeople task={task} className="mt-1.5 w-full justify-end" />

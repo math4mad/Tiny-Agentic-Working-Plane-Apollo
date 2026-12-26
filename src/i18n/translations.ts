@@ -1136,6 +1136,76 @@ export const en = {
   '（已配置）': '(configured)',
   '（未放行任何高风险工具）': '(no high-risk tools approved)',
   '（未配置）': '(not configured)',
+
+  // —— 用量与成本 ——
+  '用量与成本': 'Usage & cost',
+  '模型调用账本、每日趋势与估算费用': 'Model call ledger, daily trend and estimated cost',
+  '用量': 'Usage',
+  '成本': 'Cost',
+  '费用': 'Cost',
+  '调用': 'Calls',
+  '账本': 'Ledger',
+  '模型用量与成本': 'Model usage & cost',
+  '统计服务端 Agent 的每次模型调用（仅元数据，不含提示词、正文与密钥）；费用为按可选定价表估算的参考值。':
+    'Counts every server-side agent model call (metadata only; no prompts, content or keys). Costs are estimates from the optional pricing table.',
+  '正在读取用量数据…': 'Loading usage data…',
+  '读取用量数据失败': 'Failed to load usage data',
+  '读取调用明细失败': 'Failed to load call details',
+  '导出 CSV': 'Export CSV',
+  '导出中…': 'Exporting…',
+  '导出 CSV 失败': 'Failed to export CSV',
+  '时间范围': 'Time range',
+  '最近 {{days}} 天': 'Last {{days}} days',
+  '成功': 'Success',
+  '失败': 'Failed',
+  '任务': 'Task',
+  '供应商': 'Provider',
+  '定价表：{{version}} · 保留 {{days}} 天 / 最多 {{max}} 条':
+    'Pricing table: {{version}} · keep {{days}} days / max {{max}} records',
+  '未配置定价表，当前只统计 token 与调用次数，费用显示为 —。可在工作区数据目录放置 usage-pricing.json，或用环境变量 WORKING_PLANE_USAGE_PRICING_FILE 指定定价文件。':
+    'No pricing table configured; only tokens and call counts are shown and cost displays as —. Place usage-pricing.json in the workspace data directory or set WORKING_PLANE_USAGE_PRICING_FILE.',
+  '{{n}} 次调用未匹配到定价表（费用未估算）；请在 usage-pricing.json 的 models 中补充对应模型名。':
+    '{{n}} calls had no matching price (cost not estimated); add the model names to models in usage-pricing.json.',
+  '调用次数': 'Calls',
+  '成功 {{ok}} · 失败 {{fail}} · 取消 {{cancel}}':
+    'Success {{ok}} · Failed {{fail}} · Cancelled {{cancel}}',
+  '输入 {{input}} / 输出 {{output}}': 'Input {{input}} / Output {{output}}',
+  '估算费用': 'Estimated cost',
+  '已定价 {{priced}} · 未定价 {{unpriced}} · 无用量 {{noUsage}}':
+    'Priced {{priced}} · Unpriced {{unpriced}} · No usage {{noUsage}}',
+  '成功率 / 平均耗时': 'Success rate / Avg duration',
+  '缓存读取 {{cache}} · 推理 {{reasoning}}':
+    'Cache read {{cache}} · Reasoning {{reasoning}}',
+  '所选范围内还没有模型调用记录。': 'No model calls in the selected range.',
+  '每日趋势': 'Daily trend',
+  '按 UTC 日期汇总总 token；悬停柱子查看当日调用次数与估算费用。':
+    'Total tokens grouped by UTC date; hover a bar for call count and estimated cost.',
+  '每日 token 用量柱状图': 'Daily token usage bar chart',
+  '{{date}} · {{calls}} 次调用 · {{tokens}} tokens · 估算 {{cost}}':
+    '{{date}} · {{calls}} calls · {{tokens}} tokens · est. {{cost}}',
+  '分维度统计': 'Breakdown',
+  '按角色、模型、项目、任务或供应商汇总。':
+    'Aggregated by role, model, project, task or provider.',
+  '当前筛选下没有分维度数据。': 'No breakdown data for the current filters.',
+  '分组': 'Group',
+  '次数': 'Calls',
+  '输入 / 输出': 'Input / Output',
+  '仅显示前 {{shown}} 项（共 {{total}} 项），可缩小时间范围或导出 CSV 查看全部。':
+    'Showing first {{shown}} of {{total}} rows; narrow the range or export CSV to see all.',
+  '调用明细': 'Call details',
+  '按时间倒序分页显示每次模型调用；可打开对应任务或项目对话。':
+    'Paginated model calls newest first; open the related task or project chat.',
+  '正在读取调用明细…': 'Loading call details…',
+  '所选范围内没有调用明细。': 'No call details in the selected range.',
+  '时间': 'Time',
+  '角色 / 模型': 'Role / Model',
+  'Token（输入/输出）': 'Tokens (in/out)',
+  '未匹配定价表': 'No matching price',
+  '无 token 用量': 'No token usage',
+  '打开任务': 'Open task',
+  '打开项目': 'Open project',
+  '第 {{page}} / {{pages}} 页': 'Page {{page}} / {{pages}}',
+  'Human 点击次数：{{n}}': 'Human clicks: {{n}}',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

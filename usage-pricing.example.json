@@ -1,0 +1,15 @@
+{
+  "_comment": "示例定价表：复制为 <workspace dataDir>/usage-pricing.json，或用环境变量 WORKING_PLANE_USAGE_PRICING_FILE 指定路径；单价为每 1M token 的美元价，* 为未精确匹配时的通配价。请替换为你的提供商真实价格。",
+  "version": "example-2026-12",
+  "currency": "USD",
+  "models": {
+    "opencode-go/deepseek-v4.1-flash": {
+      "inputPerMillion": 0.27,
+      "outputPerMillion": 1.1
+    },
+    "*": {
+      "inputPerMillion": 0.5,
+      "outputPerMillion": 1.5
+    }
+  }
+}

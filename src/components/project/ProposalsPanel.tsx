@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Flag, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { TaskClickCount } from '@/components/TaskClickCount'
 import { Modal } from '@/components/ui/modal'
 import { deleteProposal } from '@/api/proposals'
 import { useT } from '@/i18n'
@@ -444,6 +445,7 @@ export function ProposalsPanel({
                                             >
                                               {task.title}
                                             </span>
+                                            <TaskClickCount task={task} className="shrink-0" />
                                             <span className="shrink-0 text-[10px] text-muted-foreground">
                                               {tText(STATUS_META[task.status].label)}
                                             </span>

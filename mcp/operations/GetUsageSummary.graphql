@@ -1,0 +1,86 @@
+query GetUsageSummary($filter: UsageFilterInput) {
+  usageSummary(filter: $filter) {
+    totals {
+      calls
+      successCalls
+      failedCalls
+      cancelledCalls
+      durationMs
+      inputTokens
+      outputTokens
+      cacheReadTokens
+      cacheWriteTokens
+      reasoningTokens
+      totalTokens
+      pricedCalls
+      unpricedCalls
+      noUsageCalls
+      estimatedCostUsd
+    }
+    byProject {
+      key
+      label
+      bucket {
+        calls
+        durationMs
+        totalTokens
+        pricedCalls
+        unpricedCalls
+        noUsageCalls
+        estimatedCostUsd
+      }
+    }
+    byTask {
+      key
+      label
+      bucket {
+        calls
+        durationMs
+        totalTokens
+        pricedCalls
+        unpricedCalls
+        noUsageCalls
+        estimatedCostUsd
+      }
+    }
+    byRole {
+      key
+      label
+      bucket {
+        calls
+        durationMs
+        totalTokens
+        pricedCalls
+        unpricedCalls
+        noUsageCalls
+        estimatedCostUsd
+      }
+    }
+    byModel {
+      key
+      label
+      bucket {
+        calls
+        durationMs
+        totalTokens
+        pricedCalls
+        unpricedCalls
+        noUsageCalls
+        estimatedCostUsd
+      }
+    }
+    byProvider {
+      key
+      label
+      bucket {
+        calls
+        durationMs
+        totalTokens
+        pricedCalls
+        unpricedCalls
+        noUsageCalls
+        estimatedCostUsd
+      }
+    }
+  }
+}

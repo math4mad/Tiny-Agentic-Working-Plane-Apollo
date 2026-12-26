@@ -1,0 +1,23 @@
+query GetUsageBreakdown($filter: UsageFilterInput, $dimension: UsageDimension!) {
+  usageBreakdown(filter: $filter, dimension: $dimension) {
+    key
+    label
+    bucket {
+      calls
+      successCalls
+      failedCalls
+      cancelledCalls
+      durationMs
+      inputTokens
+      outputTokens
+      cacheReadTokens
+      cacheWriteTokens
+      reasoningTokens
+      totalTokens
+      pricedCalls
+      unpricedCalls
+      noUsageCalls
+      estimatedCostUsd
+    }
+  }
+}

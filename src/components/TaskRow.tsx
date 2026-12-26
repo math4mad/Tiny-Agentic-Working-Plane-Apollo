@@ -5,6 +5,7 @@ import { Flag, Pin } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CopyTaskLink } from '@/components/CopyTaskLink'
+import { TaskClickCount } from '@/components/TaskClickCount'
 import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskPeople } from '@/components/TaskPeople'
 import { useT } from '@/i18n'
@@ -140,6 +141,7 @@ export function TaskRow({ task, selected, onSelect, onToggle }: TaskRowProps) {
                 {t('Pending 暂缓')}
               </Badge>
             )}
+            <TaskClickCount task={task} className="ml-auto" />
           </div>
 
           <div className="mt-1.5 flex items-end justify-between gap-2">

@@ -6,6 +6,7 @@ import { X } from 'lucide-react'
 import { QuickAdd } from '@/components/QuickAdd'
 import { TaskDetail } from '@/components/TaskDetail'
 import { TaskList } from '@/components/TaskList'
+import { recordTaskClick } from '@/api/taskEngagement'
 import { VIEW_ICON_CLASS, VIEW_ICONS } from '@/components/Sidebar'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
@@ -47,6 +48,12 @@ export function ViewPage() {
   const tagInfo = tag === null ? null : tagMeta(tag)
 
   const openTask = (id: string): void => {
+    // Human 点击任务卡：先记录点击（失败不阻塞打开），返回的计数通过实时合并更新卡片显示。
+    void recordTaskClick(id)
+      .then((engagement) => {
+        dispatch(todoActions.engagementUpdated({ taskId: id, engagement }))
+      })
+      .catch(() => undefined)
     void navigate({ to: '/$view', params: { view }, search: { task: id, tag: search.tag } })
   }
 

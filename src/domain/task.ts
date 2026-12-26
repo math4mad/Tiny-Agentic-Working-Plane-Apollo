@@ -30,6 +30,42 @@ export const TASK_VISIBILITIES = ['workspace', 'private'] as const
 export type TaskVisibility = (typeof TASK_VISIBILITIES)[number]
 
 /**
+ * 任务卡互动计数（Human / Agent 分别区分点击与阅读）。
+ *
+ * - 由独立存储 `<workspace dataDir>/task-engagement.json` 维护，不写入 tasks.json；
+ * - 点击：Human 在 UI 点击任务卡（打开详情/卡片的显式操作）；Agent 显式获取单个任务卡（如 task(id)/GetTask）；
+ * - 阅读：Human 打开任务详情或卡片浮层；Agent 读取任务详情、协作记录、正文或运行任务上下文；
+ * - 展示约定：界面只显示 Human 点击次数（humanClicks），其余计数仅记录与经 API 返回。
+ */
+export interface TaskEngagement {
+  humanClicks: number
+  humanReads: number
+  agentClicks: number
+  agentReads: number
+}
+
+/** 空互动计数。 */
+export function emptyTaskEngagement(): TaskEngagement {
+  return { humanClicks: 0, humanReads: 0, agentClicks: 0, agentReads: 0 }
+}
+
+/** 把任意来源的互动计数归一化为非负整数；缺失/非法回退 0。 */
+export function normalizeTaskEngagement(raw: unknown): TaskEngagement {
+  const source =
+    typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+  const count = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value)
+      ? Math.max(0, Math.trunc(value))
+      : 0
+  return {
+    humanClicks: count(source.humanClicks),
+    humanReads: count(source.humanReads),
+    agentClicks: count(source.agentClicks),
+    agentReads: count(source.agentReads),
+  }
+}
+
+/**
  * 任务（Task Card 的最小实现）。
  *
  * 设计要点：`bucket` 表达“用户把它放在哪里”，`dueDate` 表达“什么时候到期”，
@@ -74,6 +110,11 @@ export interface Task {
   visibility: TaskVisibility
   /** private 任务额外可见的用户 id 列表。 */
   visibleUserIds: string[]
+  /**
+   * 任务卡互动计数（只读派生字段，不落 tasks.json；GraphQL `Task.engagement` 总能返回）。
+   * 由 `server/taskEngagement.ts` 依据 `<dataDir>/task-engagement.json` 附加。
+   */
+  engagement?: TaskEngagement
 }
 
 /** 新建任务时允许提交的字段（均为可选，缺省值由 `makeTask` 补齐）。 */
