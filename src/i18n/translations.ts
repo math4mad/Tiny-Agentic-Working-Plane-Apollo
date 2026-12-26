@@ -865,6 +865,14 @@ export const en = {
   '请先关联任务卡（从右侧拖入，或点击任务卡上的 +）':
     'Attach a task card first (drag it from the right, or click + on a card)',
   '输入消息，或把任务卡拖到此处…': 'Type a message or drop a task card here…',
+  '输入消息，或把任务卡拖到此处开始…': 'Type a message, or drop a task card here to start…',
+  '添加任务到对话': 'Add task to chat',
+  'Agent 未返回内容': 'Agent returned no content',
+  '连续 {{n}} 次调用未返回内容': 'No content returned in {{n}} consecutive calls',
+  '连续 {{n}} 次失败：{{error}}': '{{n}} consecutive failures: {{error}}',
+  '重试': 'Retry',
+  '查看日志': 'View logs',
+  '最近失败': 'Recent failure',
   '给 {{role}} 发消息': 'Message {{role}}',
   'Enter 发送 · Shift+Enter 换行 · 结果写回任务协作记录':
     'Enter to send · Shift+Enter for newline · results are written back to task activity',

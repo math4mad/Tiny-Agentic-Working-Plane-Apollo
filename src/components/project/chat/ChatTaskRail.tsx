@@ -4,18 +4,9 @@
  * 参照 Tiny-Agentic-Working-Plane 的 ChatTaskRail；任务卡可拖入输入区或点击 + 关联到对话，
  * 展开浮层展示任务备注（Problem / Context / Deliverables & Acceptance）与所属提案。
  */
-import { useEffect, useState, type DragEvent } from 'react'
+import { useState, type DragEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import {
-  Check,
-  CircleCheck,
-  GitBranch,
-  GripVertical,
-  Maximize2,
-  Plus,
-  Terminal,
-} from 'lucide-react'
-import { fetchGitTree } from '@/api/repo'
+import { Check, GripVertical, Maximize2, Plus } from 'lucide-react'
 import { proposalProgress, type Proposal } from '@/domain/proposal'
 import { sortTasks, type Task } from '@/domain/task'
 import { useT } from '@/i18n'
@@ -46,10 +37,6 @@ export interface ChatTaskRailProps {
   onAttachTask: (id: string) => void
   /** 去 Board 看板新建任务。 */
   onSwitchBoard: () => void
-  /** 当前角色模型标签（未知时为 null）。 */
-  agentModelLabel: string | null
-  /** Agent 是否正在运行。 */
-  agentRunning: boolean
 }
 
 /** 按任务状态估算卡片进度（无提案归属时用于视觉展示）。 */
@@ -117,7 +104,7 @@ function RailTaskCard({
         }
       }}
       className={cn(
-        'group cursor-grab rounded-2xl border bg-card p-3 text-left shadow-xs transition-all hover:border-border hover:shadow-md active:cursor-grabbing focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
+        'group cursor-grab rounded-2xl border bg-card p-2.5 text-left shadow-xs transition-all hover:border-border hover:shadow-md active:cursor-grabbing focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
         expanded || attached ? 'border-primary/45 ring-2 ring-primary/10' : 'border-border/80',
       )}
     >
@@ -130,7 +117,10 @@ function RailTaskCard({
           >
             {proposal !== null ? 'Proposal Task Card' : 'Task Card'}
           </p>
-          <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-4.5 font-medium">
+          <p
+            title={task.title}
+            className="mt-0.5 line-clamp-2 text-[12.5px] leading-4.5 font-medium break-words"
+          >
             {task.title}
           </p>
           {proposal !== null && (
@@ -179,7 +169,7 @@ function RailTaskCard({
         </div>
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-1 pl-5.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1 pl-5.5">
         <MiniTag tone="accent">{tText(status.label)}</MiniTag>
         <MiniTag>{tText(priority.label).replace(/优先级$/, '')}</MiniTag>
         {task.tags.slice(0, 2).map((tag) => (
@@ -187,8 +177,8 @@ function RailTaskCard({
         ))}
       </div>
 
-      <div className="mt-2.5 flex items-center gap-2 pl-5.5">
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+      <div className="mt-2 flex items-center gap-2 pl-5.5">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
           <div
             className={cn(
               'h-full rounded-full transition-all',
@@ -216,25 +206,10 @@ export function ChatTaskRail({
   onTabChange,
   onAttachTask,
   onSwitchBoard,
-  agentModelLabel,
-  agentRunning,
 }: ChatTaskRailProps) {
   const { t } = useT()
-  const [branch, setBranch] = useState('main')
   // 卡片浮层默认关闭（示意图中的展开只是展示，不是默认状态）；点击卡片 / 展开按钮才显示。
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
-
-  useEffect(() => {
-    let active = true
-    void fetchGitTree()
-      .then((tree) => {
-        if (active && tree?.isRepo === true && tree.branch !== null) setBranch(tree.branch)
-      })
-      .catch(() => undefined)
-    return () => {
-      active = false
-    }
-  }, [])
 
   const sorted = sortTasks(tasks)
   const proposalMap = new Map(proposals.map((proposal) => [proposal.id, proposal]))
@@ -256,26 +231,8 @@ export function ChatTaskRail({
   }
 
   return (
-    <aside className="relative flex w-[320px] shrink-0 flex-col overflow-hidden border-l border-border/70 bg-card/35">
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/70 px-3 text-[10.5px] text-muted-foreground">
-        <span className="inline-flex min-w-0 items-center gap-1">
-          <GitBranch className="size-3 shrink-0 text-primary/70" />
-          <span className="max-w-24 truncate font-medium text-foreground/80">{branch}</span>
-        </span>
-        <span className="h-3 w-px shrink-0 bg-border/80" aria-hidden="true" />
-        <span className="inline-flex min-w-0 items-center gap-1">
-          <Terminal className="size-3 shrink-0 text-primary/70" />
-          <span className="truncate" title={agentModelLabel ?? undefined}>
-            Mastra {agentModelLabel !== null ? `· ${agentModelLabel}` : 'runtime'}
-          </span>
-        </span>
-        <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-emerald-600 dark:text-emerald-400">
-          <CircleCheck className="size-3" />
-          {agentRunning ? 'Connected' : 'Sync OK'}
-        </span>
-      </div>
-
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border/70 px-3">
+    <aside className="relative flex w-[320px] shrink-0 flex-col overflow-hidden border-l border-border/60 bg-card/30">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border/60 px-3">
         {(['proposals', 'tasks'] as const).map((tab, index) => {
           const active = activeTab === tab
           return (
@@ -285,7 +242,7 @@ export function ChatTaskRail({
                 type="button"
                 onClick={() => onTabChange(tab)}
                 className={cn(
-                  'relative inline-flex h-10 items-center px-1.5 text-[12px] transition-colors',
+                  'relative inline-flex h-9 items-center px-1.5 text-[12px] transition-colors',
                   active
                     ? 'font-medium text-foreground'
                     : 'text-muted-foreground hover:text-foreground',
@@ -314,7 +271,7 @@ export function ChatTaskRail({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-4">
         {visibleTasks.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border/75 px-4 py-8 text-center">
             <p className="text-[12px] font-medium text-foreground/80">{t('还没有任务卡')}</p>
@@ -331,7 +288,7 @@ export function ChatTaskRail({
             </button>
           </div>
         ) : (
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2">
             {visibleTasks.map((task) => {
               const proposal =
                 task.proposalId !== null ? (proposalMap.get(task.proposalId) ?? null) : null

@@ -7,24 +7,20 @@
  * - 运行结果（Memo / Submission / Review）写回任务协作记录，本页用 `agentRuns` 读取历史。
  */
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from 'react'
 import { useQuery } from '@apollo/client/react'
 import {
   AlertCircle,
   Bot,
-  Check,
-  ChevronDown,
   CircleCheck,
   Loader2,
-  MessageSquare,
-  RefreshCw,
   Sparkles,
 } from 'lucide-react'
 import { AGENT_ROLES_QUERY } from '@/apollo/agentRuntimeGraphql'
@@ -32,15 +28,6 @@ import { ChatComposer } from '@/components/project/chat/ChatComposer'
 import { ChatMessageItem } from '@/components/project/chat/ChatMessageItem'
 import { ChatTaskRail, type ChatRailTab } from '@/components/project/chat/ChatTaskRail'
 import { ChatTerminalPanel } from '@/components/project/chat/ChatTerminalPanel'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import {
   chatDateLabel,
   type AgentRoleInfo,
@@ -50,7 +37,6 @@ import type { Proposal } from '@/domain/proposal'
 import type { Task } from '@/domain/task'
 import type { Project } from '@/domain/workspace'
 import { useT } from '@/i18n'
-import { cn } from '@/lib/utils'
 import { useAppSelector } from '@/store/hooks'
 import {
   attachChatTask,
@@ -59,7 +45,7 @@ import {
   detachChatTask,
   ensureTaskHistory,
   getChatStore,
-  reloadChatHistory,
+  retryChatMessage,
   sendChatMessage,
   setChatRoleChoice,
   syncChatTaskTitles,
@@ -109,12 +95,10 @@ export function ProjectChatPanel({
   const store = useMemo(() => getChatStore(sessionKey), [sessionKey])
   const chat = useSyncExternalStore(store.subscribe, store.getSnapshot)
 
-  const {
-    data: rolesData,
-    loading: rolesLoading,
-    error: rolesError,
-    refetch: refetchRoles,
-  } = useQuery<AgentRolesData>(AGENT_ROLES_QUERY, { fetchPolicy: 'cache-first' })
+  const { data: rolesData, error: rolesError } = useQuery<AgentRolesData>(
+    AGENT_ROLES_QUERY,
+    { fetchPolicy: 'cache-first' },
+  )
   const roles = useMemo(() => {
     const list = rolesData?.agentRoles ?? []
     return [...list].sort((a, b) => {
@@ -127,6 +111,7 @@ export function ProjectChatPanel({
 
   const [draft, setDraft] = useState('')
   const [railTab, setRailTab] = useState<ChatRailTab>('proposals')
+  const [terminalOpen, setTerminalOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const tasksStatus = useAppSelector((state) => selectSync(state).status)
 
@@ -172,16 +157,6 @@ export function ProjectChatPanel({
     [chat.attachedTaskIds, tasks],
   )
 
-  const taskTitleMap = useMemo(
-    () => new Map(tasks.map((task) => [task.id, task.title])),
-    [tasks],
-  )
-  const taskTitle = useCallback(
-    (taskId: string | null): string | null =>
-      taskId === null ? null : (taskTitleMap.get(taskId) ?? null),
-    [taskTitleMap],
-  )
-
   const attachTask = useCallback(
     (id: string): void => {
       const task = tasks.find((item) => item.id === id)
@@ -198,10 +173,6 @@ export function ProjectChatPanel({
     [sessionKey],
   )
 
-  const handleRoleChange = (choice: ChatRoleChoice): void => {
-    setChatRoleChoice(sessionKey, choice)
-  }
-
   const submit = (): void => {
     if (!ready || chat.running || attachedTasks.length === 0) return
     const text = draft
@@ -212,30 +183,14 @@ export function ProjectChatPanel({
     })
   }
 
-  const refresh = (): void => {
-    void refetchRoles()
-    void reloadChatHistory(sessionKey)
-  }
-
-  const selectedRole = roles.find((role) => role.role === chat.roleChoice) ?? null
   const isTeam = chat.roleChoice === 'team'
   const roleLabel = isTeam ? t('Team 流水线') : chat.roleChoice
-  const modelLabel = selectedRole?.model ?? (isTeam ? 'team pipeline' : null)
-  const statusDotClass = chat.running
-    ? 'bg-amber-500 animate-pulse'
-    : rolesError !== null && rolesError !== undefined
-      ? 'bg-destructive'
-      : ready
-        ? 'bg-emerald-500'
-        : 'bg-muted-foreground/40'
 
   const placeholder = rolesError
     ? t('无法读取 Agent 角色，请刷新重试')
     : !ready
       ? t('正在加载 Agent 角色…')
-      : attachedTasks.length === 0
-        ? t('请先关联任务卡，再输入消息')
-        : t('输入消息，或把任务卡拖到此处…')
+      : t('输入消息，或把任务卡拖到此处开始…')
 
   const footerHint = !ready
     ? rolesError
@@ -259,119 +214,78 @@ export function ProjectChatPanel({
       ? t('读取 Agent 角色失败：{{error}}', { error: rolesError.message })
       : null)
 
-  const renderMessages = (): React.ReactNode => {
+  const renderMessages = (): ReactNode => {
     let previousDate: string | null = null
-    return chat.messages.map((message) => {
-      const dateLabel = chatDateLabel(message.createdAt, locale)
-      const showDate = dateLabel !== previousDate
+    const nodes: ReactNode[] = []
+    const messages = chat.messages
+
+    const pushDate = (key: string, createdAt: string): void => {
+      const dateLabel = chatDateLabel(createdAt, locale)
+      if (dateLabel === previousDate) return
       previousDate = dateLabel
-      return (
-        <Fragment key={message.id}>
-          {showDate && (
-            <div className="flex items-center gap-2 text-[10px] text-muted-foreground/60">
-              <span className="h-px flex-1 bg-border/70" />
-              {dateLabel}
-              <span className="h-px flex-1 bg-border/70" />
-            </div>
-          )}
-          <ChatMessageItem message={message} taskTitle={taskTitle} />
-        </Fragment>
+      nodes.push(
+        <div key={`date:${key}`} className="flex items-center gap-2 text-[10px] text-muted-foreground/60">
+          <span className="h-px flex-1 bg-border/60" />
+          {dateLabel}
+          <span className="h-px flex-1 bg-border/60" />
+        </div>,
       )
-    })
+    }
+
+    let index = 0
+    while (index < messages.length) {
+      const message = messages[index]
+      const isFailure =
+        message.kind === 'agent' &&
+        message.status === 'failed' &&
+        message.text.trim().length === 0
+      if (isFailure) {
+        // 合并连续同任务、同错误、同角色的空失败调用，避免重复堆叠红色错误块。
+        let count = 1
+        while (index + count < messages.length) {
+          const next = messages[index + count]
+          const nextIsSameFailure =
+            next.kind === 'agent' &&
+            next.status === 'failed' &&
+            next.text.trim().length === 0 &&
+            next.error === message.error &&
+            next.role === message.role &&
+            next.taskId === message.taskId
+          if (!nextIsSameFailure) break
+          count += 1
+        }
+        const retryTarget = messages[index + count - 1]
+        pushDate(message.id, message.createdAt)
+        nodes.push(
+          <ChatMessageItem
+            key={message.id}
+            message={message}
+            failureCount={count}
+            onRetry={() => void retryChatMessage(sessionKey, retryTarget.id)}
+            onViewLogs={() => setTerminalOpen(true)}
+          />,
+        )
+        index += count
+        continue
+      }
+      pushDate(message.id, message.createdAt)
+      nodes.push(
+        <ChatMessageItem
+          key={message.id}
+          message={message}
+          onRetry={() => void retryChatMessage(sessionKey, message.id)}
+          onViewLogs={() => setTerminalOpen(true)}
+        />,
+      )
+      index += 1
+    }
+    return nodes
   }
 
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/70 px-4">
-            <MessageSquare className="size-3.5 text-primary/80" />
-            <span className="text-[12.5px] font-semibold">{t('Chat / Session')}</span>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  disabled={chat.running || !ready}
-                  title={t('Agent 角色')}
-                  className="inline-flex h-6 items-center gap-1 rounded-md border border-border/80 bg-background/60 px-2 text-[11px] text-foreground/85 transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Bot className="size-3 text-primary/80" />
-                  <span>{roleLabel}</span>
-                  <ChevronDown className="size-3 text-muted-foreground" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-80">
-                <DropdownMenuLabel>{t('Agent 角色')}</DropdownMenuLabel>
-                {roles.length === 0 && (
-                  <DropdownMenuItem disabled>
-                    {rolesLoading ? t('正在加载 Agent 角色…') : t('暂无可用角色')}
-                  </DropdownMenuItem>
-                )}
-                {roles.map((role) => (
-                  <DropdownMenuItem
-                    key={role.role}
-                    onSelect={() => handleRoleChange(role.role)}
-                    className="flex flex-col items-start gap-0.5"
-                  >
-                    <span className="flex w-full items-center gap-1.5 text-[12px] font-medium">
-                      <span className="font-mono">{role.role}</span>
-                      <span className="truncate font-mono text-[10px] font-normal text-muted-foreground">
-                        {role.model}
-                      </span>
-                      {chat.roleChoice === role.role && (
-                        <Check className="ml-auto size-3 text-primary" />
-                      )}
-                    </span>
-                    <span className="line-clamp-2 text-[10.5px] leading-4 font-normal text-muted-foreground">
-                      {role.description}
-                    </span>
-                    {role.tools.length > 0 && (
-                      <span className="max-w-full truncate text-[9.5px] font-normal text-muted-foreground/70">
-                        tools: {role.tools.join(', ')}
-                      </span>
-                    )}
-                  </DropdownMenuItem>
-                ))}
-                {roles.length > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuItem
-                  onSelect={() => handleRoleChange('team')}
-                  className="flex flex-col items-start gap-0.5"
-                >
-                  <span className="flex w-full items-center gap-1.5 text-[12px] font-medium">
-                    <span>{t('Team 流水线')}</span>
-                    {chat.roleChoice === 'team' && (
-                      <Check className="ml-auto size-3 text-primary" />
-                    )}
-                  </span>
-                  <span className="text-[10.5px] leading-4 font-normal text-muted-foreground">
-                    {t('按任务 Team 配置或默认 plan → coding → test → reviewer 依次运行')}
-                  </span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <span className="ml-1 flex min-w-0 items-center gap-1.5 text-[10.5px] text-muted-foreground">
-              <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass)} />
-              <span className="truncate">
-                Mastra{modelLabel !== null ? ` · ${modelLabel}` : ''}
-                {chat.running ? ` · ${t('回答中')}` : ` · ${t('待命')}`}
-              </span>
-            </span>
-            <div className="ml-auto flex items-center gap-0.5">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                title={t('刷新')}
-                aria-label={t('刷新')}
-                disabled={rolesLoading}
-                onClick={refresh}
-              >
-                <RefreshCw className={cn('size-3', rolesLoading && 'animate-spin')} />
-              </Button>
-            </div>
-          </div>
-
           <div
             ref={scrollRef}
             className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4"
@@ -451,6 +365,8 @@ export function ProjectChatPanel({
             running={chat.running}
             statusText={chat.statusText}
             roleCount={roles.length}
+            expanded={terminalOpen}
+            onExpandedChange={setTerminalOpen}
           />
         </div>
 
@@ -464,12 +380,10 @@ export function ProjectChatPanel({
           onTabChange={setRailTab}
           onAttachTask={attachTask}
           onSwitchBoard={onSwitchBoard}
-          agentModelLabel={selectedRole?.model ?? (isTeam ? 'team' : null)}
-          agentRunning={chat.running}
         />
       </div>
 
-      <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-border/70 bg-card/55 px-4 text-[10px] text-muted-foreground">
+      <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-border/60 bg-card/45 px-4 text-[10px] text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <span className="size-1.5 rounded-full bg-emerald-500" />
           Local Service · Mastra

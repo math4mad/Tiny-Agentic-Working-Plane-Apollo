@@ -13,6 +13,7 @@ import {
   MoreHorizontal,
   Pin,
   Plus,
+  Tags,
 } from 'lucide-react'
 import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskDetail } from '@/components/TaskDetail'
@@ -26,6 +27,7 @@ import { ArchivePanel, PendingPanel } from '@/components/project/ProjectCollecti
 import { ProjectListPanel } from '@/components/project/ProjectListPanel'
 import { OverviewPanel } from '@/components/project/OverviewPanel'
 import { ProjectChatPanel } from '@/components/project/ProjectChatPanel'
+import { ChatSessionControls } from '@/components/project/chat/ChatSessionControls'
 import { ProjectTabBar } from '@/components/project/ProjectTabBar'
 import { ProposalsPanel } from '@/components/project/ProposalsPanel'
 import { TimelinePanel } from '@/components/project/ProjectPanels'
@@ -511,6 +513,37 @@ export function ProjectPage() {
                 {project.description.length > 0 && ` · ${project.description}`}
               </p>
             </div>
+            {tab === 'chat' && (
+              <div className="hidden shrink-0 items-center gap-2 rounded-lg bg-muted/45 px-2 py-1 text-[11px] text-muted-foreground xl:flex">
+                <span className="tabular-nums">
+                  {t('待办')} {summary.todo} · {t('进行中')} {summary.inProgress} · {t('待评审')}{' '}
+                  {summary.review} · {t('已完成')} {summary.done}
+                </span>
+                {summary.tags.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={t('标签')}
+                        className="inline-flex h-5 items-center gap-1 rounded-md border border-border/60 bg-background/55 px-1.5 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <Tags className="size-3" />
+                        {summary.tags.length}
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuLabel>{t('标签')}</DropdownMenuLabel>
+                      {summary.tags.map(({ tag, count }) => (
+                        <DropdownMenuItem key={tag} disabled className="gap-2">
+                          <span className="min-w-0 flex-1 truncate">{tag}</span>
+                          <span className="text-[10px] text-muted-foreground">{count}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+            )}
             <Button
               size="sm"
               className="h-8 gap-1"
@@ -525,6 +558,7 @@ export function ProjectPage() {
             </span>
           </div>
 
+          {tab !== 'chat' && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
             <div className="flex items-center gap-4">
               <Stat label={t('待办')} value={summary.todo} />
@@ -560,6 +594,7 @@ export function ProjectPage() {
               </div>
             )}
           </div>
+          )}
         </header>
 
         <ProjectTabBar
@@ -570,6 +605,7 @@ export function ProjectPage() {
           onRemove={removeVisibleTab}
           onMove={moveTab}
           onReorder={reorderTabs}
+          rightSlot={tab === 'chat' ? <ChatSessionControls projectId={projectId} /> : undefined}
         />
 
         {writeError !== null && (

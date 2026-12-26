@@ -1,15 +1,14 @@
 /**
- * Chat 页面的输入投放区：大圆角虚线框、项目 / 文档 / 任务卡标签与消息输入。
+ * Chat 页面的输入区：实线圆角容器 + 输入框 + 底部工具栏（上下文 chips / 发送）。
  *
- * 参照 Tiny-Agentic-Working-Plane 的 ChatComposer；任务卡通过拖拽或右侧栏「+」关联，
- * 发送后由服务端 Mastra Agent Runtime 运行并把结果写回任务协作记录。
+ * 去掉外层虚线框与悬浮提示胶囊；Repo / Docs / 关联任务卡下沉到输入框底部，
+ * 与发送按钮同一水平线，节省垂直空间并降低视觉碎片。
  */
 import { useRef, useState, type DragEvent } from 'react'
 import {
   FileText,
   FolderGit2,
   Loader2,
-  MousePointer2,
   Plus,
   Send,
   Square,
@@ -89,58 +88,62 @@ export function ChatComposer({
 
   return (
     <div className="shrink-0 px-4 pt-1 pb-3">
-      <div className="relative">
-        <div className="pointer-events-none absolute -top-7 right-20 z-10 hidden items-center gap-1 rounded-xl border border-dashed border-primary/40 bg-card px-2 py-0.5 text-[10px] text-primary/85 shadow-xs sm:flex">
-          <MousePointer2 className="size-3" />
-          {t('拖入即可开始任务')}
-          <svg
-            viewBox="0 0 28 18"
-            aria-hidden="true"
-            className="size-5 text-primary/60"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.2"
-            strokeDasharray="2 2"
-          >
-            <path d="M2 2c7 1 13 4 20 13" />
-            <path d="M18 13l4 2-1-4" strokeDasharray="0" />
-          </svg>
-        </div>
+      <div
+        onDragOver={(event) => {
+          if (!ready || sending) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'copy'
+          setDragOver(true)
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false)
+        }}
+        onDrop={handleDrop}
+        className={cn(
+          'rounded-2xl border bg-card/85 p-2 shadow-xs transition-all',
+          dragOver
+            ? 'border-primary/70 bg-primary/[0.06] ring-4 ring-primary/10'
+            : 'border-border/80 hover:border-primary/35 focus-within:border-primary/55 focus-within:ring-4 focus-within:ring-primary/8',
+        )}
+      >
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={draft}
+          onChange={(event) => onDraftChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              if (canSend) onSubmit()
+            }
+          }}
+          placeholder={placeholder}
+          aria-label={t('给 {{role}} 发消息', { role: roleLabel })}
+          disabled={!ready}
+          className="block max-h-[110px] min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent px-1.5 py-1.5 text-[12.5px] leading-5 [overflow-wrap:anywhere] outline-none placeholder:text-muted-foreground/55 disabled:cursor-not-allowed"
+        />
 
-        <div
-          onDragOver={(event) => {
-            if (!ready || sending) return
-            event.preventDefault()
-            event.dataTransfer.dropEffect = 'copy'
-            setDragOver(true)
-          }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false)
-          }}
-          onDrop={handleDrop}
-          className={cn(
-            'rounded-[22px] border-2 border-dashed bg-card/55 p-2.5 transition-all',
-            dragOver
-              ? 'border-primary/70 bg-primary/8 ring-4 ring-primary/10'
-              : 'border-border/80 hover:border-primary/35 focus-within:border-primary/55 focus-within:bg-card/80 focus-within:ring-4 focus-within:ring-primary/8',
-          )}
-        >
-          <div className="flex flex-wrap items-center gap-1.5 px-0.5">
-            <span className="inline-flex h-6 items-center gap-1 rounded-lg border border-border/80 bg-background/70 px-2 text-[10.5px] text-muted-foreground">
-              <FolderGit2 className="size-3 text-primary/70" />
-              Repo: <span className="max-w-28 truncate">{projectName}</span>
+        <div className="mt-1 flex items-end gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+            <span
+              title={projectName}
+              className="inline-flex h-5 max-w-44 items-center gap-1 rounded-md bg-muted/55 px-1.5 text-[10px] text-muted-foreground"
+            >
+              <FolderGit2 className="size-3 shrink-0 text-primary/70" />
+              <span className="truncate">Repo · {projectName}</span>
             </span>
             <span
               title={t('服务端 Agent 会自动读取任务上下文、协作记录、上下文地图与 Research 文档')}
-              className="inline-flex h-6 items-center gap-1 rounded-lg border border-border/80 bg-background/70 px-2 text-[10.5px] text-muted-foreground"
+              className="inline-flex h-5 items-center gap-1 rounded-md bg-muted/55 px-1.5 text-[10px] text-muted-foreground"
             >
-              <FileText className="size-3 text-primary/70" />
+              <FileText className="size-3 shrink-0 text-primary/70" />
               Docs
             </span>
             {attachedTasks.map((task) => (
               <span
                 key={task.id}
-                className="inline-flex h-6 max-w-48 items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2 text-[10.5px] font-medium text-primary"
+                title={task.title}
+                className="inline-flex h-5 max-w-40 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-[10px] font-medium text-primary"
               >
                 <span className="size-1.5 shrink-0 rounded-full bg-primary" />
                 <span className="truncate">Task · {task.title}</span>
@@ -150,7 +153,7 @@ export function ChatComposer({
                   title={t('移除')}
                   disabled={sending}
                   onClick={() => onDetachTask(task.id)}
-                  className="ml-0.5 flex size-3.5 shrink-0 items-center justify-center rounded hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="ml-0.5 flex size-3 shrink-0 items-center justify-center rounded hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <X className="size-2.5" />
                 </button>
@@ -160,30 +163,21 @@ export function ChatComposer({
               type="button"
               onClick={onShowTasks}
               disabled={sending}
-              className="inline-flex h-6 items-center gap-1 rounded-lg border border-dashed border-border/80 px-2 text-[10.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+              title={t('添加任务到对话')}
+              className="inline-flex h-5 items-center gap-0.5 rounded-md border border-dashed border-border/80 px-1.5 text-[10px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <Plus className="size-3" />
-              Add
+              <Plus className="size-2.5" />
+              {t('添加')}
             </button>
           </div>
 
-          <div className="mt-2 flex items-end gap-1.5 rounded-2xl bg-background/55 px-2.5 py-1.5">
-            <textarea
-              ref={inputRef}
-              rows={1}
-              value={draft}
-              onChange={(event) => onDraftChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault()
-                  if (canSend) onSubmit()
-                }
-              }}
-              placeholder={placeholder}
-              aria-label={t('给 {{role}} 发消息', { role: roleLabel })}
-              disabled={!ready}
-              className="max-h-[110px] min-h-5 min-w-0 flex-1 resize-none overflow-x-hidden overflow-y-auto bg-transparent text-[12.5px] leading-5 [overflow-wrap:anywhere] outline-none placeholder:text-muted-foreground/55 disabled:cursor-not-allowed"
-            />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {sending && statusText !== null && (
+              <span className="hidden max-w-36 items-center gap-1 truncate text-[10px] text-muted-foreground sm:flex">
+                <Loader2 className="size-2.5 shrink-0 animate-spin" />
+                <span className="truncate">{statusText}</span>
+              </span>
+            )}
             {sending ? (
               <button
                 type="button"
@@ -210,15 +204,11 @@ export function ChatComposer({
         </div>
       </div>
 
-      <div className="mt-1.5 flex items-center gap-2 px-1 text-[10px] leading-4 text-muted-foreground/80">
-        {sending && statusText !== null && (
-          <span className="flex min-w-0 items-center gap-1 text-muted-foreground">
-            <Loader2 className="size-2.5 shrink-0 animate-spin" />
-            <span className="truncate">{statusText}</span>
-          </span>
-        )}
-        <span className="ml-auto truncate">{footerHint}</span>
-      </div>
+      {(!ready || attachedTasks.length === 0) && (
+        <div className="mt-1.5 flex items-center gap-2 px-1 text-[10px] leading-4 text-muted-foreground/80">
+          <span className="ml-auto truncate">{footerHint}</span>
+        </div>
+      )}
     </div>
   )
 }

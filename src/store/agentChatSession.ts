@@ -671,30 +671,44 @@ function delay(ms: number): Promise<void> {
 /** 发送一条消息：对每张已关联任务卡依次运行所选角色或 Team 流水线。 */
 export async function sendChatMessage(
   key: string,
-  input: { text: string; fallbackText: string },
+  input: {
+    text: string
+    fallbackText: string
+    /** 是否追加用户消息气泡；重试已有消息时设为 false。 */
+    echoUser?: boolean
+    /** 指定本次运行方式（重试历史失败时沿用原角色）。 */
+    roleChoice?: ChatRoleChoice
+    /** 只对指定任务运行（重试单条失败消息时使用）。 */
+    taskIds?: string[]
+  },
 ): Promise<void> {
   const session = getOrCreateSession(key)
   if (session.state.running) return
-  const taskIds = [...session.state.attachedTaskIds]
+  const attachedIds = session.state.attachedTaskIds
+  const taskIds = (input.taskIds ?? attachedIds).filter((id) => attachedIds.includes(id))
   if (taskIds.length === 0) return
   const trimmed = input.text.trim()
   const messageText = trimmed.length > 0 ? trimmed : input.fallbackText
-  const roleChoice = session.state.roleChoice
+  const roleChoice = input.roleChoice ?? session.state.roleChoice
+  const echoUser = input.echoUser !== false
 
-  const userMessage: ChatMessage = {
-    id: newId('user'),
-    kind: 'user',
-    taskId: null,
-    text: messageText,
-    createdAt: new Date().toISOString(),
-    attachedTasks: taskIds.map((id) => ({
-      id,
-      title: session.taskTitles.get(id) ?? id.slice(0, 8),
-    })),
-  }
+  const userMessage: ChatMessage | null = echoUser
+    ? {
+        id: newId('user'),
+        kind: 'user',
+        taskId: null,
+        text: messageText,
+        createdAt: new Date().toISOString(),
+        attachedTasks: taskIds.map((id) => ({
+          id,
+          title: session.taskTitles.get(id) ?? id.slice(0, 8),
+        })),
+      }
+    : null
   session.cancelRequested = false
   updateState(session, {
-    messages: [...session.state.messages, userMessage],
+    messages: userMessage !== null ? [...session.state.messages, userMessage] : session.state.messages,
+    roleChoice,
     running: true,
     error: null,
     activeRunId: null,
@@ -785,4 +799,33 @@ export async function sendChatMessage(
     })
     session.cancelRequested = false
   }
+}
+
+/** 重试某条失败的 Agent 消息：沿用前一条用户指令与失败消息的角色 / 任务。 */
+export async function retryChatMessage(key: string, messageId: string): Promise<void> {
+  const session = getOrCreateSession(key)
+  if (session.state.running) return
+  const index = session.state.messages.findIndex((message) => message.id === messageId)
+  if (index < 0) return
+  const failed = session.state.messages[index]
+  if (failed.kind !== 'agent') return
+  let instruction = ''
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const candidate = session.state.messages[cursor]
+    if (candidate.kind === 'user') {
+      instruction = candidate.text
+      break
+    }
+  }
+  const failedRole =
+    failed.role !== undefined && ROLE_CHOICES.includes(failed.role as ChatRoleChoice)
+      ? (failed.role as ChatRoleChoice)
+      : session.state.roleChoice
+  await sendChatMessage(key, {
+    text: instruction,
+    fallbackText: '请基于关联的任务卡开始处理。',
+    echoUser: false,
+    roleChoice: failedRole,
+    taskIds: failed.taskId !== null ? [failed.taskId] : undefined,
+  })
 }

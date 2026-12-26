@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react'
 import { motion } from 'motion/react'
 import { ChevronDown, Plus } from 'lucide-react'
@@ -36,6 +37,8 @@ export interface ProjectTabBarProps {
   onRemove: (id: ProjectTabId) => void
   onMove: (id: ProjectTabId, offset: -1 | 1) => void
   onReorder: (fromId: ProjectTabId, toId: ProjectTabId) => void
+  /** 右侧附加操作区（例如 Chat 会话控制条）。 */
+  rightSlot?: ReactNode
 }
 
 /** Jira 风格的「添加视图」选择器与可拖动项目页签栏。 */
@@ -47,6 +50,7 @@ export function ProjectTabBar({
   onRemove,
   onMove,
   onReorder,
+  rightSlot,
 }: ProjectTabBarProps) {
   const { t, tText } = useT()
   const [draggedId, setDraggedId] = useState<ProjectTabId | null>(null)
@@ -269,6 +273,12 @@ export function ProjectTabBar({
           )
         })}
       </div>
+
+      {rightSlot !== undefined && (
+        <div className="flex shrink-0 items-center gap-1 border-l border-border/60 pl-2">
+          {rightSlot}
+        </div>
+      )}
 
       <div ref={addAreaRef} className="relative shrink-0 pl-1">
         <button
