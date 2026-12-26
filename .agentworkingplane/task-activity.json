@@ -726,6 +726,19 @@
       "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
       "note": "Task 卡片改建：新增 TaskPeople 组件，在看板卡片、列表任务行、Chat 右侧任务卡的右下角显示负责人/上报人头像与进行中 Agent 徽标；悬停通过 Portal 浮层显示角色、姓名与模型且不拦截卡片 hover/click；TaskDetail 支持显示 Agent 认领人；Agent ClaimTask 接收任务时自动流转 open→in_progress 并写入接收信息 Submission、发布活动变更；更新 Agent 提示词与 SKILL 文档。按 review 意见将图标移至右下角并修复悬停详情。typecheck/build 通过。git commit cb9d9a3",
       "createdAt": "2026-12-26T02:43:14.173Z"
+    },
+    {
+      "id": "98e1e891-19bd-4b33-9824-ac3a3c86deb8",
+      "taskId": "0d66d63c-8820-4ffa-ad54-2fc9f72d587c",
+      "actor": {
+        "kind": "agent",
+        "name": "opencode-agent",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:7d6ed3c5e00d5572f6d6522fdc39527e79ed92eedb4f988b3e4d264d8b34f879",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Stage / Research 报告位置重构：合并 Stage/ 与 docs/ 内 Stage 报告去重迁移到 .agentworkingplane/Stage/（36 份 + step34 报告）；迁移 docs/ 中调研报告到 .agentworkingplane/Research/，server/research.ts 动态扫描该目录，Stage 读取 getDataDir()/Stage；Agent write_file 允许 .agentworkingplane/Stage 与 Research 下的 .md 报告写入（其余数据目录仍受保护），同步 Agent 提示词、SKILL、GraphQL/MCP 注释、README 与 docs/README；contextMap 对同名历史 Research 与附件去重。typecheck/build 通过，listStage/listResearch 与读取验证正常，重启 4000/4100 服务。git commit dfb4b7c",
+      "createdAt": "2026-12-26T03:15:48.113Z"
     }
   ],
   "reviews": [

@@ -1,5 +1,32 @@
 [
   {
+    "id": "0d66d63c-8820-4ffa-ad54-2fc9f72d587c",
+    "title": "Stage报告位置重构",
+    "notes": "描述：现在web app 的Stage 文件实际来自于doc文件夹\n\n问题： 1 原意 使用 Stage文件夹\n            2. doc 留给文档用\n           3.  路径没有统一\n   \n解决办法：  统一合并Stage文件夹和Docs文件内Stage文件，去重后迁移至系统 .agentworkingplane文件夹，  Agent以后编写Stage文件统一走这个路径写入",
+    "bucket": "inbox",
+    "status": "completed",
+    "priority": "medium",
+    "projectId": "project-working-plane",
+    "proposalId": null,
+    "dueDate": "2026-12-26",
+    "tags": [
+      "Refactor"
+    ],
+    "pinned": false,
+    "createdAt": "2026-12-26T02:59:31.563Z",
+    "completedAt": "2026-12-26T03:15:48.113Z",
+    "team": [],
+    "assigneeId": null,
+    "reporterId": "95f3777c-f3aa-436d-9365-24b0a2789f89",
+    "version": 2,
+    "updatedAt": "2026-12-26T03:15:48.113Z",
+    "claimedBy": null,
+    "claimedAt": null,
+    "blockedBy": [],
+    "visibility": "workspace",
+    "visibleUserIds": []
+  },
+  {
     "id": "43c0d3fa-0152-4006-b3fe-d00406079dfa",
     "title": "Task卡片的改建",
     "notes": "![SCR-20261226-jmtt.png](/attachments/1811554c-8ea1-4890-8511-9ec2a44f51b5)\n\n现在多人工作，参照Jira卡片需要显示负责人和经办人图标。 进行中，应增加Agent标识。 Agent接收任务后， 要连带修改Task 状态和添加接收信息。 ",
