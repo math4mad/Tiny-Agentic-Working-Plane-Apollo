@@ -700,6 +700,19 @@
       "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
       "note": "无任务卡直接对话：Chat 输入区在未关联任务卡时可直接输入发送；服务端 RunAgent / RunTeamPipeline 支持 projectId（项目上下文 + 独立记忆线程 + 不写回任务协作记录/工具），前端支持项目对话重试、停止与日志，更新 GraphQL/MCP schema 与中英文案。分支 feat/project-chat-redesign 提交 d443c23，已合并到 main。typecheck/build 通过。",
       "createdAt": "2026-12-26T01:55:20.465Z"
+    },
+    {
+      "id": "d33686d7-0117-40e7-a887-a75a4a0a67d8",
+      "taskId": "4f7cfa46-2a7f-45f6-b344-90e6b56e0265",
+      "actor": {
+        "kind": "agent",
+        "name": "opencode-agent",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:ce5f5bbabfad8593c1164ad2cc5015330789be9c00263c08084f95e883699972",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "SideBar 隐藏/折叠功能：侧栏顶部新增折叠/展开按钮（PanelLeftClose/PanelLeftOpen 图标），折叠后收窄为 52px 图标栏，视图仅显示彩色图标与选中/计数标识，项目入口显示文件夹图标并使用 title/aria-label 提示完整名称，隐藏分组标题、标签列表和新建按钮，底部保留紧凑用户区与设置入口；折叠偏好持久化到 localStorage；补充中英文案。typecheck/build 通过。git commit 5d59ec4",
+      "createdAt": "2026-12-26T02:06:03.096Z"
     }
   ],
   "reviews": [
