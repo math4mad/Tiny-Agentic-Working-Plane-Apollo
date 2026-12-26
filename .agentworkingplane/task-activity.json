@@ -634,6 +634,19 @@
       "machine": "opencode / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
       "note": "完成 Local Files Phase 2：src/lib/localFiles.ts, src/lib/localHandleStore.ts, src/components/project/LocalFilesPanel.tsx, src/i18n/translations.ts, docs/step33-local-files-phase2.md。typecheck/build 通过；详见 docs/step33-local-files-phase2.md。",
       "createdAt": "2026-12-25T14:54:50.788Z"
+    },
+    {
+      "id": "70e6a69f-0bb2-49d7-8507-11acbb08438e",
+      "taskId": "46292b1b-38a1-4728-bbcb-68b6443c9043",
+      "actor": {
+        "kind": "agent",
+        "name": "opencode-agent",
+        "modelId": "deepseek-v4.1-flash"
+      },
+      "hash": "sha256:5faf7aba041e62b9cc27c0ad577db25b8d20ebaf22930c1615a3581f24f2a853",
+      "machine": "macOS (darwin) / Node v26.15.1 / workspace 310e6364-adac-4dcd-99f7-55a5a5def29b",
+      "note": "Board 快速添加：项目 Board 视图顶部与待办列「添加任务」改为直接打开快速添加弹窗（不再跳转 Forms 页签）；TaskFormDialog 新增 quick 模式，两列布局（设置 / 备注与备忘录），隐藏提交信息、评论、时间轴、Snapshot 及空内容区块，并补充中英文案。typecheck/build 通过。git commit 75a88a6",
+      "createdAt": "2026-12-26T00:44:17.812Z"
     }
   ],
   "reviews": [
