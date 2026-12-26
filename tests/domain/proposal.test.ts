@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   PROPOSAL_SECTION_ORDER,
   groupProposalsBySection,
+  proposalProgress,
   proposalSectionId,
   sortProposals,
   type Proposal,
@@ -27,6 +28,49 @@ function proposal(id: string, status: ProposalStatus, updatedAt = '2026-12-26T10
 function task(id: string, status: Task['status'] = 'open'): Task {
   return { ...makeTask(id, { title: id }, now), status }
 }
+
+describe('proposal progress', () => {
+  it('counts completed tasks in the pending bucket as done (not todo)', () => {
+    const completedPending = { ...task('t1', 'completed'), bucket: 'pending' as const }
+    const openPending = { ...task('t2', 'open'), bucket: 'pending' as const }
+    const progress = proposalProgress([completedPending, openPending])
+    expect(progress).toEqual({
+      total: 2,
+      todo: 1,
+      inProgress: 0,
+      review: 0,
+      done: 1,
+      percent: 50,
+    })
+  })
+
+  it('advances progress for mixed statuses regardless of bucket', () => {
+    const tasks = [
+      { ...task('pending-done', 'completed'), bucket: 'pending' as const },
+      { ...task('pending-done-2', 'completed'), bucket: 'pending' as const },
+      { ...task('pending-in-progress', 'in_progress'), bucket: 'pending' as const },
+      { ...task('pending-review', 'review'), bucket: 'pending' as const },
+      task('open-today', 'open'),
+    ]
+    expect(proposalProgress(tasks)).toEqual({
+      total: 5,
+      todo: 1,
+      inProgress: 1,
+      review: 1,
+      done: 2,
+      percent: 40,
+    })
+  })
+
+  it('all completed pending tasks produce 100% and all-done section', () => {
+    const done = [1, 2, 3].map((i) => ({
+      ...task(`done-${i}`, 'completed'),
+      bucket: 'pending' as const,
+    }))
+    expect(proposalProgress(done).percent).toBe(100)
+    expect(proposalSectionId(proposal('p', 'drafting'), done)).toBe('all-done')
+  })
+})
 
 describe('proposal sections', () => {
   it('classifies proposals into in-progress, long-term and all-done', () => {

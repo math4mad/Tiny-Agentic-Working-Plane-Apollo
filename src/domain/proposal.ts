@@ -58,10 +58,12 @@ export function proposalProgress(tasks: readonly Task[]): ProposalProgress {
   let review = 0
   let done = 0
   for (const task of tasks) {
-    if (task.status === 'open' || task.bucket === 'pending') todo += 1
+    // 状态优先于归属桶：completed 永远计入 done（即使任务仍在 pending 暂缓桶中），
+    // 避免“先建为 Pending、完成后直接 completed”的任务被误算回 todo。
+    if (task.status === 'completed') done += 1
     else if (task.status === 'in_progress') inProgress += 1
     else if (task.status === 'review') review += 1
-    else if (task.status === 'completed') done += 1
+    else todo += 1
   }
   const total = tasks.length
   return {
