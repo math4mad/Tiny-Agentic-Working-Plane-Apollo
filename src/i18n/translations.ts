@@ -853,6 +853,13 @@ export const en = {
   '长期计划': 'Long-term backlog',
   '草拟中': 'Drafting',
   '已归档': 'Archived',
+  '长期': 'Long-term',
+  '所有 task 完成': 'All tasks done',
+  '展开分区 {{title}}': 'Expand {{title}} section',
+  '收起分区 {{title}}': 'Collapse {{title}} section',
+  '展开任务列表': 'Expand task list',
+  '收起任务列表': 'Collapse task list',
+  '名下任务 {{n}}': 'Linked tasks {{n}}',
 
   // —— Chat 页：服务端 Agent Runtime（Mastra） ——
   'Agent Team': 'Agent Team',

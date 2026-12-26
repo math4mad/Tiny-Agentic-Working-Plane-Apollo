@@ -122,6 +122,57 @@ export function sortProposals(proposals: readonly Proposal[]): Proposal[] {
   )
 }
 
+/** Proposals 页面分区 id：进行中 → 长期 → 所有 task 完成。 */
+export type ProposalSectionId = 'in-progress' | 'long-term' | 'all-done'
+
+/** Proposals 页面分区。 */
+export interface ProposalSection {
+  id: ProposalSectionId
+  proposals: Proposal[]
+}
+
+/** 分区展示顺序；「进行中」默认展开，其余分区默认折叠。 */
+export const PROPOSAL_SECTION_ORDER: readonly ProposalSectionId[] = [
+  'in-progress',
+  'long-term',
+  'all-done',
+]
+
+/**
+ * 判断提案归属哪个分区：
+ * - 名下任务全部 completed（且至少有一个任务），或提案状态已是 done / archived → all-done；
+ * - 状态为 backlog → long-term（长期）；
+ * - 其余（active / drafting，含没有任务的提案）→ in-progress。
+ */
+export function proposalSectionId(
+  proposal: Proposal,
+  linkedTasks: readonly Task[],
+): ProposalSectionId {
+  const allTasksDone =
+    linkedTasks.length > 0 && linkedTasks.every((task) => task.status === 'completed')
+  if (allTasksDone || proposal.status === 'done' || proposal.status === 'archived') {
+    return 'all-done'
+  }
+  return proposal.status === 'backlog' ? 'long-term' : 'in-progress'
+}
+
+/** 把提案按分区归类（三分区固定顺序返回，分区内沿用 sortProposals 排序）。 */
+export function groupProposalsBySection(
+  proposals: readonly Proposal[],
+  tasksByProposal: ReadonlyMap<string, readonly Task[]>,
+): ProposalSection[] {
+  const buckets: Record<ProposalSectionId, Proposal[]> = {
+    'in-progress': [],
+    'long-term': [],
+    'all-done': [],
+  }
+  for (const proposal of sortProposals(proposals)) {
+    const linkedTasks = tasksByProposal.get(proposal.id) ?? []
+    buckets[proposalSectionId(proposal, linkedTasks)].push(proposal)
+  }
+  return PROPOSAL_SECTION_ORDER.map((id) => ({ id, proposals: buckets[id] }))
+}
+
 /** 解析后的 Proposal URI。 */
 export interface ParsedProposalUri {
   workspaceId: string
