@@ -46,7 +46,7 @@ export function Showcase() {
         <SectionHeading
           eyebrow="Showcase"
           title="三个人机协作场景"
-          desc="用 HTML/CSS 绘制的界面预览：多用户实时同步、Proposals 三分区，以及 Agent Team 的角色流水线。"
+          desc="用 HTML/CSS 绘制的界面预览：多用户实时同步、Proposals 三分区，以及 Agent Team 的角色流水线。完整流程图解见工作流页面。"
         />
 
         <div className="grid gap-4 lg:grid-cols-3">

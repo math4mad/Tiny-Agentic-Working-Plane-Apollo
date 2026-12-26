@@ -1,4 +1,12 @@
-import { ArrowRight, Braces, GitBranch, Radio, ShieldCheck, Users, Waypoints } from 'lucide-react'
+import {
+  ArrowRight,
+  Braces,
+  GitBranch,
+  Radio,
+  ShieldCheck,
+  Users,
+  Waypoints,
+} from 'lucide-react'
 import { Reveal } from '../components/Reveal'
 import { GithubIcon } from '../components/GithubIcon'
 import { AppPreview } from './AppPreview'
@@ -54,11 +62,18 @@ export function Hero() {
                 <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
               </a>
               <a
+                href="./workflow.html"
+                className="glass inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-[13.5px] font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <Waypoints className="size-4 text-accent-2" />
+                工作流图解
+              </a>
+              <a
                 href="./api/index.html"
                 className="glass inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-[13.5px] font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white"
               >
                 <Braces className="size-4 text-accent" />
-                TypeDoc API 文档
+                API 文档
               </a>
               <a
                 href={REPO_URL}

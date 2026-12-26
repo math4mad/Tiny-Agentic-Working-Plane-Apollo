@@ -69,6 +69,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: path.resolve(SITE_ROOT, 'index.html'),
+        workflow: path.resolve(SITE_ROOT, 'workflow.html'),
       },
     },
   },

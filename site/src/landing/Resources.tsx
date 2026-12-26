@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, Bot, Braces, FileText, Server } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Bot, Braces, FileText, Server, Waypoints } from 'lucide-react'
 import { Reveal } from '../components/Reveal'
 import { SectionHeading } from '../components/SectionHeading'
 import { GithubIcon } from '../components/GithubIcon'
@@ -7,6 +7,14 @@ const REPO_URL = 'https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo'
 const REPO_BLOB = `${REPO_URL}/blob/main`
 
 const RESOURCES = [
+  {
+    icon: Waypoints,
+    title: '工作流图解（静态页）',
+    desc: '五张 SVG 图 + 步骤 + 对照表：核心闭环、Task Card、Proposals 三分区、Agent Team 流水线与 Agent Token / MCP。',
+    href: './workflow.html',
+    linkLabel: '打开工作流图解',
+    local: true,
+  },
   {
     icon: Braces,
     title: 'TypeDoc API 文档',

@@ -1,4 +1,5 @@
 import {
+  ArrowRight,
   Bot,
   CircleCheck,
   ClipboardList,
@@ -50,6 +51,7 @@ const LEVELS = [
     key: '1 · Task Card',
     title: '单任务闭环',
     desc: '适合边界清晰的任务。提示词、角色 Team、活动记录（Memo / Submission / Review）与认领、乐观锁、动态阻塞数都在同一张卡上。',
+    href: './workflow.html#task',
     accent: 'text-sky-300',
   },
   {
@@ -57,6 +59,7 @@ const LEVELS = [
     key: '2 · Proposal',
     title: '聚合任务卡片',
     desc: '复杂任务的总卡片：只保存标题、目标与状态，名下任务按步骤拆开执行，提案进度与分区视图实时反映完成情况。',
+    href: './workflow.html#proposal',
     accent: 'text-amber-300',
   },
   {
@@ -64,6 +67,7 @@ const LEVELS = [
     key: '3 · Agent Team',
     title: '多角色接续执行',
     desc: '服务端 Mastra Agent Runtime 驱动 plan → coding → test → reviewer 流水线；也可经 Apollo MCP Server 由外部 Agent 读写任务与活动。',
+    href: './workflow.html#team',
     accent: 'text-teal-300',
   },
 ]
@@ -107,7 +111,10 @@ export function Workflow() {
           const Icon = level.icon
           return (
             <Reveal key={level.title} delay={index * 0.05}>
-              <article className="glass card-hover flex h-full flex-col rounded-2xl p-5">
+              <a
+                href={level.href}
+                className="glass card-hover group flex h-full flex-col rounded-2xl p-5"
+              >
                 <div className="flex items-center gap-2">
                   <Icon className={`size-4 ${level.accent}`} />
                   <span
@@ -122,10 +129,33 @@ export function Workflow() {
                 <p className="mt-2 flex-1 text-[12.5px] leading-relaxed text-white/55">
                   {level.desc}
                 </p>
-              </article>
+                <span className="mt-4 inline-flex items-center gap-1.5 text-[12px] text-white/65 transition-colors group-hover:text-white">
+                  查看图解
+                  <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </a>
             </Reveal>
           )
         })}
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5">
+        <div className="flex items-start gap-2.5">
+          <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-300" />
+          <div>
+            <div className="text-[12.5px] font-medium text-white">完整工作流图解（静态页）</div>
+            <div className="mt-0.5 text-[11.5px] leading-relaxed text-white/45">
+              五张 SVG 图 + 步骤列表 + 三张对照表：核心闭环、Task 生命周期、Proposals 三分区、Agent Team 流水线、Agent Token 与 MCP。
+            </div>
+          </div>
+        </div>
+        <a
+          href="./workflow.html"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+        >
+          打开工作流图解
+          <ArrowRight className="size-3.5" />
+        </a>
       </div>
     </section>
   )
