@@ -1,0 +1,3 @@
+mutation UnsubscribeTask($taskId: ID!) {
+  unsubscribeTask(taskId: $taskId)
+}

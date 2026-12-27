@@ -18,6 +18,7 @@ import { CardStack } from '@/components/CardStack'
 import { TaskDetail } from '@/components/TaskDetail'
 import { COLUMNS, DONE_PREVIEW, KanbanCard, ProgressRing, Stat } from '@/components/project/ProjectBoardParts'
 import { ProjectTabBar } from '@/components/project/ProjectTabBar'
+import { TaskViewBar } from '@/components/TaskViewBar'
 
 // 项目页签面板按需加载：降低首屏主包体积，切换页签时再拉取对应 chunk。
 const AttachmentsPanel = lazy(() =>
@@ -80,9 +81,17 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
 import { fetchProposals } from '@/api/proposals'
+import { fetchProjectMilestones } from '@/api/milestones'
 import { recordTaskClick } from '@/api/taskEngagement'
 import { isProjectTabId, type ProjectTabId } from '@/domain/projectTabs'
 import { groupIntoStacks, stackRootOf, type CardStack as CardStackData } from '@/domain/cardStack'
+import {
+  applyTaskView,
+  parseTaskViewSearch,
+  serializeTaskViewSearch,
+  type TaskViewQueryState,
+} from '@/domain/savedView'
+import type { Milestone } from '@/domain/milestone'
 import {
   groupBoardTasks,
   proposalProgress,
@@ -129,7 +138,53 @@ export function ProjectPage() {
   const [expandedTaskStacks, setExpandedTaskStacks] = useState<Set<string>>(() => new Set())
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [proposalsLoaded, setProposalsLoaded] = useState(false)
+  const [milestones, setMilestones] = useState<Milestone[]>([])
   const { tabs: visibleTabs, addTab, removeTab, moveTab, reorderTabs } = useProjectTabs(projectId)
+  const viewState = useMemo(
+    () =>
+      parseTaskViewSearch({ f: search.f, g: search.g, s: search.s, layout: search.layout }),
+    [search.f, search.g, search.s, search.layout],
+  )
+  const hasViewParams =
+    search.f !== undefined || search.g !== undefined || search.s !== undefined || search.layout !== undefined
+  const viewSearchFields = useMemo(
+    () => ({
+      ...(search.f !== undefined ? { f: search.f } : {}),
+      ...(search.g !== undefined ? { g: search.g } : {}),
+      ...(search.s !== undefined ? { s: search.s } : {}),
+      ...(search.layout !== undefined ? { layout: search.layout } : {}),
+    }),
+    [search.f, search.g, search.s, search.layout],
+  )
+
+  useEffect(() => {
+    let alive = true
+    void fetchProjectMilestones(projectId)
+      .then((items) => {
+        if (alive) setMilestones(items)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [projectId])
+
+  const handleViewChange = (next: TaskViewQueryState): void => {
+    const params = new URLSearchParams(serializeTaskViewSearch(next))
+    void navigate({
+      to: '/projects/$projectId',
+      params: { projectId },
+      search: {
+        ...(search.tab !== undefined ? { tab: search.tab } : {}),
+        ...(search.proposal !== undefined ? { proposal: search.proposal } : {}),
+        ...(search.research !== undefined ? { research: search.research } : {}),
+        ...(params.get('f') !== null ? { f: params.get('f') as string } : {}),
+        ...(params.get('g') !== null ? { g: params.get('g') as string } : {}),
+        ...(params.get('s') !== null ? { s: params.get('s') as string } : {}),
+        ...(params.get('layout') !== null ? { layout: params.get('layout') as string } : {}),
+      },
+    })
+  }
 
   const refreshProposals = useCallback((): void => {
     void fetchProposals(projectId)
@@ -183,8 +238,9 @@ export function ProjectPage() {
   }
 
   const projectTasks = tasksForProject(tasks, projectId)
+  const filteredProjectTasks = hasViewParams ? applyTaskView(projectTasks, viewState) : projectTasks
   // Pending 任务不进入活跃看板 / 列表，只在 Pending 页签呈现；已完成项仍可进入归档与看板。
-  const activeTasks = projectTasks.filter(
+  const activeTasks = filteredProjectTasks.filter(
     (task) => task.bucket !== 'pending' || task.status === 'completed',
   )
   const summary = summarizeProject(projectTasks)
@@ -213,7 +269,7 @@ export function ProjectPage() {
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
-      search: { task: id, tab: proposalDeepLink ? 'proposals' : search.tab },
+      search: { ...viewSearchFields, task: id, tab: proposalDeepLink ? 'proposals' : search.tab },
     })
   }
 
@@ -221,7 +277,7 @@ export function ProjectPage() {
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
-      search: { tab: proposalDeepLink ? 'proposals' : search.tab },
+      search: { ...viewSearchFields, tab: proposalDeepLink ? 'proposals' : search.tab },
     })
   }
 
@@ -229,7 +285,7 @@ export function ProjectPage() {
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
-      search: { tab: 'proposals', proposal: proposalId },
+      search: { ...viewSearchFields, tab: 'proposals', proposal: proposalId },
     })
   }
 
@@ -237,7 +293,7 @@ export function ProjectPage() {
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
-      search: { tab: 'proposals' },
+      search: { ...viewSearchFields, tab: 'proposals' },
     })
   }
 
@@ -245,7 +301,7 @@ export function ProjectPage() {
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
-      search: researchId === null ? { tab: 'research' } : { tab: 'research', research: researchId },
+      search: researchId === null ? { ...viewSearchFields, tab: 'research' } : { ...viewSearchFields, tab: 'research', research: researchId },
     })
   }
 
@@ -254,7 +310,7 @@ export function ProjectPage() {
       to: '/projects/$projectId',
       params: { projectId },
       // 显式写入 tab：页签可重排后，无 tab 的 URL 会回落到当前第一个可见页签。
-      search: { tab: next },
+      search: { ...viewSearchFields, tab: next },
     })
   }
 
@@ -439,6 +495,18 @@ export function ProjectPage() {
           onReorder={reorderTabs}
         />
 
+        {(tab === 'board' || tab === 'list') && (
+          <div className="mt-2 px-7">
+            <TaskViewBar
+              state={viewState}
+              onChange={handleViewChange}
+              projectId={projectId}
+              tags={[...new Set(projectTasks.flatMap((task) => task.tags))].sort((a, b) => a.localeCompare(b))}
+              milestones={milestones.map((milestone) => ({ id: milestone.id, title: milestone.title }))}
+            />
+          </div>
+        )}
+
         {writeError !== null && (
           <div className="mx-5 mt-2 flex items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-1.5 text-xs text-destructive">
             <span className="min-w-0 flex-1 truncate">
@@ -485,7 +553,7 @@ export function ProjectPage() {
             ) : tab === 'runs' ? (
               <RunsPanel projectId={projectId} tasks={projectTasks} />
             ) : tab === 'timeline' ? (
-              <TimelinePanel />
+              <TimelinePanel projectId={projectId} />
             ) : tab === 'stage' ? (
               <StagePanel projectId={projectId} />
             ) : tab === 'git' ? (

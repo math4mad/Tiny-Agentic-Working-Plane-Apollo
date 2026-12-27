@@ -26,6 +26,7 @@ import {
   type AgentTransitionActor,
 } from './lifecycle'
 import { recordRunInStats } from './stats'
+import { notifyAgentRunLifecycleSafe } from '../inbox'
 
 export type AgentRunStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 
@@ -384,6 +385,13 @@ export async function transitionAgentRunState(
   })
   if (result.outcome.transitioned) {
     await emitStateChanged(result.record, options.reason, options.detail)
+    await notifyAgentRunLifecycleSafe({
+      runId: result.record.runId,
+      taskId: result.record.taskId,
+      role: result.record.role,
+      lifecycleState: result.record.lifecycleState,
+      actorName: result.record.actorName,
+    })
   }
   return result.record
 }
@@ -476,6 +484,13 @@ export async function finishAgentRun(
   if (result === null) return null
   if (result.outcome.transitioned) {
     await emitStateChanged(result.record, options.reason ?? result.record.lifecycleState)
+    await notifyAgentRunLifecycleSafe({
+      runId: result.record.runId,
+      taskId: result.record.taskId,
+      role: result.record.role,
+      lifecycleState: result.record.lifecycleState,
+      actorName: result.record.actorName,
+    })
   }
   return result.record
 }

@@ -30,18 +30,18 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 
 - The token is bound to a single **workspace** (`workspaceId`). All operations only see that workspace's data.
 - Scopes (missing scope yields `FORBIDDEN` with `extensions.requiredScope`):
-  - `TASKS_READ` — list/get tasks, `taskChanged` subscription
-  - `TASKS_WRITE` — create/update/claim/release/delete tasks
+  - `TASKS_READ` — list/get tasks, `taskChanged` subscription, saved views read, `taskAgentSession`
+  - `TASKS_WRITE` — create/update/claim/release/delete tasks, saved views CRUD
   - `ACTIVITY_READ` — read memos/submissions/reviews and their bodies
   - `ACTIVITY_WRITE` — create/update memo, submission, review, delete activity
-  - `WORKSPACE_READ` — workspace organization, context map, research, users
-  - `WORKSPACE_WRITE` — create Area / Project (and research reports)
+  - `WORKSPACE_READ` — workspace organization, context map, research, users, project milestones/updates
+  - `WORKSPACE_WRITE` — create Area / Project, research reports, milestone/project update CRUD
   - `REPO_READ` — read-only Stage (`.agentworkingplane/Stage/*.md`) / README / Git information
 
 ## 3. Core Concepts
 
 - **Area / Project**: `ListWorkspaceOrg` returns `workspaceId`, `name`, `areas`, `projects`. New projects are created with `CreateProject` (optional `areaId`).
-- **Task card**: has `id`, `title`, `notes` (context + acceptance criteria), `bucket` (`inbox | today | anytime | someday | pending`), `status` (`open | in_progress | review | completed`; boards map them to To do / In progress / **Review** / Done), `priority` (`high | medium | low`), `dueDate` (`YYYY-MM-DD` or null), `tags`, `projectId`, `assigneeId`, `team`, `blockedBy`, `visibility` (`workspace | private`), `version`, `updatedAt`, `claimedBy`, `blockers`.
+- **Task card**: has `id`, `title`, `notes` (context + acceptance criteria), `bucket` (`inbox | today | anytime | someday | pending`), `status` (`open | in_progress | review | completed`; boards map them to To do / In progress / **Review** / Done), `priority` (`high | medium | low`), `dueDate` (`YYYY-MM-DD` or null), `tags`, `projectId`, `milestoneId`, `delegate` (`{ kind: agent | expert, id, name, modelId }`, 与 Human `assigneeId` 分离), `assigneeId`, `reporterId`, `team`, `blockedBy`, `visibility` (`workspace | private`), `version`, `updatedAt`, `claimedBy`, `blockers`.
 - **Team roles**: `team: [{ role, assignee, kind, modelId }]` — typical roles `plan`, `worker`, `reviewer`; `kind` is `human` or `agent`; `modelId` is for agents (free text). A task can be created with its task card and Team config in **one** `CreateTask` call.
 - **Visibility**:
   - `workspace` (default): visible to all workspace members.
@@ -52,6 +52,10 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - **Review handoff**: when an Agent finishes work, submit the task for human review by setting `status: review` — use MCP `SubmitTaskForReview(id, expectedVersion)` or `UpdateTask(status: "review")`. The board shows a dedicated **Review** column, and the transition `in_progress -> review` emits `task:status-changed` with `transition: "doing->review"` (`reason: "update"`). Reviewers complete the task (`review -> completed`, `review->done`).
 - **Task status hooks**: subscribe to GraphQL `taskStatusChanged(projectId, from, to, reason)` over WebSocket (e.g. `from: open, to: in_progress, reason: "claim"` for `todo->doing`, or `from: in_progress, to: review` for `doing->review`), or configure server env `WORKING_PLANE_TASK_HOOK_URLS` (comma-separated HTTP endpoints) to receive the same event as a JSON webhook POST (`x-working-plane-event: task:status-changed`).
 - **Dependencies**: `blockedBy: [taskId]` is stored; `blockers` is computed dynamically (number of unfinished prerequisites). Complete prerequisites with `UpdateTask` status `completed`.
+- **Saved Views（自定义视图）**: 保存筛选/分组/排序/展示配置；`ListSavedViews(projectId?)` + `CreateSavedView` / `UpdateSavedView` / `DeleteSavedView`；`scope: workspace | project`，`isShared` 共享视图对所有成员可见，否则仅 owner；筛选支持 statuses/priorities/buckets/assigneeId/projectId/proposalId/milestoneId/tag/visibility/due/blocked/query；流程排序由服务端领域函数统一计算，前端 URL `f/g/s/layout` 同步。
+- **Milestones & Project Updates（里程碑与项目健康）**: `Task.milestoneId` 关联同项目里程碑；`ProjectMilestones(projectId)` 返回每个里程碑实时进度（total/todo/inProgress/review/done/percent）；`CreateMilestone` / `UpdateMilestone`（`expectedVersion`）/ `DeleteMilestone`；`ListProjectUpdates(projectId)` / `CreateProjectUpdate`（`health: on_track | at_risk | off_track` + Markdown `body`）/ `UpdateProjectUpdate` / `DeleteProjectUpdate`。需 `WORKSPACE_READ / WORKSPACE_WRITE`（里程碑、更新写操作）。
+- **Task delegate & Agent session（任务委派与会话）**: 通过 `CreateTask` / `UpdateTask` 传入 `delegate: { kind: "agent" | "expert", id }`（传 null 取消）；`GetTaskAgentSession(taskId)` 返回 delegate、`state`（idle / active / waiting_input / completed / failed / cancelled）、最近运行列表；`RunDelegatedAgent(taskId, extraInstructions?)` 仅直接运行已委派的专家（需 `TASKS_WRITE + ACTIVITY_WRITE`）；外部 Agent 由订阅方通过服务端环境变量 `WORKING_PLANE_AGENT_SESSION_WEBHOOK_URLS` 接收 `delegate_changed` / `run_state_changed` 出站事件后经 MCP/GraphQL 认领处理。人类负责人 `assigneeId` 与 Agent 委派分离。
+- **Inbox 通知（仅 Human 登录用户）**: `Inbox(filter?: { unreadOnly, priority, includeSnoozed })`、`InboxUnreadCount`、`MarkNotificationRead(id, read?)`、`MarkAllNotificationsRead`、`SnoozeNotification(id, until)`、`TaskSubscriptions`、`SubscribeTask(taskId)`、`UnsubscribeTask(taskId)`；`inboxChanged` 订阅实时推送；任务分配、待评审/完成、Memo/Submission/Review、Agent 运行等待审批/输入/失败/完成会触发通知；Agent Token 不操作个人 Inbox。
 - **Proposal（提案）**: 把多个任务聚合成一张总卡片（`id`, `projectId`, `title`, `goal`, `status`: `backlog | drafting | active | done | archived`, `version`, `uri`）；任务通过 `proposalId` 归属提案，完成度由名下任务实时推导。读取用 `ListProposals(projectId?)` / `GetProposal(id)`，维护用 `CreateProposal` / `UpdateProposal` / `DeleteProposal`。
 - **Stage（阶段报告）**: 阶段报告统一存放在工作区数据目录 `.agentworkingplane/Stage/*.md`（不再使用 `docs/` 或仓库根 `Stage/`；`docs/` 仅用于项目文档）。GraphQL `stages` / `stageBody`（`REPO_READ`）读取这些文件；Stage 页签还会合并 `kind: "stage"` 的 `.md` 项目附件。Agent 编写 Stage 文件时统一写入 `.agentworkingplane/Stage/<name>.md`（服务端 `write_file` 工具允许写入 `.agentworkingplane` 的路径之一，仅接受 `.md`）。
 - **Research（研究报告）**: 两种来源共用同一套稳定标识：项目附件 `kind: "research"`（UploadAttachment / ListAttachments，id 为附件 id）与 `.agentworkingplane/Research/*.md` 报告（目录中的 `.md` 文件即使未登记索引也会被 `researchReports` / `researchBody` 发现；旧索引 `research.json` 继续兼容）。`researchReport(id)` / MCP `GetResearch` 可按 id 读取元数据（`title`, `summary`, `uri`, `bodyUrl`）；`bodyUrl` 非空（Research 附件）时直接请求该地址读取 Markdown 正文，否则调用 `researchBody(id)`。Agent 编写调研报告时统一写入 `.agentworkingplane/Research/<name>.md`（不再写入 `docs/`）。
@@ -76,14 +80,19 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `ReadMemoBody` / `ReadReviewBody` — Markdown body by activity `id`.
 
 ### Write
-- `CreateTask(input: { title, notes?, bucket?, priority?, projectId?, dueDate?, tags?, pinned?, team?, assigneeId?, blockedBy?, visibility?, visibleUserIds? })`
-- `UpdateTask(input: { id, expectedVersion?, title?, notes?, bucket?, status?, priority?, projectId?, dueDate?, tags?, team?, assigneeId?, blockedBy?, visibility?, visibleUserIds? })`
+- `CreateTask(input: { title, notes?, bucket?, priority?, projectId?, proposalId?, parentId?, milestoneId?, delegate?, dueDate?, tags?, pinned?, team?, assigneeId?, blockedBy?, visibility?, visibleUserIds? })`
+- `UpdateTask(input: { id, expectedVersion?, title?, notes?, bucket?, status?, priority?, projectId?, proposalId?, parentId?, milestoneId?, delegate?, dueDate?, tags?, team?, assigneeId?, blockedBy?, visibility?, visibleUserIds? })`
 - `ClaimTask(id)` / `ReleaseTask(id)` / `DeleteTask(id)`
 - `CreateMemo(input: { taskId, title, body })`
 - `CreateSubmission(input: { taskId, hash, machine, note })`
 - `CreateReview(input: { taskId, body, kind: "short" | "detail", rating: 1..5 })`
 - `DeleteActivity(kind: "memo" | "submission" | "review", id)`
 - `CreateArea(name)` / `CreateProject(input: { name, areaId?, description? })`
+- `ListSavedViews(projectId?)` / `CreateSavedView` / `UpdateSavedView` / `DeleteSavedView` — 自定义保存视图（需 `TASKS_READ` / `TASKS_WRITE`）
+- `ProjectMilestones(projectId)` / `CreateMilestone` / `UpdateMilestone` / `DeleteMilestone` — 里程碑及实时进度（写操作需 `WORKSPACE_WRITE`）
+- `ListProjectUpdates(projectId)` / `CreateProjectUpdate` / `UpdateProjectUpdate` / `DeleteProjectUpdate` — 项目健康更新（`WORKSPACE_READ / WORKSPACE_WRITE`）
+- `GetTaskAgentSession(taskId)` / `RunDelegatedAgent(input: { taskId, extraInstructions? })` — 任务委派会话与专家运行
+- `Inbox` / `InboxUnreadCount` / `MarkNotificationRead` / `MarkAllNotificationsRead` / `SnoozeNotification` / `TaskSubscriptions` / `SubscribeTask` / `UnsubscribeTask` — Human 个人 Inbox 通知中心
 - `ListProposals(projectId?)` / `GetProposal(id)` — 读取提案（含稳定 `uri`）
 - `CreateProposal(input: { projectId, title, goal?, status? })` / `UpdateProposal(input: { id, expectedVersion?, title?, goal?, status? })` / `DeleteProposal(id)` — 维护提案；任务归属通过 `UpdateTask(proposalId)` 设置
 - `ListResearchReports` / `GetResearch(id)` — 读取旧 Research 报告 / 研究报告元数据（兼容 Research 附件；含稳定 `uri` 与 `bodyUrl`）

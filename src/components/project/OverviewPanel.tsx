@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { USERS_QUERY } from '@/apollo/authGraphql'
 import { MarkdownEditor } from '@/components/MarkdownEditor'
+import { ProjectMilestonesSection, ProjectUpdatesSection } from '@/components/project/ProjectPlanningSections'
 import { MarkdownView } from '@/components/MarkdownView'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -363,6 +364,12 @@ export function OverviewPanel({ project, onSwitchTab, onOpenTask }: OverviewPane
               </div>
             )
           })}
+        </div>
+
+        {/* 项目里程碑与健康更新 */}
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <ProjectMilestonesSection projectId={project.id} tasks={projectTasks} />
+          <ProjectUpdatesSection projectId={project.id} />
         </div>
 
         {/* 2x2 仪表盘卡片 */}

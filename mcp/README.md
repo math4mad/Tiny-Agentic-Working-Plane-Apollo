@@ -54,6 +54,15 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `ClaimTask` / `ReleaseTask` | Mutation | 认领 / 释放任务（30 分钟超时自动释放；认领 open 任务自动进入 in_progress，触发 todo->doing 钩子） |
 | `SubmitTaskForReview` | Mutation | Agent 完成工作后将任务置为 `review` 等待人工评审（in_progress -> review，触发 doing->review 钩子） |
 | `UpdateProjectOverview` | Mutation | 更新项目 Overview 概览文字（Markdown） |
+| `ListSavedViews` | Query | 列出当前主体可见的保存视图（共享视图 + 自己的个人视图；可按 `projectId` 过滤；需 `TASKS_READ`） |
+| `CreateSavedView` / `UpdateSavedView` / `DeleteSavedView` | Mutation | 维护自定义保存视图（筛选/分组/排序/展示/共享/置顶；更新支持 `expectedVersion`；需 `TASKS_WRITE`） |
+| `ProjectMilestones` | Query | 列出项目里程碑及其实时进度（`total / todo / inProgress / review / done / percent`；需 `WORKSPACE_READ`） |
+| `CreateMilestone` / `UpdateMilestone` / `DeleteMilestone` | Mutation | 里程碑 CRUD；删除时解除任务 `milestoneId`（需 `WORKSPACE_WRITE`） |
+| `ListProjectUpdates` / `CreateProjectUpdate` / `UpdateProjectUpdate` / `DeleteProjectUpdate` | Query / Mutation | 项目健康更新：`health: on_track | at_risk | off_track` + Markdown 正文（读需 `WORKSPACE_READ`，写需 `WORKSPACE_WRITE`） |
+| `GetTaskAgentSession` | Query | 读取任务级 Agent 会话摘要：delegate、状态（idle / active / waiting_input / completed / failed / cancelled）、最近运行列表（需 `TASKS_READ`） |
+| `RunDelegatedAgent` | Mutation | 运行任务当前被委派的专家（`input: { taskId, extraInstructions? }`；外部 Agent 由委派 webhook/MCP 认领；需 `TASKS_WRITE + ACTIVITY_WRITE`） |
+| `Inbox` / `InboxUnreadCount` / `TaskSubscriptions` | Query | 当前 Human 用户的 Inbox 通知（全部/未读/高优、snooze 隐藏）、未读数量与订阅任务列表（需 Cookie 登录） |
+| `MarkNotificationRead` / `MarkAllNotificationsRead` / `SnoozeNotification` / `SubscribeTask` / `UnsubscribeTask` | Mutation | 标记已读/未读、全部已读、稍后提醒、订阅/退订任务（需 Cookie 登录） |
 | `ListProposals` | Query | 列出提案（可按 `projectId` 过滤；返回稳定 `uri`） |
 | `GetProposal` | Query | 按 id 读取单个提案（含 `uri`：`workingplane://workspace/<workspaceId>/proposal/<proposalId>`） |
 | `CreateProposal` / `UpdateProposal` / `DeleteProposal` | Mutation | 新建 / 更新 / 删除提案（删除时保留任务并解除归属） |
@@ -98,12 +107,12 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 
 | Scope | 允许操作 |
 | --- | --- |
-| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`memories / memory`、`entityLinks / entityBacklinks / resolveEntity`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
-| `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`）、受控 `CreateMemory / RememberMemory`（仅带来源的非常驻 lesson/background；更新/删除/规则需 Human） |
+| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`ListSavedViews`、`GetTaskAgentSession`、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`memories / memory`、`entityLinks / entityBacklinks / resolveEntity`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
+| `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`CreateSavedView / UpdateSavedView / DeleteSavedView`、`RunDelegatedAgent`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`）、受控 `CreateMemory / RememberMemory`（仅带来源的非常驻 lesson/background；更新/删除/规则需 Human） |
 | `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody`、`activityChanged` 订阅 |
 | `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity` |
-| `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users / attachments / referenceEntries / retroEntries / proposals / stages / gitTree / readme` |
-| `WORKSPACE_WRITE` | `createResearch / uploadAttachment / deleteAttachment / createReference / updateReference / deleteReference / createRetroEntry / updateRetroEntry / deleteRetroEntry` |
+| `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users / attachments / referenceEntries / retroEntries / proposals / ProjectMilestones / ListProjectUpdates / stages / gitTree / readme` |
+| `WORKSPACE_WRITE` | `createResearch / uploadAttachment / deleteAttachment / createReference / updateReference / deleteReference / createRetroEntry / updateRetroEntry / deleteRetroEntry / CreateMilestone / UpdateMilestone / DeleteMilestone / CreateProjectUpdate / UpdateProjectUpdate / DeleteProjectUpdate` |
 | `REPO_READ` | `stages / stageBody / gitTree / readme` |
 
 越权调用返回 GraphQL 错误 `extensions.code = FORBIDDEN`、`extensions.requiredScope = <缺失的 scope>`；MCP 工具调用会返回包含该错误文本的结果。

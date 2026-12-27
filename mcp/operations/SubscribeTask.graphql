@@ -1,0 +1,3 @@
+mutation SubscribeTask($taskId: ID!) {
+  subscribeTask(taskId: $taskId)
+}

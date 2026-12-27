@@ -18,12 +18,12 @@
 
 | Scope | 允许操作 |
 | --- | --- |
-| `TASKS_READ` | `ListTasks` / `GetTask`、`taskChanged` 订阅 |
-| `TASKS_WRITE` | `CreateTask` / `UpdateTask` / `ClaimTask` / `ReleaseTask` / `DeleteTask`；运行 Agent 角色（配合 `ACTIVITY_WRITE`） |
+| `TASKS_READ` | `ListTasks` / `GetTask`、`taskChanged` 订阅、保存视图读取（`savedViews` / `savedView`）、`taskAgentSession` |
+| `TASKS_WRITE` | `CreateTask` / `UpdateTask` / `ClaimTask` / `ReleaseTask` / `DeleteTask`；保存视图 CRUD（`createSavedView` / `updateSavedView` / `deleteSavedView`）；运行 Agent 角色（配合 `ACTIVITY_WRITE`） |
 | `ACTIVITY_READ` | `GetActivity` / `ReadMemoBody` / `ReadReviewBody`、`activityChanged` 订阅 |
 | `ACTIVITY_WRITE` | `CreateMemo` / `CreateSubmission` / `CreateReview` / `DeleteActivity` |
-| `WORKSPACE_READ` | `workspace` / `contextMap` / `researchReports` / `researchReport` / `researchBody` / `users` |
-| `WORKSPACE_WRITE` | `createResearch` 等写操作（以实际 schema 与 `mcp/README.md` 为准） |
+| `WORKSPACE_READ` | `workspace` / `contextMap` / `researchReports` / `researchReport` / `researchBody` / `users`、`projectMilestones` / `projectUpdates` |
+| `WORKSPACE_WRITE` | `createResearch`、里程碑 / 项目更新 CRUD（`createMilestone` / `updateMilestone` / `deleteMilestone` / `createProjectUpdate` / `updateProjectUpdate` / `deleteProjectUpdate`）等写操作（以实际 schema 与 `mcp/README.md` 为准） |
 | `REPO_READ` | `stages` / `stageBody` / `gitTree` / `readme` |
 
 运行服务端 Agent（`RunAgent` / `RunPlanAgent` / `RunTeamPipeline` / `ask_*_agent` / `run_team_pipeline`）需要 `TASKS_WRITE + ACTIVITY_WRITE`，且任务满足可见性。
@@ -41,7 +41,7 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 ```
 
 - 配置：`mcp/apollo-mcp.yaml`（endpoint `http://127.0.0.1:4000/graphql`、本地 `mcp/schema.graphql`、操作目录 `mcp/operations/`、`mutation_mode: explicit`）。
-- 工具来自 `mcp/operations/*.graphql`，一个文件一个操作；工具名即文件名（如 `ListTasks`、`CreateTask`、`ClaimTask`、`SubmitTaskForReview`、`CreateMemo`、`CreateSubmission`、`CreateReview`、`UpdateProjectOverview`、`ListProposals`、`GetProposal`、`CreateProposal`、`UpdateProposal`、`DeleteProposal`、`ListAttachments`、`ListResearchReports`、`GetResearch`、`RunAgent`、`RunTeamPipeline` 等，完整列表见 `mcp/README.md` 与 `mcp/operations/`）。
+- 工具来自 `mcp/operations/*.graphql`，一个文件一个操作；工具名即文件名（如 `ListTasks`、`CreateTask`、`ClaimTask`、`SubmitTaskForReview`、`CreateMemo`、`CreateSubmission`、`CreateReview`、`UpdateProjectOverview`、`ListProposals`、`GetProposal`、`CreateProposal`、`UpdateProposal`、`DeleteProposal`、`ListSavedViews`、`CreateSavedView`、`UpdateSavedView`、`DeleteSavedView`、`ProjectMilestones`、`CreateMilestone`、`UpdateMilestone`、`DeleteMilestone`、`ListProjectUpdates`、`CreateProjectUpdate`、`UpdateProjectUpdate`、`DeleteProjectUpdate`、`GetTaskAgentSession`、`RunDelegatedAgent`、`Inbox`、`InboxUnreadCount`、`MarkNotificationRead`、`MarkAllNotificationsRead`、`SnoozeNotification`、`SubscribeTask`、`UnsubscribeTask`、`ListAttachments`、`ListResearchReports`、`GetResearch`、`RunAgent`、`RunTeamPipeline` 等，完整列表见 `mcp/README.md` 与 `mcp/operations/`）。
 - 每个工具对应一次 GraphQL 查询 / 变更；Agent Token 的 Scope 校验在 GraphQL 服务端执行。
 
 ### 通道 A' · 直接 GraphQL
@@ -67,7 +67,7 @@ WebSocket 订阅使用 `graphql-transport-ws`，连接头同样携带 `Authoriza
 ## 4. 推荐工作流
 
 1. **定位**：`ListWorkspaceOrg`（或 GraphQL `workspaceOrg`）确认工作区、项目；`ListTasks` / `GetTask` 查看现有任务，避免重复创建。
-2. **创建**：需要时 `CreateProposal` 建总卡片，再用 `CreateTask` 创建 Step 任务（可一次带上 `team` 角色配置、`blockedBy`、`proposalId`、`projectId`、`priority`、`dueDate`）。
+2. **创建**：需要时 `CreateProposal` 建总卡片，再用 `CreateTask` 创建 Step 任务（可一次带上 `team` 角色配置、`blockedBy`、`proposalId`、`projectId`、`milestoneId`、`delegate`、`priority`、`dueDate`）。
 3. **认领**：`ClaimTask(id)` 认领任务；`open` 会自动进入 `in_progress`。认领 30 分钟未活跃自动释放，`ReleaseTask(id)` 可主动释放。
 4. **执行与写回**：
    - `CreateMemo` 写计划、调研、测试报告（Markdown 正文，支持附件上下文引用）。
@@ -103,6 +103,8 @@ WebSocket 订阅使用 `graphql-transport-ws`，连接头同样携带 `Authoriza
 - 先读后写：创建前搜索是否已存在同名任务 / 提案；保留 `workingplane://` 引用方便 Human 与 Agent 互相定位。
 - 服务端 Agent 工作区工具与 CLI 转发受服务端配置限制（如 `WORKING_PLANE_AGENT_APPROVED_TOOLS`）；不要绕过工具白名单。
 - 页面 **Settings → Agent Connection → Agent 提示词** 可复制带当前工作区名称与 `workspaceId` 的提示词给外部 Agent。
+- **Inbox 通知属于 Human 登录用户**（`inbox` / `inboxUnreadCount` / `markNotificationRead` / `snoozeNotification` / `subscribeTask` 等要求 Cookie 会话）；Agent Token 可通过 GraphQL/MCP 读写 Saved Views、Milestones、Project Updates，并可用 `UpdateTask` 设置 `delegate` 或 `milestoneId`。
+- **任务委派**：`delegate: { kind: "agent" | "expert", id }` 与 Human 负责人 `assigneeId` 分离；`runDelegatedAgent(taskId, extraInstructions?)` 仅直接运行已委派的专家；外部 Agent 由订阅方通过 `WORKING_PLANE_AGENT_SESSION_WEBHOOK_URLS` 接收 `delegate_changed` / `run_state_changed` 出站事件后经 MCP/GraphQL 认领处理。
 
 ## 8. 模型配置（多模型 / 多角色）
 

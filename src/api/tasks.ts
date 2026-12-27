@@ -9,7 +9,7 @@ import {
   TASKS_QUERY,
   UPDATE_TASK_MUTATION,
 } from '@/apollo/tasksGraphql'
-import type { Task, TaskDraft, TaskId, TaskPatch } from '@/domain/task'
+import type { Task, TaskDelegate, TaskDraft, TaskId, TaskPatch } from '@/domain/task'
 import { sortTasks } from '@/domain/task'
 import type { TeamRoleDraft } from '@/domain/team'
 import { validateTaskDraft } from '@/domain/validation'
@@ -34,6 +34,13 @@ interface TaskMutationData {
 
 interface DeleteTaskData {
   deleteTask: boolean
+}
+
+/** 把领域委派对象转换为 GraphQL 输入（只提交 kind + id，名称由服务端校验后派生）。 */
+function toDelegateInput(delegate: TaskDelegate | null | undefined) {
+  if (delegate === undefined) return undefined
+  if (delegate === null) return null
+  return { kind: delegate.kind, id: delegate.id }
 }
 
 /** 把领域 Team 草稿转换为 GraphQL 输入（补默认值）。 */
@@ -76,11 +83,13 @@ export async function createTask(draft: TaskDraft): Promise<Task> {
   if (E.isLeft(validated)) throw new Error(validated.left[0].message)
 
   try {
+    const { delegate, ...draftFields } = validated.right
     const result = await apolloClient.mutate<TaskMutationData, { input: unknown }>({
       mutation: CREATE_TASK_MUTATION,
       variables: {
         input: {
-          ...validated.right,
+          ...draftFields,
+          delegate: toDelegateInput(delegate),
           team: toTeamInput(validated.right.team),
         },
       },
@@ -104,6 +113,7 @@ async function sendTaskUpdate(id: TaskId, input: TaskPatch): Promise<Task> {
       input: {
         id,
         ...input,
+        ...(input.delegate !== undefined ? { delegate: toDelegateInput(input.delegate) } : {}),
         team: toTeamInput(input.team),
         expectedVersion,
       },

@@ -1,0 +1,16 @@
+mutation CreateSavedView($input: CreateSavedViewInput!) {
+  createSavedView(input: $input) {
+    id
+    scope
+    projectId
+    name
+    description
+    groupBy
+    sortBy
+    sortDirection
+    layout
+    isShared
+    pinned
+    version
+  }
+}

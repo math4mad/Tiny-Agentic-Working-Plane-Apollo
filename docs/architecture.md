@@ -9,7 +9,7 @@ Working Plane（Apollo B/S 重构版）是一个 **Browser/Server** 的多人（
 ```text
 Browser (React 19 + TanStack Router + Redux UI state + Apollo Client)
    ├─ POST /graphql          → Apollo Server (queries / mutations)
-   ├─ WS   /graphql          → graphql-ws (taskStatusChanged / activityChanged / agentRunEvent)
+   ├─ WS   /graphql          → graphql-ws (taskStatusChanged / activityChanged / agentRunEvent / taskEngagementChanged / inboxChanged)
    └─ GET  /*                → dist/ 静态资源（SPA 回退）
 
 Node server（单端口，默认 :4000）
@@ -40,9 +40,9 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 服务端 schema 定义在 `server/graphql/schema.ts`，resolver 在 `server/graphql/resolvers.ts`；`mcp/schema.graphql` 是它的 SDL 快照。
 
-- **Query**：`tasks` / `task` / `activity` / `memoBody` / `reviewBody`、`proposals` / `proposal`、`attachments`、`researchReports` / `researchReport` / `researchBody`、`stages` / `stageBody`、`agentRoles` / `agentRuns` / `agentRunTrace`、`experts` / `expert` / `expertTemplates` / `checkExpertModel`、`memories` / `memory`、`entityLinks` / `entityBacklinks` / `resolveEntity`、`myWorkspaces`、实例治理与审计查询等。
-- **Mutation**：任务（`createTask` / `updateTask` / `claimTask` / `releaseTask` / `deleteTask`）、活动（`createMemo` / `updateMemo` / `createSubmission` / `createReview` / `deleteActivity`）、提案（`createProposal` / `updateProposal` / `deleteProposal`）、工作区与成员（`createWorkspace` / `addWorkspaceMember` / `updateWorkspaceMemberRole` / `removeWorkspaceMember` / `transferWorkspaceOwnership` / `archiveWorkspace` / `restoreWorkspace`）、项目（`createArea` / `createProject` / `updateProjectOverview`）、Agent（`createAgentToken` / `revokeAgentToken` / `runAgent` / `runPlanAgent` / `runTeamPipeline` / `cancelAgentRun`）、专家（`createExpert` / `updateExpert` / `setExpertEnabled` / `deleteExpert` / `addExpertFromTemplate`）、长期记忆（`createMemory` / `rememberMemory` / `updateMemory` / `setMemoryEnabled` / `deleteMemory`）、链接（`rebuildLinksIndex`）、附件与 Research（`uploadAttachment` / `deleteAttachment` / `createResearch`）、实例治理（`setUserRole` / `setUserDisabled` / `forceLogoutUser` / `resetUserPassword` / `revokeAgentTokenAsAdmin` / `updateInstanceSettings` / `updateWorkspaceAgentPolicy`）等。
-- **Subscription**：`taskStatusChanged`、`activityChanged`、`agentRunEvent`。
+- **Query**：`tasks` / `task` / `activity` / `memoBody` / `reviewBody`、`proposals` / `proposal`、`savedViews` / `savedView`、`projectMilestones` / `projectUpdates`、`taskAgentSession`、`inbox` / `inboxUnreadCount` / `taskSubscriptions`、`attachments`、`researchReports` / `researchReport` / `researchBody`、`stages` / `stageBody`、`agentRoles` / `agentRuns` / `agentRunTrace`、`experts` / `expert` / `expertTemplates` / `checkExpertModel`、`memories` / `memory`、`entityLinks` / `entityBacklinks` / `resolveEntity`、`myWorkspaces`、实例治理与审计查询等。
+- **Mutation**：任务（`createTask` / `updateTask` / `claimTask` / `releaseTask` / `deleteTask`）、保存视图（`createSavedView` / `updateSavedView` / `deleteSavedView`）、里程碑与项目更新（`createMilestone` / `updateMilestone` / `deleteMilestone` / `createProjectUpdate` / `updateProjectUpdate` / `deleteProjectUpdate`）、Inbox（`markNotificationRead` / `markAllNotificationsRead` / `snoozeNotification` / `subscribeTask` / `unsubscribeTask`）、活动（`createMemo` / `updateMemo` / `createSubmission` / `createReview` / `deleteActivity`）、提案（`createProposal` / `updateProposal` / `deleteProposal`）、工作区与成员（`createWorkspace` / `addWorkspaceMember` / `updateWorkspaceMemberRole` / `removeWorkspaceMember` / `transferWorkspaceOwnership` / `archiveWorkspace` / `restoreWorkspace`）、项目（`createArea` / `createProject` / `updateProjectOverview`）、Agent（`createAgentToken` / `revokeAgentToken` / `runAgent` / `runPlanAgent` / `runTeamPipeline` / `cancelAgentRun`）、专家（`createExpert` / `updateExpert` / `setExpertEnabled` / `deleteExpert` / `addExpertFromTemplate`）、长期记忆（`createMemory` / `rememberMemory` / `updateMemory` / `setMemoryEnabled` / `deleteMemory`）、链接（`rebuildLinksIndex`）、附件与 Research（`uploadAttachment` / `deleteAttachment` / `createResearch`）、实例治理（`setUserRole` / `setUserDisabled` / `forceLogoutUser` / `resetUserPassword` / `revokeAgentTokenAsAdmin` / `updateInstanceSettings` / `updateWorkspaceAgentPolicy`）等。
+- **Subscription**：`taskStatusChanged`、`activityChanged`、`agentRunEvent`、`taskEngagementChanged`、`inboxChanged`。
 - 完整类型参考站点 [TypeDoc API](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html)。
 
 ## 4. 数据模型
@@ -56,6 +56,8 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 | `bucket` | `inbox` / `today` / `anytime` / `someday` / `pending`（提出但暂不执行） |
 | `priority` / `dueDate` / `tags` / `pinned` | 优先级、到期日、标签、置顶 |
 | `projectId` / `proposalId` | 归属项目与提案（一个任务只归属一张提案） |
+| `milestoneId` | 所属项目里程碑（同项目校验；可为 null） |
+| `delegate` | 被委派的 Agent 或专家 `{ kind: agent|expert, id, name, modelId }`；与 Human 负责人 `assigneeId` 分离 |
 | `team[]` | 多角色配置：`role`、`assignee`、`kind`（`human` / `agent`）、`modelId`；最多 12 个角色 |
 | `blockedBy[]` / `blockers` | 前置依赖列表；`blockers` 由服务端动态计算，不落存储 |
 | `assigneeId` / `reporterId` | 负责人 / 创建人（User.id，Agent 创建任务时 `reporterId` 为 `null`） |
@@ -96,6 +98,13 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 - GraphQL `entityLinks / entityBacklinks / resolveEntity` + `rebuildLinksIndex`（MCP `GetEntityLinks / GetEntityBacklinks / ResolveEntity`）按 `canViewTask` 与专家可见性过滤，不可见端点整条丢弃；目标已删除保留 `dangling` 标记。
 - ContextMap 新增 `links` 与每条目 `related`；Agent 上下文注入一跳相关对象（≤20 条 / 4000 字符，private 过滤与截断标记）；前端 `EntityLinksPanel` 挂载于 Task / Proposal / Research / Memo & Review 详情。详见 [上下文链接与反链](./context-links.md)。
 
+### SavedView / Milestone / ProjectUpdate / Inbox
+
+- **SavedView**（`<dataDir>/saved-views.json`）：`scope`（`workspace` / `project`）、`projectId`、`name`、`description`、`filters`（statuses / priorities / buckets / assigneeId / projectId / proposalId / milestoneId / tag / visibility / due / blocked / query）、`groupBy`、`sortBy`、`sortDirection`、`layout`、`visibleFields`、`isShared`、`pinned`、`ownerId`、`version`。共享视图对工作区成员可见，个人视图仅 owner 可见；owner 或工作区管理者可改删。前端筛选/分组/排序状态可序列化到 URL（`f/g/s/layout`）分享。
+- **Milestone & ProjectUpdate**（`milestones.json` / `project-updates.json`）：Milestone 属于 Project（title/description/targetDate/order/version），进度由 `Task.milestoneId` 任务状态实时派生；ProjectUpdate = `health`（`on_track | at_risk | off_track`）+ Markdown `body` + `author`；删除里程碑会解除任务关联（保留任务、递增任务 version）。
+- **Inbox**（`inbox.json`）：`notifications[]`（按 `userId` 隔离；kind/priority/title/summary/taskId/activityId/runId/projectId/actor/readAt/snoozedUntil/dedupeKey）与 `subscriptions[]`（userId/taskId）。任务分配、状态迁移（含待评审 / 完成）、Memo/Submission/Review 创建、AgentRun 进入 waiting_approval/waiting_input/failed/completed 时 best-effort 生成通知；private 任务只通知参与者；同 dedupeKey 幂等；默认保留上限 2000 条（`WORKING_PLANE_INBOX_MAX_NOTIFICATIONS`）。Human 登录用户可通过 `inbox` / `inboxUnreadCount` / `markNotificationRead` / `markAllNotificationsRead` / `snoozeNotification` / `subscribeTask` / `unsubscribeTask` 与 `inboxChanged` 订阅操作。
+- **Agent 委派与会话**：`Task.delegate` 选择工作区 Agent 或可运行专家；GraphQL `taskAgentSession(taskId)` 聚合 delegate + `taskAgentSession.state`（idle/active/waiting_input/completed/failed/cancelled）+ 最近 AgentRun 列表；`runDelegatedAgent(taskId, extraInstructions?)` 仅直接运行已委派的专家（外部 Agent 通过 MCP/GraphQL 认领处理）。任务详情显示委派与会话时间线。可选环境变量 `WORKING_PLANE_AGENT_SESSION_WEBHOOK_URLS` 会在委派变化与运行关键状态迁移时出站 POST JSON（best-effort，5s 超时，不阻断主流程）。
+
 ### Workspace / Project / Area
 
 - 一个工作区拥有独立的 `rootDir` 与 `dataDir`：默认工作区数据目录为 `<WORKING_PLANE_ROOT>/.agentworkingplane/`；新建工作区由应用管理，位于 `<root>/workspaces/<workspaceId>`。
@@ -104,7 +113,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 ## 5. 存储与并发
 
-- 存储层在 `server/storage.ts`：每个工作区拥有独立 `dataDir`（默认 `.agentworkingplane/`），主要文件包括 `tasks.json`、`task-activity.json`、`proposals.json`、`projects.json`、`context-map.json`、`research.json`、`attachments.json`、`experts.json`、`agent-memory.json`、`context-links.json`，以及 `Memo/`、`Review/`、`Attachments/`、`Stage/`、`Research/` 目录。
+- 存储层在 `server/storage.ts`：每个工作区拥有独立 `dataDir`（默认 `.agentworkingplane/`），主要文件包括 `tasks.json`、`task-activity.json`、`proposals.json`、`projects.json`、`saved-views.json`、`milestones.json`、`project-updates.json`、`inbox.json`、`context-map.json`、`research.json`、`attachments.json`、`experts.json`、`agent-memory.json`、`context-links.json`，以及 `Memo/`、`Review/`、`Attachments/`、`Stage/`、`Research/` 目录。
 - 写入通过单进程串行队列 `enqueue` + 原子写（临时文件 + rename）避免并发覆盖；多实例部署时跨实例写同一 JSON 尚无分布式锁（见部署文档边界说明）。
 - 请求通过 `AsyncLocalStorage` 绑定当前工作区；工作区由 Cookie `wp_workspace`、请求头 `x-working-plane-workspace` 或 Agent Bearer Token 决定，未指定时回退默认工作区。
 
@@ -119,7 +128,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 - 前端用 `GraphQLWsLink` + `graphql-ws` 连接 `WS /graphql`（`graphql-transport-ws`）。
 - 服务端 PubSub 默认进程内（单实例）；设置 `REDIS_URL` 后切换为 Redis PubSub，多实例共享事件。
-- 订阅事件：任务状态变化（`taskStatusChanged`）、活动变化（`activityChanged`）、Agent 运行流式事件（`agentRunEvent`）。
+- 订阅事件：任务变化（`taskChanged`）、任务状态变化（`taskStatusChanged`）、活动变化（`activityChanged`）、Agent 运行流式事件（`agentRunEvent`）、任务互动计数（`taskEngagementChanged`）、工作区组织变化（`workspaceOrgChanged`）、Inbox 通知变化（`inboxChanged`，仅当前用户）。
 - 任务状态迁移还可通过 `WORKING_PLANE_TASK_HOOK_URLS` 配置外部 HTTP webhook。
 
 ## 8. Agent Runtime（服务端 Mastra）

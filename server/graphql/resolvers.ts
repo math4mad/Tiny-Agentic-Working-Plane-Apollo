@@ -163,6 +163,28 @@ import {
   updateProposal,
 } from '../proposals'
 import {
+  canManageSavedView,
+  canViewSavedView,
+  createSavedView,
+  deleteSavedView,
+  getSavedView,
+  listSavedViews,
+  updateSavedView,
+} from '../savedViews'
+import type { SavedViewDraft, SavedViewPatch } from '../../src/domain/savedView'
+import {
+  assertMilestoneForTask,
+  createMilestone,
+  createProjectUpdate,
+  deleteMilestone,
+  deleteProjectUpdate,
+  listMilestones,
+  listProjectUpdates,
+  updateMilestone,
+  updateProjectUpdate,
+} from '../milestones'
+import { milestoneProgress, type Milestone } from '../../src/domain/milestone'
+import {
   proposalUri,
   type Proposal,
   type ProposalPatch,
@@ -234,6 +256,20 @@ import {
   type AgentRunListFilter,
 } from '../agent/runs'
 import { instanceEnvApprovedTools } from '../agent/approval'
+import { emitAgentSessionWebhook } from '../agent/sessionWebhook'
+import type { NotificationPriority } from '../../src/domain/inbox'
+import {
+  INBOX_CHANGED,
+  listInboxNotifications,
+  listTaskSubscriptions,
+  markAllNotificationsRead,
+  markNotificationRead,
+  notifyTaskEventSafe,
+  snoozeNotification,
+  subscribeTask,
+  unsubscribeTask,
+  type InboxChangePayload,
+} from '../inbox'
 import {
   getWorkspaceAgentPolicyState,
   updateWorkspaceAgentPolicy,
@@ -331,6 +367,15 @@ function toGraphQLError(cause: unknown, code = 'BAD_USER_INPUT'): GraphQLError {
   return new GraphQLError(cause instanceof Error ? cause.message : String(cause), {
     extensions: { code },
   })
+}
+
+/** 审计主体：Human 用账号信息，Agent Token 用 agent actor。 */
+function auditActorForPrincipal(
+  context: GraphQLContext,
+  principal: { id: string; kind: 'human' | 'agent' },
+): { id: string | null; name: string; kind: 'human' | 'agent' | 'system' } {
+  if (context.user !== null) return auditActorFromUser(context.user)
+  return { id: principal.id, name: context.actor.name || principal.id, kind: 'agent' }
 }
 
 interface UsageQueryContext {
@@ -677,6 +722,38 @@ async function resolveRunExpert(
     )
   }
   return expert
+}
+
+/** 校验并解析任务委派输入：Agent 必须是当前工作区 Agent Token；专家必须可运行。 */
+async function resolveTaskDelegateInput(
+  context: GraphQLContext,
+  raw:
+    | { kind: 'agent' | 'expert' | string; id: string }
+    | null
+    | undefined,
+): Promise<Task['delegate'] | undefined> {
+  if (raw === undefined) return undefined
+  if (raw === null) return null
+  const id = typeof raw.id === 'string' ? raw.id.trim() : ''
+  if (id.length === 0) {
+    throw new GraphQLError('委派对象 id 不能为空', { extensions: { code: 'BAD_USER_INPUT' } })
+  }
+  if (raw.kind === 'expert') {
+    const expert = await resolveRunExpert(context, id)
+    if (expert === null) throw new GraphQLError('专家不存在或已被删除', { extensions: { code: 'BAD_USER_INPUT' } })
+    return { kind: 'expert', id: expert.id, name: expert.name, modelId: expert.model ?? null }
+  }
+  if (raw.kind === 'agent') {
+    const agents = await listAgents()
+    const agent = agents.find((candidate) => candidate.id === id)
+    if (agent === undefined) {
+      throw new GraphQLError('Agent 不存在或不属于当前工作区', { extensions: { code: 'BAD_USER_INPUT' } })
+    }
+    return { kind: 'agent', id: agent.id, name: agent.name, modelId: agent.modelId }
+  }
+  throw new GraphQLError('委派类型不合法（可用：agent / expert）', {
+    extensions: { code: 'BAD_USER_INPUT' },
+  })
 }
 
 function toExpertPermissionsInput(
@@ -1169,6 +1246,14 @@ export const resolvers = {
     uri: (proposal: Proposal, _args: unknown, context: GraphQLContext) =>
       proposalUri(context.workspaceId, proposal.id),
   },
+  Milestone: {
+    progress: async (milestone: Milestone, _args: unknown, context: GraphQLContext) => {
+      const tasks = (await listTasks()).filter(
+        (task) => task.milestoneId === milestone.id && canViewTask(task, context),
+      )
+      return milestoneProgress(tasks)
+    },
+  },
   ResearchReport: {
     // 旧 Research 报告 / Research 附件共用同一稳定 URI 形式。
     uri: (report: { id: string }, _args: unknown, context: GraphQLContext) =>
@@ -1381,6 +1466,45 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_READ')
       return getProposal(args.id)
     },
+
+    savedViews: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_READ')
+      const views = await listSavedViews(args.projectId ?? null)
+      return views.filter((view) => canViewSavedView(view, principal.id))
+    },
+    savedView: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_READ')
+      const view = await getSavedView(args.id)
+      if (view === null || !canViewSavedView(view, principal.id)) return null
+      return view
+    },
+
+    projectMilestones: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId)
+      return listMilestones(args.projectId)
+    },
+    projectUpdates: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId)
+      return listProjectUpdates(args.projectId)
+    },
     agentRoles: (
       _parent: unknown,
       _args: unknown,
@@ -1470,6 +1594,105 @@ export const resolvers = {
       if (record === null) return null
       if (!(await isAgentRunVisible(record.taskId, context))) return null
       return getAgentRunTrace(args.runId, { limit: args.limit ?? null })
+    },
+    taskAgentSession: async (
+      _parent: unknown,
+      args: { taskId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const task = await requireVisibleTask(args.taskId, context)
+      const runs = [...(await listAgentRunRecords(task.id, 50))].sort((a, b) =>
+        b.startedAt.localeCompare(a.startedAt),
+      )
+      const active = runs.find(
+        (run) =>
+          run.lifecycleState === 'queued' ||
+          run.lifecycleState === 'running' ||
+          run.lifecycleState === 'waiting_approval' ||
+          run.lifecycleState === 'waiting_input',
+      )
+      const latest = active ?? runs[0] ?? null
+      let state = 'idle'
+      if (active !== undefined) {
+        state =
+          active.lifecycleState === 'waiting_approval' ||
+          active.lifecycleState === 'waiting_input'
+            ? 'waiting_input'
+            : 'active'
+      } else if (latest !== null) {
+        switch (latest.lifecycleState) {
+          case 'completed':
+            state = 'completed'
+            break
+          case 'failed':
+            state = 'failed'
+            break
+          case 'cancelled':
+            state = 'cancelled'
+            break
+          default:
+            state = 'idle'
+        }
+      }
+      return {
+        taskId: task.id,
+        delegate: task.delegate ?? null,
+        state,
+        activeRunId: active?.runId ?? null,
+        latestRun: latest,
+        runs,
+      }
+    },
+    // —— Inbox 通知中心 ——
+    inbox: async (
+      _parent: unknown,
+      args: {
+        filter?: {
+          unreadOnly?: boolean | null
+          priority?: NotificationPriority | null
+          includeSnoozed?: boolean | null
+        } | null
+      },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      const notifications = await listInboxNotifications(user.id, args.filter ?? {})
+      const tasks = new Map<string, Task | null>()
+      const visible: typeof notifications = []
+      for (const notification of notifications) {
+        if (notification.taskId === null) {
+          visible.push(notification)
+          continue
+        }
+        if (!tasks.has(notification.taskId)) {
+          tasks.set(notification.taskId, await getTask(notification.taskId))
+        }
+        const task = tasks.get(notification.taskId) ?? null
+        if (task === null) continue
+        if (!canViewTask(task, { user, agent: null })) continue
+        visible.push(notification)
+      }
+      return visible
+    },
+    inboxUnreadCount: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      const user = requireUser(context)
+      // 复用 inbox 过滤后的可见性口径，避免已删除 / 私有任务残留未读数。
+      const notifications = await listInboxNotifications(user.id, {})
+      let count = 0
+      for (const notification of notifications) {
+        if (notification.readAt !== null) continue
+        if (notification.taskId !== null) {
+          const task = await getTask(notification.taskId)
+          if (task === null || !canViewTask(task, { user, agent: null })) continue
+        }
+        count += 1
+      }
+      return count
+    },
+    taskSubscriptions: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      const user = requireUser(context)
+      return listTaskSubscriptions(user.id)
     },
     // —— 持久化专家 / 助手 ——
     experts: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
@@ -1852,19 +2075,59 @@ export const resolvers = {
     },
     createTask: async (
       _parent: unknown,
-      args: { input: TaskDraft },
+      args: {
+        input: Omit<TaskDraft, 'delegate'> & {
+          delegate?: { kind: 'agent' | 'expert' | string; id: string } | null
+        }
+      },
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
       await assertTaskTeamValid(args.input.team)
+      if (
+        typeof args.input.milestoneId === 'string' &&
+        args.input.milestoneId.trim().length > 0
+      ) {
+        try {
+          await assertMilestoneForTask(args.input.milestoneId.trim(), args.input.projectId ?? null)
+        } catch (cause) {
+          throw toGraphQLError(cause, 'BAD_USER_INPUT')
+        }
+      }
+      const { delegate: rawDelegate, ...draftInput } = args.input
+      const delegate = await resolveTaskDelegateInput(context, rawDelegate)
       const task = await createTask(
         {
-          ...args.input,
+          ...draftInput,
+          ...(delegate !== undefined ? { delegate } : {}),
           // Agent 创建的任务默认工作区可见，避免 reporterId 为空导致创建者不可见。
-          visibility: args.input.visibility ?? 'workspace',
+          visibility: draftInput.visibility ?? 'workspace',
         },
         context.user?.id ?? null,
       )
+      if (task.delegate !== null) {
+        void emitAgentSessionWebhook({
+          event: 'agent:session',
+          workspaceId: context.workspaceId,
+          type: 'delegate_changed',
+          at: new Date().toISOString(),
+          taskId: task.id,
+          delegate: task.delegate,
+        })
+      }
+      if (task.assigneeId !== null) {
+        await notifyTaskEventSafe({
+          task,
+          kind: 'task_assigned',
+          priority: 'high',
+          title: `任务已分配：${task.title}`,
+          summary: `你被指派为任务负责人（状态 ${task.status}）`,
+          actorKind: context.actor.kind,
+          actorName: context.actor.name,
+          excludeUserId: context.user?.id ?? null,
+          dedupeKey: `task_assigned:${task.id}:${task.version}`,
+        })
+      }
       await refreshLinksIndexSafe()
       await publishTaskChange('CREATED', task)
       return task
@@ -1878,6 +2141,31 @@ export const resolvers = {
       const { id, expectedVersion, ...patch } = args.input
       await assertTaskTeamValid(patch.team)
       const previous = await requireVisibleTask(id, context)
+      const nextProjectId = patch.projectId !== undefined ? patch.projectId : previous.projectId
+      if (patch.delegate !== undefined) {
+        patch.delegate = await resolveTaskDelegateInput(
+          context,
+          patch.delegate as unknown as { kind: string; id: string } | null,
+        ) as Task['delegate']
+      }
+      if (patch.milestoneId !== undefined) {
+        if (patch.milestoneId === null || patch.milestoneId.trim().length === 0) {
+          patch.milestoneId = null
+        } else {
+          patch.milestoneId = patch.milestoneId.trim()
+          try {
+            await assertMilestoneForTask(patch.milestoneId, nextProjectId)
+          } catch (cause) {
+            throw toGraphQLError(cause, 'BAD_USER_INPUT')
+          }
+        }
+      } else if (
+        patch.projectId !== undefined &&
+        previous.milestoneId !== null &&
+        nextProjectId !== previous.projectId
+      ) {
+        patch.milestoneId = null
+      }
       const task = await updateTask(id, patch, { expectedVersion: expectedVersion ?? undefined })
       if (previous.status !== task.status) {
         await emitTaskStatusChange({
@@ -1900,6 +2188,56 @@ export const resolvers = {
             context.user !== null
               ? auditActorFromUser(context.user)
               : { id: principal.id, name: context.actor.name || principal.id, kind: 'agent' },
+        })
+      }
+      const delegateChanged =
+        (previous.delegate?.kind ?? null) !== (task.delegate?.kind ?? null) ||
+        (previous.delegate?.id ?? null) !== (task.delegate?.id ?? null)
+      if (delegateChanged) {
+        void emitAgentSessionWebhook({
+          event: 'agent:session',
+          workspaceId: context.workspaceId,
+          type: 'delegate_changed',
+          at: new Date().toISOString(),
+          taskId: task.id,
+          delegate: task.delegate,
+        })
+      }
+      if (task.assigneeId !== null && task.assigneeId !== previous.assigneeId) {
+        await notifyTaskEventSafe({
+          task,
+          kind: 'task_assigned',
+          priority: 'high',
+          title: `任务已分配：${task.title}`,
+          summary: `负责人已变更（状态 ${task.status}）`,
+          actorKind: context.actor.kind,
+          actorName: context.actor.name,
+          excludeUserId: context.user?.id ?? null,
+          dedupeKey: `task_assigned:${task.id}:${task.version}`,
+        })
+      }
+      if (previous.status !== task.status) {
+        const statusKind =
+          task.status === 'review'
+            ? 'task_review_requested'
+            : task.status === 'completed'
+              ? 'task_completed'
+              : 'task_status_changed'
+        await notifyTaskEventSafe({
+          task,
+          kind: statusKind,
+          priority: statusKind === 'task_review_requested' ? 'high' : 'normal',
+          title:
+            statusKind === 'task_review_requested'
+              ? `任务待评审：${task.title}`
+              : statusKind === 'task_completed'
+                ? `任务已完成：${task.title}`
+                : `任务状态变更：${task.title}`,
+          summary: `状态 ${previous.status} → ${task.status}`,
+          actorKind: context.actor.kind,
+          actorName: context.actor.name,
+          excludeUserId: context.user?.id ?? null,
+          dedupeKey: `task_status:${task.id}:${task.version}`,
         })
       }
       await refreshLinksIndexSafe()
@@ -1936,6 +2274,17 @@ export const resolvers = {
         })
         await publishActivityChange('SUBMISSION_CREATED', task.id)
       }
+      await notifyTaskEventSafe({
+        task,
+        kind: 'task_claimed',
+        priority: 'normal',
+        title: `任务已被认领：${task.title}`,
+        summary: `认领人：${context.actor.name || principal.id} · 状态 ${previous.status} → ${task.status}`,
+        actorKind: context.actor.kind,
+        actorName: context.actor.name,
+        excludeUserId: context.user?.id ?? null,
+        dedupeKey: `task_claimed:${task.id}:${task.version}`,
+      })
       await refreshLinksIndexSafe()
       await publishTaskChange('CLAIMED', task)
       return task
@@ -1986,8 +2335,19 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      await requireVisibleTask(args.input.taskId, context)
+      const task = await requireVisibleTask(args.input.taskId, context)
       const memo = await createMemo({ ...args.input, actor: context.actor })
+      await notifyTaskEventSafe({
+        task,
+        kind: 'activity_created',
+        title: `新备忘录：${memo.title}`,
+        summary: memo.summary,
+        actorKind: context.actor.kind,
+        actorName: context.actor.name,
+        excludeUserId: context.user?.id ?? null,
+        activityId: memo.id,
+        dedupeKey: `activity:memo:${memo.id}`,
+      })
       await refreshLinksIndexSafe()
       await publishActivityChange('MEMO_CREATED', memo.taskId)
       return memo
@@ -2012,8 +2372,19 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      await requireVisibleTask(args.input.taskId, context)
+      const task = await requireVisibleTask(args.input.taskId, context)
       const submission = await createSubmission({ ...args.input, actor: context.actor })
+      await notifyTaskEventSafe({
+        task,
+        kind: 'activity_created',
+        title: `新提交记录：${task.title}`,
+        summary: submission.note,
+        actorKind: context.actor.kind,
+        actorName: context.actor.name,
+        excludeUserId: context.user?.id ?? null,
+        activityId: submission.id,
+        dedupeKey: `activity:submission:${submission.id}`,
+      })
       await refreshLinksIndexSafe()
       await publishActivityChange('SUBMISSION_CREATED', submission.taskId)
       return submission
@@ -2026,8 +2397,19 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      await requireVisibleTask(args.input.taskId, context)
+      const task = await requireVisibleTask(args.input.taskId, context)
       const review = await createReview({ ...args.input, actor: context.actor })
+      await notifyTaskEventSafe({
+        task,
+        kind: 'activity_created',
+        title: `新评论：${task.title}`,
+        summary: review.summary,
+        actorKind: context.actor.kind,
+        actorName: context.actor.name,
+        excludeUserId: context.user?.id ?? null,
+        activityId: review.id,
+        dedupeKey: `activity:review:${review.id}`,
+      })
       await refreshLinksIndexSafe()
       await publishActivityChange('REVIEW_CREATED', review.taskId)
       return review
@@ -2718,6 +3100,301 @@ export const resolvers = {
       await refreshLinksIndexSafe()
       return true
     },
+
+    createSavedView: async (
+      _parent: unknown,
+      args: { input: SavedViewDraft },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      try {
+        const view = await createSavedView(args.input, principal.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'saved_view.created',
+          targetType: 'saved_view',
+          targetId: view.id,
+          workspaceId: context.workspaceId,
+          detail: `name=${view.name}; scope=${view.scope}; shared=${view.isShared}`,
+        })
+        return view
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    updateSavedView: async (
+      _parent: unknown,
+      args: { input: SavedViewPatch & { id: string; expectedVersion?: number | null } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const current = await getSavedView(args.input.id)
+      if (current === null) {
+        throw new GraphQLError('保存视图不存在或已被删除', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      const record = context.user !== null ? await getWorkspaceRecord(context.workspaceId) : null
+      const isManager =
+        context.user !== null && record !== null && canManageWorkspace(record, context.user.id)
+      if (!canManageSavedView(current, principal.id, isManager)) {
+        throw new GraphQLError('只有视图所有者或工作区管理者可以修改该视图', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      const { id, expectedVersion, ...patch } = args.input
+      try {
+        const view = await updateSavedView(id, patch, {
+          expectedVersion: expectedVersion ?? undefined,
+        })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'saved_view.updated',
+          targetType: 'saved_view',
+          targetId: view.id,
+          workspaceId: context.workspaceId,
+          detail: `name=${view.name}; version=${view.version}`,
+        })
+        return view
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    deleteSavedView: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const current = await getSavedView(args.id)
+      if (current === null) {
+        throw new GraphQLError('保存视图不存在或已被删除', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      const record = context.user !== null ? await getWorkspaceRecord(context.workspaceId) : null
+      const isManager =
+        context.user !== null && record !== null && canManageWorkspace(record, context.user.id)
+      if (!canManageSavedView(current, principal.id, isManager)) {
+        throw new GraphQLError('只有视图所有者或工作区管理者可以删除该视图', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      await deleteSavedView(args.id)
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'saved_view.deleted',
+        targetType: 'saved_view',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return true
+    },
+
+    markNotificationRead: async (
+      _parent: unknown,
+      args: { id: string; read?: boolean | null },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      try {
+        return await markNotificationRead(user.id, args.id, args.read !== false)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    markAllNotificationsRead: async (
+      _parent: unknown,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      return markAllNotificationsRead(user.id)
+    },
+    snoozeNotification: async (
+      _parent: unknown,
+      args: { id: string; until: string },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      try {
+        return await snoozeNotification(user.id, args.id, args.until)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    subscribeTask: async (
+      _parent: unknown,
+      args: { taskId: string },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      await requireVisibleTask(args.taskId, context)
+      return subscribeTask(user.id, args.taskId)
+    },
+    unsubscribeTask: async (
+      _parent: unknown,
+      args: { taskId: string },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      return unsubscribeTask(user.id, args.taskId)
+    },
+    createMilestone: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          title: string
+          description?: string | null
+          targetDate?: string | null
+          order?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        await requireVisibleProject(args.input.projectId)
+        const milestone = await createMilestone(args.input)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'milestone.created',
+          targetType: 'milestone',
+          targetId: milestone.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${milestone.projectId}; title=${milestone.title}`,
+        })
+        return milestone
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    updateMilestone: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          title?: string | null
+          description?: string | null
+          targetDate?: string | null
+          order?: number | null
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      try {
+        const milestone = await updateMilestone(id, patch, {
+          expectedVersion: expectedVersion ?? undefined,
+        })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'milestone.updated',
+          targetType: 'milestone',
+          targetId: milestone.id,
+          workspaceId: context.workspaceId,
+          detail: `version=${milestone.version}`,
+        })
+        return milestone
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    deleteMilestone: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        await deleteMilestone(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'milestone.deleted',
+          targetType: 'milestone',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+        })
+        return true
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    createProjectUpdate: async (
+      _parent: unknown,
+      args: { input: { projectId: string; health: string; body: string } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        await requireVisibleProject(args.input.projectId)
+        const update = await createProjectUpdate(args.input, {
+          id: principal.id,
+          name: context.actor.name || principal.id,
+        })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'project_update.created',
+          targetType: 'project_update',
+          targetId: update.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${update.projectId}; health=${update.health}`,
+        })
+        return update
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    updateProjectUpdate: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          health?: string | null
+          body?: string | null
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      try {
+        const update = await updateProjectUpdate(id, patch, {
+          expectedVersion: expectedVersion ?? undefined,
+        })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'project_update.updated',
+          targetType: 'project_update',
+          targetId: update.id,
+          workspaceId: context.workspaceId,
+          detail: `version=${update.version}`,
+        })
+        return update
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    deleteProjectUpdate: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        await deleteProjectUpdate(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'project_update.deleted',
+          targetType: 'project_update',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+        })
+        return true
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
     createResearch: async (
       _parent: unknown,
       args: { input: { title: string; body: string } },
@@ -2980,6 +3657,46 @@ export const resolvers = {
       await requireVisibleTarget(taskId, context)
       return requestCancelAgentRun(args.runId)
     },
+    runDelegatedAgent: async (
+      _parent: unknown,
+      args: { input: { taskId: string; extraInstructions?: string | null } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      requirePrincipal(context, 'ACTIVITY_WRITE')
+      const task = await requireVisibleTask(args.input.taskId, context)
+      const delegate = task.delegate ?? null
+      if (delegate === null) {
+        throw new GraphQLError('任务尚未委派 Agent 或专家', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      if (delegate.kind !== 'expert') {
+        throw new GraphQLError(
+          '外部 Agent 委派需由 Agent 通过 MCP / GraphQL 认领处理；当前接口仅直接运行已委派的专家',
+          { extensions: { code: 'BAD_USER_INPUT' } },
+        )
+      }
+      const expert = await resolveRunExpert(context, delegate.id)
+      if (expert === null) {
+        throw new GraphQLError('被委派的专家不存在或已被删除', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      if (principal.kind === 'agent') {
+        await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
+      }
+      const result = await runAgent({
+        taskId: task.id,
+        role: expert.baseRole,
+        extraInstructions: args.input.extraInstructions ?? null,
+        expertId: expert.id,
+      })
+      if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
+      if (result.submission !== null) await publishActivityChange('SUBMISSION_CREATED', task.id)
+      if (result.review !== null) await publishActivityChange('REVIEW_CREATED', task.id)
+      return result
+    },
     retryAgentRun: async (
       _parent: unknown,
       args: { runId: string; extraInstructions?: string | null },
@@ -3241,6 +3958,24 @@ export const resolvers = {
         engagement: payload.engagement,
         actorKind: payload.actorKind,
         event: payload.event,
+        at: payload.at,
+      }),
+    },
+    inboxChanged: {
+      subscribe: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+        const user = requireUser(context)
+        const source = subscribe<InboxChangePayload>(INBOX_CHANGED)
+        return filterAsyncIterable(
+          source,
+          (payload) =>
+            payload.workspaceId === context.workspaceId && payload.userId === user.id,
+        )
+      },
+      resolve: (payload: InboxChangePayload) => ({
+        type: payload.type,
+        userId: payload.userId,
+        notification: payload.notification,
+        unreadCount: payload.unreadCount,
         at: payload.at,
       }),
     },

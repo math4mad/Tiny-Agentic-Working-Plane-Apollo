@@ -1,0 +1,16 @@
+mutation UpdateSavedView($input: UpdateSavedViewInput!) {
+  updateSavedView(input: $input) {
+    id
+    scope
+    projectId
+    name
+    description
+    groupBy
+    sortBy
+    sortDirection
+    layout
+    isShared
+    pinned
+    version
+  }
+}

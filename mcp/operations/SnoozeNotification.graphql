@@ -1,0 +1,6 @@
+mutation SnoozeNotification($id: ID!, $until: String!) {
+  snoozeNotification(id: $id, until: $until) {
+    id
+    snoozedUntil
+  }
+}

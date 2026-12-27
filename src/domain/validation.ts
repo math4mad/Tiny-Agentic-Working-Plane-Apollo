@@ -8,6 +8,7 @@ import {
   TASK_BUCKETS,
   TASK_PRIORITIES,
   type TaskBucket,
+  type TaskDelegate,
   type TaskDraft,
   type TaskPriority,
   type TaskVisibility,
@@ -41,6 +42,8 @@ export interface NormalizedTaskDraft {
   projectId: string | null
   proposalId: string | null
   parentId: string | null
+  milestoneId: string | null
+  delegate: TaskDelegate | null
   dueDate: IsoDate | null
   tags: string[]
   pinned: boolean
@@ -86,6 +89,22 @@ export function validateTaskDraft(
   const parentId =
     typeof draft.parentId === 'string' && draft.parentId.trim().length > 0
       ? draft.parentId.trim()
+      : null
+  const milestoneId =
+    typeof draft.milestoneId === 'string' && draft.milestoneId.trim().length > 0
+      ? draft.milestoneId.trim()
+      : null
+  const delegate =
+    draft.delegate !== undefined && draft.delegate !== null
+      ? {
+          kind: draft.delegate.kind,
+          id: draft.delegate.id.trim(),
+          name: draft.delegate.name.trim(),
+          modelId:
+            typeof draft.delegate.modelId === 'string' && draft.delegate.modelId.length > 0
+              ? draft.delegate.modelId
+              : null,
+        }
       : null
   const pinned = draft.pinned === true
   const errors: ValidationError[] = []
@@ -135,6 +154,8 @@ export function validateTaskDraft(
     projectId,
     proposalId,
     parentId,
+    milestoneId,
+    delegate,
     dueDate: bucket === 'pending' ? null : dueDate,
     tags,
     pinned,

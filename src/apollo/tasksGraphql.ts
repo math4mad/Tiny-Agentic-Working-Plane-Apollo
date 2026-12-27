@@ -12,6 +12,13 @@ const TASK_FIELDS = gql`
     projectId
     proposalId
     parentId
+    milestoneId
+    delegate {
+      kind
+      id
+      name
+      modelId
+    }
     dueDate
     tags
     pinned

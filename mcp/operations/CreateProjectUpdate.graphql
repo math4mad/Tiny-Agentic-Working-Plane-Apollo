@@ -1,0 +1,13 @@
+mutation CreateProjectUpdate($input: CreateProjectUpdateInput!) {
+  createProjectUpdate(input: $input) {
+    id
+    projectId
+    health
+    body
+    authorId
+    authorName
+    createdAt
+    updatedAt
+    version
+  }
+}

@@ -1,0 +1,6 @@
+mutation MarkNotificationRead($id: ID!, $read: Boolean) {
+  markNotificationRead(id: $id, read: $read) {
+    id
+    readAt
+  }
+}

@@ -1,0 +1,11 @@
+mutation CreateMilestone($input: CreateMilestoneInput!) {
+  createMilestone(input: $input) {
+    id
+    projectId
+    title
+    description
+    targetDate
+    order
+    version
+  }
+}

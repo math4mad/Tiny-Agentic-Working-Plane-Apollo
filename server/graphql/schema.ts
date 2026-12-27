@@ -69,6 +69,40 @@ export const typeDefs = /* GraphQL */ `
     at: String!
   }
 
+  """任务委派类型：工作区 Agent Token 或持久化专家（Expert）。"""
+  enum TaskDelegateKind {
+    agent
+    expert
+  }
+
+  type TaskDelegate {
+    kind: TaskDelegateKind!
+    id: ID!
+    name: String!
+    modelId: String
+  }
+
+  input TaskDelegateInput {
+    kind: TaskDelegateKind!
+    id: ID!
+  }
+
+  """任务级 Agent 会话摘要（复用 AgentRun 生命周期记录）。"""
+  type TaskAgentSession {
+    taskId: ID!
+    delegate: TaskDelegate
+    """idle / active / waiting_input / completed / failed / cancelled"""
+    state: String!
+    activeRunId: ID
+    latestRun: AgentRunRecord
+    runs: [AgentRunRecord!]!
+  }
+
+  input RunDelegatedAgentInput {
+    taskId: ID!
+    extraInstructions: String
+  }
+
   """任务卡。"""
   type Task {
     id: ID!
@@ -82,6 +116,10 @@ export const typeDefs = /* GraphQL */ `
     proposalId: ID
     """父任务（关联卡片 / 子卡挂靠的上级卡片）id；顶层卡片为 null。"""
     parentId: ID
+    """所属里程碑 id（同项目）；无里程碑为 null。"""
+    milestoneId: ID
+    """被委派的 Agent / 专家（与 Human 负责人 assigneeId 分离）；未委派为 null。"""
+    delegate: TaskDelegate
     dueDate: String
     tags: [String!]!
     pinned: Boolean!
@@ -209,6 +247,10 @@ export const typeDefs = /* GraphQL */ `
     proposalId: ID
     """关联到已有任务卡作为子卡：父任务 id（可选）。"""
     parentId: ID
+    """所属里程碑 id（可选）。"""
+    milestoneId: ID
+    """被委派的 Agent / 专家（可选；与 Human 负责人分离）。"""
+    delegate: TaskDelegateInput
     dueDate: String
     tags: [String!]
     pinned: Boolean
@@ -232,6 +274,10 @@ export const typeDefs = /* GraphQL */ `
     proposalId: ID
     """父任务（关联卡片）id；传 null 可解除关联。"""
     parentId: ID
+    """所属里程碑 id；传 null 可解除关联。"""
+    milestoneId: ID
+    """被委派的 Agent / 专家；传 null 可取消委派。"""
+    delegate: TaskDelegateInput
     dueDate: String
     tags: [String!]
     pinned: Boolean
@@ -1637,6 +1683,258 @@ export const typeDefs = /* GraphQL */ `
     target: LinkEntity!
   }
 
+  # —— 自定义保存视图（Saved Views） ——
+
+  enum SavedViewScope {
+    workspace
+    project
+  }
+
+  enum SavedViewGroupBy {
+    none
+    status
+    priority
+    bucket
+    assignee
+    project
+    proposal
+    milestone
+  }
+
+  enum SavedViewSortBy {
+    priority
+    status
+    dueDate
+    createdAt
+    updatedAt
+    title
+  }
+
+  enum SavedViewSortDirection {
+    asc
+    desc
+  }
+
+  enum SavedViewLayout {
+    list
+    board
+  }
+
+  enum TaskViewDueFilter {
+    overdue
+    today
+    week
+    none
+  }
+
+  """任务视图筛选条件（各字段按 AND 组合）。"""
+  type TaskViewFilters {
+    statuses: [TaskStatus!]
+    priorities: [TaskPriority!]
+    buckets: [TaskBucket!]
+    assigneeId: String
+    projectId: String
+    proposalId: String
+    milestoneId: String
+    tag: String
+    visibility: TaskVisibility
+    due: TaskViewDueFilter
+    blocked: Boolean
+    query: String
+  }
+
+  input TaskViewFiltersInput {
+    statuses: [TaskStatus!]
+    priorities: [TaskPriority!]
+    buckets: [TaskBucket!]
+    assigneeId: String
+    projectId: String
+    proposalId: String
+    milestoneId: String
+    tag: String
+    visibility: TaskVisibility
+    due: TaskViewDueFilter
+    blocked: Boolean
+    query: String
+  }
+
+  """自定义保存视图：只存筛选/分组/排序/展示配置，不复制任务数据。"""
+  type SavedView {
+    id: ID!
+    scope: SavedViewScope!
+    projectId: ID
+    name: String!
+    description: String!
+    filters: TaskViewFilters!
+    groupBy: SavedViewGroupBy!
+    sortBy: SavedViewSortBy!
+    sortDirection: SavedViewSortDirection!
+    layout: SavedViewLayout!
+    visibleFields: [String!]!
+    isShared: Boolean!
+    pinned: Boolean!
+    ownerId: ID
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input CreateSavedViewInput {
+    scope: SavedViewScope
+    projectId: ID
+    name: String!
+    description: String
+    filters: TaskViewFiltersInput
+    groupBy: SavedViewGroupBy
+    sortBy: SavedViewSortBy
+    sortDirection: SavedViewSortDirection
+    layout: SavedViewLayout
+    visibleFields: [String!]
+    isShared: Boolean
+    pinned: Boolean
+  }
+
+  input UpdateSavedViewInput {
+    id: ID!
+    name: String
+    description: String
+    filters: TaskViewFiltersInput
+    groupBy: SavedViewGroupBy
+    sortBy: SavedViewSortBy
+    sortDirection: SavedViewSortDirection
+    layout: SavedViewLayout
+    visibleFields: [String!]
+    isShared: Boolean
+    pinned: Boolean
+    scope: SavedViewScope
+    projectId: ID
+    expectedVersion: Int
+  }
+
+  # —— 项目里程碑与项目健康更新（Milestones / Project Updates） ——
+
+  enum ProjectHealth {
+    on_track
+    at_risk
+    off_track
+  }
+
+  type MilestoneProgress {
+    total: Int!
+    todo: Int!
+    inProgress: Int!
+    review: Int!
+    done: Int!
+    percent: Int!
+  }
+
+  type Milestone {
+    id: ID!
+    projectId: ID!
+    title: String!
+    description: String!
+    targetDate: String
+    order: Int!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+    progress: MilestoneProgress!
+  }
+
+  input CreateMilestoneInput {
+    projectId: ID!
+    title: String!
+    description: String
+    targetDate: String
+    order: Int
+  }
+
+  input UpdateMilestoneInput {
+    id: ID!
+    title: String
+    description: String
+    targetDate: String
+    order: Int
+    expectedVersion: Int
+  }
+
+  type ProjectUpdate {
+    id: ID!
+    projectId: ID!
+    health: ProjectHealth!
+    body: String!
+    authorId: ID
+    authorName: String!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input CreateProjectUpdateInput {
+    projectId: ID!
+    health: ProjectHealth!
+    body: String!
+  }
+
+  input UpdateProjectUpdateInput {
+    id: ID!
+    health: ProjectHealth
+    body: String
+    expectedVersion: Int
+  }
+
+  # —— Inbox 通知中心 ——
+
+  enum NotificationKind {
+    task_assigned
+    task_claimed
+    task_status_changed
+    task_review_requested
+    task_completed
+    activity_created
+    agent_run_waiting
+    agent_run_completed
+    agent_run_failed
+  }
+
+  enum NotificationPriority {
+    high
+    normal
+    low
+  }
+
+  type Notification {
+    id: ID!
+    userId: ID!
+    kind: NotificationKind!
+    priority: NotificationPriority!
+    title: String!
+    summary: String!
+    taskId: ID
+    activityId: ID
+    runId: ID
+    projectId: ID
+    actorKind: String!
+    actorName: String!
+    createdAt: String!
+    readAt: String
+    snoozedUntil: String
+  }
+
+  input InboxFilterInput {
+    unreadOnly: Boolean
+    priority: NotificationPriority
+    includeSnoozed: Boolean
+  }
+
+  type InboxChange {
+    type: String!
+    userId: ID!
+    notification: Notification
+    unreadCount: Int!
+    at: String!
+  }
+
   type Subscription {
     """Agent 运行流式事件；只接收指定任务的事件（需 TASKS_READ 且任务可见）。
     传 runId + afterSeq 时先重放该 run 序号大于 afterSeq 的持久化事件（delta 不重放），
@@ -1657,6 +1955,8 @@ export const typeDefs = /* GraphQL */ `
     workspaceOrgChanged: WorkspaceOrganization!
     """任务卡互动计数变化（需 TASKS_READ；private 任务仅向可见者推送）；可按 taskId 过滤。"""
     taskEngagementChanged(taskId: ID): TaskEngagementChange!
+    """当前登录用户 Inbox 通知变化（创建 / 已读 / snooze / 全部已读）。"""
+    inboxChanged: InboxChange!
   }
 
   type Query {
@@ -1764,6 +2064,22 @@ export const typeDefs = /* GraphQL */ `
     usageCalls(filter: UsageFilterInput, limit: Int, offset: Int): UsageCallPage!
     """导出当前筛选条件下的用量明细 CSV（需 TASKS_READ）。"""
     exportUsageCsv(filter: UsageFilterInput): String!
+    """当前主体可见的保存视图（共享视图 + 自己的个人视图）；可按 projectId 过滤。"""
+    savedViews(projectId: ID): [SavedView!]!
+    """按 id 读取保存视图；不可见或不存在返回 null。"""
+    savedView(id: ID!): SavedView
+    """项目的里程碑列表（含实时进度；按 order 升序）。"""
+    projectMilestones(projectId: ID!): [Milestone!]!
+    """项目的健康更新列表（新 → 旧）。"""
+    projectUpdates(projectId: ID!): [ProjectUpdate!]!
+    """任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表；遵守任务可见性）。"""
+    taskAgentSession(taskId: ID!): TaskAgentSession!
+    """当前登录用户的 Inbox 通知（按优先级与时间倒序；snooze 未到期默认隐藏）。"""
+    inbox(filter: InboxFilterInput): [Notification!]!
+    """当前登录用户的未读通知数量（不含 snooze 隐藏）。"""
+    inboxUnreadCount: Int!
+    """当前登录用户显式订阅的任务 id 列表。"""
+    taskSubscriptions: [ID!]!
     """用量账本与定价表元信息（需 TASKS_READ）。"""
     usageMeta: UsageMeta!
   }
@@ -1893,5 +2209,35 @@ export const typeDefs = /* GraphQL */ `
     cancelAgentRun(runId: ID!): Boolean!
     """重试一次已结束的运行：按原任务/项目与角色创建新 run，并记录 previousRunId 关联。"""
     retryAgentRun(runId: ID!, extraInstructions: String): AgentRunResult!
+    """新建保存视图（共享视图或当前主体的个人视图；需 TASKS_WRITE）。"""
+    createSavedView(input: CreateSavedViewInput!): SavedView!
+    """更新保存视图（所有者或工作区管理者；支持 expectedVersion 乐观锁）。"""
+    updateSavedView(input: UpdateSavedViewInput!): SavedView!
+    """删除保存视图（所有者或工作区管理者）。"""
+    deleteSavedView(id: ID!): Boolean!
+    """新建项目里程碑（需 WORKSPACE_WRITE）。"""
+    createMilestone(input: CreateMilestoneInput!): Milestone!
+    """更新项目里程碑（支持 expectedVersion 乐观锁；需 WORKSPACE_WRITE）。"""
+    updateMilestone(input: UpdateMilestoneInput!): Milestone!
+    """删除项目里程碑并解除任务关联（需 WORKSPACE_WRITE）。"""
+    deleteMilestone(id: ID!): Boolean!
+    """新建项目健康更新（health + Markdown 正文；需 WORKSPACE_WRITE）。"""
+    createProjectUpdate(input: CreateProjectUpdateInput!): ProjectUpdate!
+    """更新项目健康更新（支持 expectedVersion；需 WORKSPACE_WRITE）。"""
+    updateProjectUpdate(input: UpdateProjectUpdateInput!): ProjectUpdate!
+    """删除项目健康更新（需 WORKSPACE_WRITE）。"""
+    deleteProjectUpdate(id: ID!): Boolean!
+    """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
+    runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
+    """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""
+    markNotificationRead(id: ID!, read: Boolean = true): Notification!
+    """将当前用户全部未读通知标记为已读；返回标记数量。"""
+    markAllNotificationsRead: Int!
+    """设置通知稍后提醒时间（ISO 时间；过去时间或空字符串表示取消 snooze）。"""
+    snoozeNotification(id: ID!, until: String!): Notification!
+    """订阅任务：后续该任务的事件会进入当前用户 Inbox。"""
+    subscribeTask(taskId: ID!): Boolean!
+    """退订任务。"""
+    unsubscribeTask(taskId: ID!): Boolean!
   }
 `

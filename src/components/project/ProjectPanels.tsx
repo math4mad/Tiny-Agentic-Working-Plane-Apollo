@@ -15,6 +15,8 @@ import {
 import { MarkdownView } from '@/components/MarkdownView'
 import { Button } from '@/components/ui/button'
 import { fetchReadme } from '@/api/repo'
+import { fetchProjectMilestones } from '@/api/milestones'
+import type { Milestone } from '@/domain/milestone'
 import { useT } from '@/i18n'
 import type { ReadmeResult } from '@/shared/repoApi'
 import { cn } from '@/lib/utils'
@@ -170,18 +172,72 @@ export function ReadmePanel() {
   )
 }
 
-/** TimeLine：暂留页面。 */
-export function TimelinePanel() {
-  const { t } = useT()
+/** TimeLine：项目里程碑时间线（按目标日期展示阶段与进度）。 */
+export function TimelinePanel({ projectId }: { projectId?: string }) {
+  const { tText } = useT()
+  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (projectId === undefined) return
+    let alive = true
+    setLoading(true)
+    void fetchProjectMilestones(projectId)
+      .then((items) => {
+        if (alive) setMilestones(items)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [projectId])
+
+  const ordered = [...milestones].sort((a, b) => {
+    if (a.targetDate === b.targetDate) return a.order - b.order
+    if (a.targetDate === null) return 1
+    if (b.targetDate === null) return -1
+    return a.targetDate.localeCompare(b.targetDate)
+  })
+
   return (
-    <PanelShell icon={ScrollText} title="TimeLine" hint={t('暂留页面')}>
-      <div className="mt-2 flex flex-col items-center gap-2 rounded-xl border border-dashed border-border/70 px-6 py-12 text-center">
-        <ScrollText className="size-6 text-muted-foreground/40" />
-        <p className="text-[13px] text-foreground/80">{t('TimeLine 暂留')}</p>
-        <p className="max-w-90 text-[11.5px] leading-5 text-muted-foreground">
-          {t('后续会把 Stage 推进、Git 提交、任务完成与评论合并成一条时间轴；当前先保留入口。')}
-        </p>
-      </div>
+    <PanelShell icon={ScrollText} title="TimeLine" hint={tText('项目里程碑时间线')}>
+      {loading && ordered.length === 0 ? (
+        <Hint>{tText('正在加载里程碑…')}</Hint>
+      ) : ordered.length === 0 ? (
+        <div className="mt-2 flex flex-col items-center gap-2 rounded-xl border border-dashed border-border/70 px-6 py-12 text-center">
+          <ScrollText className="size-6 text-muted-foreground/40" />
+          <p className="text-[13px] text-foreground/80">{tText('还没有带日期的里程碑')}</p>
+          <p className="max-w-90 text-[11.5px] leading-5 text-muted-foreground">
+            {tText('在项目 Overview 的「项目里程碑」中添加阶段与目标日期后，会按时间顺序展示在这里。')}
+          </p>
+        </div>
+      ) : (
+        <ol className="relative ml-3 border-l border-border/80 px-4 py-3">
+          {ordered.map((milestone) => (
+            <li key={milestone.id} className="relative pb-4 last:pb-0">
+              <span className="absolute top-1 -left-[1.28rem] size-2.5 rounded-full border-2 border-card bg-primary" />
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[12.5px] font-medium">{milestone.title}</p>
+                <span className="rounded-md border border-border/70 px-1.5 py-px text-[10.5px] text-muted-foreground">
+                  {milestone.targetDate ?? tText('未设定日期')}
+                </span>
+                <span className="text-[10.5px] text-muted-foreground">
+                  {milestone.progress?.done ?? 0}/{milestone.progress?.total ?? 0} · {milestone.progress?.percent ?? 0}%
+                </span>
+              </div>
+              {milestone.description.length > 0 && (
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{milestone.description}</p>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="px-3 pb-3 text-[10.5px] text-muted-foreground/70">
+        {tText('后续会把 Stage 推进、Git 提交、任务完成与评论合并成一条时间轴。')}
+      </p>
     </PanelShell>
   )
 }
