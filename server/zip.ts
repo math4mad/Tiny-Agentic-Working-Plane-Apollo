@@ -5,7 +5,8 @@
  * store 模式足够且实现可控。文件名使用 UTF-8（通用标志位 bit 11）。
  */
 
-interface ZipEntry {
+/** 一个待写入 ZIP 的文件条目。 */
+export interface ZipEntry {
   name: string
   data: Uint8Array
 }

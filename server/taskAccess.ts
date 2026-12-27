@@ -8,7 +8,8 @@
 import type { Task } from '../src/domain/task'
 import type { GraphQLContext } from './context'
 
-type AccessContext = Pick<GraphQLContext, 'user' | 'agent'>
+/** 权限判断所需的最小主体上下文（当前人类用户或 Agent）。 */
+export type AccessContext = Pick<GraphQLContext, 'user' | 'agent'>
 
 /** 当前请求主体是否可以查看该任务。 */
 export function canViewTask(task: Task, context: AccessContext): boolean {

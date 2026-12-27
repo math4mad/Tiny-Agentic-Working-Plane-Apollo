@@ -4,7 +4,8 @@
 import { createSelector } from '@reduxjs/toolkit'
 import type { WorkspaceState } from '@/domain/workspace'
 
-interface WorkspaceRoot {
+/** 只依赖 `workspace` 切片的最小状态形状。 */
+export interface WorkspaceRoot {
   workspace: WorkspaceState
 }
 

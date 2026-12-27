@@ -56,7 +56,7 @@ const MIME_BY_EXT: Record<string, string> = {
 }
 
 /** 存储层记录：在对外字段之外保存磁盘文件名、分类与文档摘要。 */
-interface StoredAttachment {
+export interface StoredAttachment {
   id: string
   projectId: string
   filename: string

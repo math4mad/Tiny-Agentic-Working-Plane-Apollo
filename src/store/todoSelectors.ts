@@ -9,7 +9,7 @@ import type { Task } from '@/domain/task'
 import type { TodoState } from './todoSlice'
 
 /** 只依赖 `todo` 切片的最小状态形状，避免与 store 形成循环依赖。 */
-interface TodoRoot {
+export interface TodoRoot {
   todo: TodoState
 }
 

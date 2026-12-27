@@ -1,14 +1,22 @@
 {
   "$schema": "https://typedoc.org/schema.json",
   "name": "Tiny-Agentic-Working-Plane",
-  "entryPoints": [
-    "src",
-    "server"
-  ],
+  "entryPoints": ["src", "server"],
   "entryPointStrategy": "expand",
   "out": "docs/api",
   "tsconfig": "tsconfig.docs.json",
   "readme": "none",
   "excludePrivate": true,
-  "excludeInternal": true
+  "excludeInternal": true,
+  "treatWarningsAsErrors": true,
+  "externalSymbolLinkMappings": {
+    "reselect": {
+      "__type.resultFunc": "#",
+      "__type.memoizedResultFunc": "#",
+      "__type.dependencies": "#",
+      "__type.recomputations": "#",
+      "__type.dependencyRecomputations": "#",
+      "WeakMapMemoizeOptions.maxSize": "#"
+    }
+  }
 }

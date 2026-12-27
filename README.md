@@ -132,13 +132,14 @@ Settings → Agent Connection 的「Agent 提示词」也可以直接复制带�
 - [Step 12：Area / Project 迁移到服务端 GraphQL](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step12-projects-graphql.md)
 - [Step 13：按 Jira 模式收敛工作区模型](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step13-jira-workspace-model.md)
 - [Step 42：Neutralinojs 桌面壳（Web 端直接打包 APP）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step42-neutralino-desktop-shell.md)
+- [Step 43：API 文档自动化改进（PR 校验 / 服务端 API 覆盖 / 告警清零）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step43-api-docs-automation.md)
 - [调研：Web 端直接打包为桌面 APP 可行性报告（Neutralinojs 方向）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Research/research-web-app-packaging-neutralino.md)
 - [备选方案（暂不实施）：服务端常驻 pi Agent](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/backlog-resident-pi-agent.md)
 - [部署指南](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/deployment.md)
 
 ## 项目主页（GitHub Pages）
 
-项目主页源码在 [`site/`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/site)，线上地址：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/>（工作流图解：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html>，Agent 索引：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/llms.txt>）。站点使用 React 19 + Vite + Tailwind CSS，资源走相对路径以兼容 GitHub Pages 子路径；构建时先运行 TypeDoc 生成 `docs/api`，再复制到 `site/dist/api`，同时把 `llms.txt`、`README.md` 与 `docs/*.md` 发布为稳定 Markdown 直链并写入 `.nojekyll`。`site/dist` 与 `docs/api` 均为生成物，不入库。
+项目主页源码在 [`site/`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/site)，线上地址：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/>（工作流图解：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html>，Agent 索引：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/llms.txt>）。站点使用 React 19 + Vite + Tailwind CSS，资源走相对路径以兼容 GitHub Pages 子路径；构建时先运行 TypeDoc 从 `src/` 与 `server/` 生成 `docs/api`，再复制到 `site/dist/api`，同时把 `llms.txt`、`README.md`、`app/README.md` 与 `docs/*.md` 发布为稳定 Markdown 直链并写入 `.nojekyll`。`site/dist` 与 `docs/api` 均为生成物，不入库。
 
 ```bash
 pnpm site:dev        # 本地开发主页: http://localhost:5180
@@ -147,7 +148,7 @@ pnpm site:build      # TypeDoc + 站点类型检查 + Vite 构建 → site/dist
 pnpm site:preview    # 本地预览构建产物: http://localhost:4180
 ```
 
-站点发布在 `gh-pages` 分支，由该分支根目录提供页面（Settings → Pages → Source: Deploy from a branch → `gh-pages` / `(root)`）。`push main`（改动 `site/**`、`README.md`、`docs/**/*.md`、`src/**`、TypeDoc 配置或依赖等路径时）或手动触发 `.github/workflows/pages.yml`（Actions → Deploy project site to GitHub Pages → Run workflow）会自动运行 `pnpm site:build`，再用 `peaceiris/actions-gh-pages@v4` 把 `site/dist` 强制 orphan 推送到 `gh-pages` 分支；不需要配置任何额外密钥，使用仓库默认的 `GITHUB_TOKEN`。
+站点发布在 `gh-pages` 分支，由该分支根目录提供页面（Settings → Pages → Source: Deploy from a branch → `gh-pages` / `(root)`）。`push main`（改动 `site/**`、`README.md`、`app/README.md`、`llms.txt`、`docs/**/*.md`、`src/**`、`server/**`、TypeDoc / tsconfig 配置或依赖等路径时）或手动触发 `.github/workflows/pages.yml`（Actions → Deploy project site to GitHub Pages → Run workflow）会自动运行 `pnpm site:build`，再用 `peaceiris/actions-gh-pages@v4` 把 `site/dist` 强制 orphan 推送到 `gh-pages` 分支；不需要配置任何额外密钥，使用仓库默认的 `GITHUB_TOKEN`。PR 阶段由 `.github/workflows/docs-check.yml` 对相关路径执行同一 `pnpm site:build` 校验（只校验、不部署），避免注释 / TypeDoc 配置问题在合并后才暴露。
 
 ## 目录结构
 
