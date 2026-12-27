@@ -1,0 +1,15 @@
+mutation CreateReference($input: CreateReferenceInput!) {
+  createReference(input: $input) {
+    id
+    projectId
+    content
+    url
+    category
+    tags
+    note
+    status
+    createdAt
+    updatedAt
+    createdBy
+  }
+}

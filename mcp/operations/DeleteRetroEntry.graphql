@@ -1,0 +1,3 @@
+mutation DeleteRetroEntry($id: ID!) {
+  deleteRetroEntry(id: $id)
+}

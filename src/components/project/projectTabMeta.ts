@@ -4,6 +4,7 @@
 import {
   Activity,
   Archive,
+  BookMarked,
   CalendarDays,
   Clock3,
   FileText,
@@ -11,6 +12,7 @@ import {
   GitCommitHorizontal,
   Layers,
   LayoutDashboard,
+  Lightbulb,
   List,
   MessageSquare,
   Paperclip,
@@ -125,6 +127,18 @@ export const PROJECT_TAB_DEFS: ReadonlyArray<ProjectTabDef> = [
     label: 'Research 调研文档',
     hint: '读取 .agentworkingplane/Research 研究报告',
     icon: FileText,
+  },
+  {
+    id: 'references',
+    label: 'References 参考资料',
+    hint: '外部网页 / 书籍 / 工具链接索引与阅读备注',
+    icon: BookMarked,
+  },
+  {
+    id: 'retro',
+    label: 'Retro 复盘沉淀',
+    hint: '跨阶段的踩坑教训、最佳实践与可复用规则',
+    icon: Lightbulb,
   },
 ]
 

@@ -607,6 +607,122 @@ type Attachment {
   uploadedBy: String!
 }
 
+"""参考资料分类：网页文章 / 书籍 / 工具文档 / 竞品案例 / 其他。"""
+enum ReferenceCategory {
+  article
+  book
+  tool
+  case
+  other
+}
+
+"""参考资料状态：待读 / 在读 / 已读 / 核心参考。"""
+enum ReferenceStatus {
+  unread
+  reading
+  read
+  core
+}
+
+"""项目参考资料（外部网页 / 书籍 / 工具链接）。"""
+type ReferenceEntry {
+  id: ID!
+  projectId: ID!
+
+  """对项目有用的核心内容 / 一句话概括。"""
+  content: String!
+
+  """外部地址（仅 http / https）。"""
+  url: String!
+  category: ReferenceCategory!
+  tags: [String!]!
+
+  """用途 / 备注。"""
+  note: String!
+  status: ReferenceStatus!
+  createdAt: String!
+  updatedAt: String!
+  createdBy: String!
+}
+
+input CreateReferenceInput {
+  projectId: ID!
+  content: String!
+  url: String!
+  category: ReferenceCategory
+  tags: [String!]
+  note: String
+  status: ReferenceStatus
+}
+
+input UpdateReferenceInput {
+  id: ID!
+  content: String
+  url: String
+  category: ReferenceCategory
+  tags: [String!]
+  note: String
+  status: ReferenceStatus
+}
+
+"""复盘类型：踩坑教训 / 最佳实践 / 关键决策 / Human-Agent 协作。"""
+enum RetroKind {
+  lesson
+  practice
+  decision
+  collaboration
+}
+
+"""项目复盘沉淀（跨阶段经验 / 教训 / 可复用规则）。"""
+type RetroEntry {
+  id: ID!
+  projectId: ID!
+
+  """简短标题。"""
+  title: String!
+
+  """时间 / 阶段，例如 Stage 12 / v1.2。"""
+  phase: String!
+  kind: RetroKind!
+
+  """背景与问题。"""
+  background: String!
+
+  """根因分析。"""
+  cause: String!
+
+  """沉淀结论（可复用的规则 / SOP）。"""
+  conclusion: String!
+
+  """关联的 Proposals / Runs / 任务 ID 等。"""
+  links: String!
+  createdAt: String!
+  updatedAt: String!
+  createdBy: String!
+}
+
+input CreateRetroEntryInput {
+  projectId: ID!
+  title: String!
+  phase: String
+  kind: RetroKind
+  background: String
+  cause: String
+  conclusion: String!
+  links: String
+}
+
+input UpdateRetroEntryInput {
+  id: ID!
+  title: String
+  phase: String
+  kind: RetroKind
+  background: String
+  cause: String
+  conclusion: String
+  links: String
+}
+
 enum TaskChangeType {
   CREATED
   UPDATED
@@ -1695,6 +1811,12 @@ type Query {
   """项目附件列表；projectId / kind 为空时不过滤（按上传时间倒序）。"""
   attachments(projectId: ID, kind: AttachmentKind): [Attachment!]!
 
+  """项目参考资料列表；可按 projectId 过滤，按更新时间倒序。"""
+  referenceEntries(projectId: ID): [ReferenceEntry!]!
+
+  """项目复盘沉淀列表；可按 projectId 过滤，按更新时间倒序。"""
+  retroEntries(projectId: ID): [RetroEntry!]!
+
   """提案列表；可按 projectId 过滤，按状态优先级与更新时间排序。"""
   proposals(projectId: ID): [Proposal!]!
 
@@ -1944,6 +2066,24 @@ type Mutation {
 
   """删除项目附件并清理磁盘文件。"""
   deleteAttachment(id: ID!): Boolean!
+
+  """新建项目参考资料（外部网页 / 书籍 / 工具链接）。"""
+  createReference(input: CreateReferenceInput!): ReferenceEntry!
+
+  """更新参考资料；只修改传入字段。"""
+  updateReference(input: UpdateReferenceInput!): ReferenceEntry!
+
+  """删除参考资料。"""
+  deleteReference(id: ID!): Boolean!
+
+  """新建项目复盘沉淀条目。"""
+  createRetroEntry(input: CreateRetroEntryInput!): RetroEntry!
+
+  """更新复盘沉淀条目；只修改传入字段。"""
+  updateRetroEntry(input: UpdateRetroEntryInput!): RetroEntry!
+
+  """删除复盘沉淀条目。"""
+  deleteRetroEntry(id: ID!): Boolean!
 
   """运行 plan 角色 Agent：读取任务上下文 / 协作记录 / Research，生成计划并写入 Memo。"""
   runPlanAgent(input: RunPlanAgentInput!): AgentRunResult!

@@ -1,0 +1,16 @@
+query ListRetroEntries($projectId: ID) {
+  retroEntries(projectId: $projectId) {
+    id
+    projectId
+    title
+    phase
+    kind
+    background
+    cause
+    conclusion
+    links
+    createdAt
+    updatedAt
+    createdBy
+  }
+}

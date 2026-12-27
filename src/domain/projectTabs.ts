@@ -21,6 +21,8 @@ export const PROJECT_TAB_IDS = [
   'stage',
   'git',
   'research',
+  'references',
+  'retro',
 ] as const
 
 /** 项目页签标识。 */
@@ -37,6 +39,8 @@ export const DEFAULT_PROJECT_TABS: readonly ProjectTabId[] = [
   'proposals',
   'attachments',
   'local',
+  'references',
+  'retro',
 ]
 
 /** 类型守卫：任意字符串是否为合法页签。 */

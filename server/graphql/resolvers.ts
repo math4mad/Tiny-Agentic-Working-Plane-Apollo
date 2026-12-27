@@ -139,6 +139,23 @@ import {
   type UploadedFile,
 } from '../attachments'
 import {
+  createReference,
+  deleteReference,
+  listReferences,
+  updateReference,
+} from '../references'
+import {
+  createRetroEntry,
+  deleteRetroEntry,
+  listRetroEntries,
+  updateRetroEntry,
+} from '../retro'
+import type {
+  ReferenceCreateInput,
+  ReferenceUpdateInput,
+} from '../../src/shared/referencesApi'
+import type { RetroCreateInput, RetroUpdateInput } from '../../src/shared/retroApi'
+import {
   createProposal,
   deleteProposal,
   getProposal,
@@ -1331,6 +1348,22 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
       return listAttachments(args.projectId ?? null, args.kind ?? null)
+    },
+    referenceEntries: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listReferences(args.projectId ?? null)
+    },
+    retroEntries: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listRetroEntries(args.projectId ?? null)
     },
     proposals: async (
       _parent: unknown,
@@ -2722,6 +2755,56 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       await deleteAttachment(args.id)
       await refreshLinksIndexSafe()
+      return true
+    },
+    createReference: async (
+      _parent: unknown,
+      args: { input: ReferenceCreateInput },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      return createReference(args.input, context.actor.name || principal.id)
+    },
+    updateReference: async (
+      _parent: unknown,
+      args: { input: ReferenceUpdateInput },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      return updateReference(args.input)
+    },
+    deleteReference: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      await deleteReference(args.id)
+      return true
+    },
+    createRetroEntry: async (
+      _parent: unknown,
+      args: { input: RetroCreateInput },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      return createRetroEntry(args.input, context.actor.name || principal.id)
+    },
+    updateRetroEntry: async (
+      _parent: unknown,
+      args: { input: RetroUpdateInput },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      return updateRetroEntry(args.input)
+    },
+    deleteRetroEntry: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      await deleteRetroEntry(args.id)
       return true
     },
     runPlanAgent: async (

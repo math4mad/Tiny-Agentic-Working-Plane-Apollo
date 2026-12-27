@@ -1,0 +1,15 @@
+mutation UpdateReference($input: UpdateReferenceInput!) {
+  updateReference(input: $input) {
+    id
+    projectId
+    content
+    url
+    category
+    tags
+    note
+    status
+    createdAt
+    updatedAt
+    createdBy
+  }
+}

@@ -58,6 +58,14 @@ const ResearchPanel = lazy(() =>
 const StagePanel = lazy(() =>
   import('@/components/project/StagePanel').then((module) => ({ default: module.StagePanel })),
 )
+const ReferencesPanel = lazy(() =>
+  import('@/components/project/ReferencesPanel').then((module) => ({
+    default: module.ReferencesPanel,
+  })),
+)
+const RetroPanel = lazy(() =>
+  import('@/components/project/RetroPanel').then((module) => ({ default: module.RetroPanel })),
+)
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
@@ -433,6 +441,10 @@ export function ProjectPage() {
                 selectedResearchId={search.research ?? null}
                 onSelectResearch={selectResearch}
               />
+            ) : tab === 'references' ? (
+              <ReferencesPanel projectId={projectId} />
+            ) : tab === 'retro' ? (
+              <RetroPanel projectId={projectId} />
             ) : tab === 'attachments' ? (
               <AttachmentsPanel projectId={projectId} />
             ) : tab === 'local' ? (

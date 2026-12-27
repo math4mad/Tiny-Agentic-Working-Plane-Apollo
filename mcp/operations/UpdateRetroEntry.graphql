@@ -1,0 +1,16 @@
+mutation UpdateRetroEntry($input: UpdateRetroEntryInput!) {
+  updateRetroEntry(input: $input) {
+    id
+    projectId
+    title
+    phase
+    kind
+    background
+    cause
+    conclusion
+    links
+    createdAt
+    updatedAt
+    createdBy
+  }
+}

@@ -70,6 +70,8 @@ export function loadProjectTabs(projectId: string): ProjectTabId[] {
   tabs = migrateTabOnce(projectId, tabs, 'chat')
   tabs = migrateTabOnce(projectId, tabs, 'runs')
   tabs = migrateTabOnce(projectId, tabs, 'local')
+  tabs = migrateTabOnce(projectId, tabs, 'references')
+  tabs = migrateTabOnce(projectId, tabs, 'retro')
   return tabs
 }
 

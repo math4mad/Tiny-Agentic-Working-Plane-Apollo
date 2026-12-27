@@ -64,6 +64,10 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `DeleteActivity` | Mutation | 删除一条协作记录 |
 | `ListAttachments` | Query | 列出项目附件（可按 `projectId`、`kind: general/stage/research` 过滤），返回 kind / title / summary / URL / downloadUrl / researchUri / Markdown 片段 |
 | `DeleteAttachment` | Mutation | 删除项目附件并清理磁盘文件 |
+| `ListReferences` | Query | 列出项目参考资料（外部网页 / 书籍 / 工具链接，含分类、标签、状态与备注；可按 `projectId` 过滤） |
+| `CreateReference` / `UpdateReference` / `DeleteReference` | Mutation | 新建 / 更新 / 删除项目参考资料（需 `WORKSPACE_WRITE`） |
+| `ListRetroEntries` | Query | 列出项目复盘沉淀（踩坑教训 / 最佳实践 / 关键决策 / Human-Agent 协作，含背景、根因、结论与关联；可按 `projectId` 过滤） |
+| `CreateRetroEntry` / `UpdateRetroEntry` / `DeleteRetroEntry` | Mutation | 新建 / 更新 / 删除复盘沉淀条目（需 `WORKSPACE_WRITE`） |
 | `ListResearchReports` | Query | 列出旧 Research 报告（含稳定 `uri` 与 `bodyUrl`） |
 | `GetResearch` | Query | 按 id 读取研究报告元数据（兼容 Research 附件与旧 Research 报告；返回 `uri`、`bodyUrl`：Research 附件用 `bodyUrl` 取正文，旧 Research 报告用 `researchBody(id)` 取正文） |
 | `GetUsageSummary` | Query | 模型调用用量汇总与五维分组（`filter` 支持 from/to/days/projectId/taskId/role/provider/model/status/runId） |
@@ -98,8 +102,8 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 | `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`）、受控 `CreateMemory / RememberMemory`（仅带来源的非常驻 lesson/background；更新/删除/规则需 Human） |
 | `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody`、`activityChanged` 订阅 |
 | `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity` |
-| `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users` |
-| `WORKSPACE_WRITE` | `createResearch` |
+| `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users / attachments / referenceEntries / retroEntries / proposals / stages / gitTree / readme` |
+| `WORKSPACE_WRITE` | `createResearch / uploadAttachment / deleteAttachment / createReference / updateReference / deleteReference / createRetroEntry / updateRetroEntry / deleteRetroEntry` |
 | `REPO_READ` | `stages / stageBody / gitTree / readme` |
 
 越权调用返回 GraphQL 错误 `extensions.code = FORBIDDEN`、`extensions.requiredScope = <缺失的 scope>`；MCP 工具调用会返回包含该错误文本的结果。

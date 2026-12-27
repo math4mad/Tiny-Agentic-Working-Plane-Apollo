@@ -1,0 +1,15 @@
+query ListReferences($projectId: ID) {
+  referenceEntries(projectId: $projectId) {
+    id
+    projectId
+    content
+    url
+    category
+    tags
+    note
+    status
+    createdAt
+    updatedAt
+    createdBy
+  }
+}

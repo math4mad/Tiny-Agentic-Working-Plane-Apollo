@@ -4,7 +4,8 @@
 
 ## 特性
 
-- **GraphQL API**：Task / Team 角色配置、Activity（Memo / Submission / Review）、Workspace / ContextMap / Research、Stage / README / Git 信息
+- **GraphQL API**：Task / Team 角色配置、Activity（Memo / Submission / Review）、Workspace / ContextMap / Research、Stage / README / Git 信息、项目 References 参考资料与 Retro 复盘沉淀（`<dataDir>/references.json` / `retro.json`）
+- **项目视图扩展**：`References 参考资料` 页签记录外部网页 / 书籍 / 工具链接（内容、分类、标签、阅读状态、备注）；`Retro 复盘沉淀` 页签记录踩坑教训 / 最佳实践 / 关键决策 / Human-Agent 协作经验与可复用规则
 - **多用户协作**：用户名 + 密码 + HTTP-only Cookie 会话；任务可见性（工作区 / 私有）；负责人、认领（30 分钟超时释放）、乐观锁 `version`、动态阻塞数 `blockers`
 - **多工作区隔离**：独立数据目录与成员列表；owner 管理成员；页面内切换工作区
 - **实时同步**：Apollo Client `GraphQLWsLink` + `graphql-ws`；支持进程内 PubSub（单实例）或 Redis PubSub（多实例）
