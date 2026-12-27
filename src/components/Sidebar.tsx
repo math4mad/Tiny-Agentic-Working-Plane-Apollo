@@ -20,6 +20,7 @@ import {
   Archive,
   type LucideIcon,
 } from 'lucide-react'
+import { InboxNavLink } from '@/components/InboxNavLink'
 import { UserMenu } from '@/components/UserMenu'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { WorkspaceDialog, type WorkspaceDialogMode } from '@/components/WorkspaceDialog'
@@ -307,6 +308,8 @@ export function Sidebar() {
 
       <ScrollArea className="min-h-0 flex-1 px-2">
         <nav className={cn('flex flex-col', collapsed ? 'gap-0.5' : 'gap-px pb-2')}>
+          <InboxNavLink collapsed={collapsed} />
+          <div className="my-1 border-t border-sidebar-border/70" />
           {VIEW_IDS.map((view) => (
             <SidebarLink
               key={view}

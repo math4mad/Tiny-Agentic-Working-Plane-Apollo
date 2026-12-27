@@ -6,6 +6,9 @@ import { isViewId } from '@/domain/views'
 const ViewPage = lazy(() =>
   import('@/routes/ViewPage').then((module) => ({ default: module.ViewPage })),
 )
+const NotificationsPage = lazy(() =>
+  import('@/components/NotificationsPage').then((module) => ({ default: module.NotificationsPage })),
+)
 const ProjectPage = lazy(() =>
   import('@/routes/ProjectPage').then((module) => ({ default: module.ProjectPage })),
 )
@@ -48,6 +51,14 @@ export interface ViewSearch {
   proposal?: string
   /** 选中的研究报告 id（稳定 Research 深链：`?tab=research&research=<id>`）。 */
   research?: string
+  /** 任务视图筛选条件（JSON）。 */
+  f?: string
+  /** 任务视图分组维度。 */
+  g?: string
+  /** 任务视图排序：`sortBy:direction`。 */
+  s?: string
+  /** 任务视图布局：list / board。 */
+  layout?: string
 }
 
 const rootRoute = createRootRoute({
@@ -68,6 +79,10 @@ const viewRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): ViewSearch => ({
     task: typeof search.task === 'string' ? search.task : undefined,
     tag: typeof search.tag === 'string' ? search.tag : undefined,
+    f: typeof search.f === 'string' ? search.f : undefined,
+    g: typeof search.g === 'string' ? search.g : undefined,
+    s: typeof search.s === 'string' ? search.s : undefined,
+    layout: typeof search.layout === 'string' ? search.layout : undefined,
   }),
   beforeLoad: ({ params }) => {
     if (!isViewId(params.view)) {
@@ -86,11 +101,21 @@ const projectRoute = createRoute({
     tab: typeof search.tab === 'string' ? search.tab : undefined,
     proposal: typeof search.proposal === 'string' ? search.proposal : undefined,
     research: typeof search.research === 'string' ? search.research : undefined,
+    f: typeof search.f === 'string' ? search.f : undefined,
+    g: typeof search.g === 'string' ? search.g : undefined,
+    s: typeof search.s === 'string' ? search.s : undefined,
+    layout: typeof search.layout === 'string' ? search.layout : undefined,
   }),
   component: lazyRoute(ProjectPage),
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, viewRoute, projectRoute])
+const notificationsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/notifications',
+  component: lazyRoute(NotificationsPage),
+})
+
+const routeTree = rootRoute.addChildren([indexRoute, viewRoute, projectRoute, notificationsRoute])
 
 /** 全局唯一的路由实例，`main.tsx` 与组件内的 navigate 共用。 */
 export const router = createRouter({

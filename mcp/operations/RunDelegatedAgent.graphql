@@ -1,0 +1,22 @@
+mutation RunDelegatedAgent($input: RunDelegatedAgentInput!) {
+  runDelegatedAgent(input: $input) {
+    runId
+    taskId
+    role
+    model
+    text
+    durationMs
+    memo {
+      id
+      title
+    }
+    submission {
+      id
+      hash
+    }
+    review {
+      id
+      rating
+    }
+  }
+}

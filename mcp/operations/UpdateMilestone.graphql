@@ -1,0 +1,11 @@
+mutation UpdateMilestone($input: UpdateMilestoneInput!) {
+  updateMilestone(input: $input) {
+    id
+    projectId
+    title
+    description
+    targetDate
+    order
+    version
+  }
+}

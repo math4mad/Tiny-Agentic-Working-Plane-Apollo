@@ -1,0 +1,34 @@
+query ListSavedViews($projectId: ID) {
+  savedViews(projectId: $projectId) {
+    id
+    scope
+    projectId
+    name
+    description
+    filters {
+      statuses
+      priorities
+      buckets
+      assigneeId
+      projectId
+      proposalId
+      milestoneId
+      tag
+      visibility
+      due
+      blocked
+      query
+    }
+    groupBy
+    sortBy
+    sortDirection
+    layout
+    visibleFields
+    isShared
+    pinned
+    ownerId
+    createdAt
+    updatedAt
+    version
+  }
+}

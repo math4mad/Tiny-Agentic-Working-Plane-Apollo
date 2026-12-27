@@ -1,0 +1,3 @@
+mutation DeleteSavedView($id: ID!) {
+  deleteSavedView(id: $id)
+}

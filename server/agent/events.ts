@@ -10,6 +10,7 @@
 import { publish } from '../pubsub'
 import { workspaceInfo } from '../storage'
 import { appendDurableAgentRunEvent, getLastDurableEventSeq } from './eventStore'
+import { emitAgentSessionWebhook } from './sessionWebhook'
 
 export const AGENT_RUN_EVENT = 'AGENT_RUN_EVENT'
 
@@ -147,6 +148,33 @@ export async function emitAgentRunEvent(input: AgentRunEventInput): Promise<Agen
     }
   }
   publish(AGENT_RUN_EVENT, payload)
+  // 可选出站 Agent Session webhook（best-effort；不阻断、不等待失败重试）。
+  if (
+    payload.type === 'state_changed' ||
+    payload.type === 'started' ||
+    payload.type === 'completed' ||
+    payload.type === 'failed' ||
+    payload.type === 'cancelled' ||
+    payload.type === 'approval_requested' ||
+    payload.type === 'waiting_input'
+  ) {
+    void emitAgentSessionWebhook({
+      event: 'agent:session',
+      workspaceId,
+      type: 'run_state_changed',
+      at: createdAt,
+      taskId: input.taskId,
+      delegate: null,
+      run: {
+        runId: input.runId,
+        role: input.role,
+        lifecycleState: payload.lifecycleState,
+        eventType: payload.type,
+        reason: payload.reason,
+        error: payload.error,
+      },
+    })
+  }
   return payload
 }
 

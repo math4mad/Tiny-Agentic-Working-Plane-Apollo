@@ -1,0 +1,3 @@
+mutation DeleteProjectUpdate($id: ID!) {
+  deleteProjectUpdate(id: $id)
+}

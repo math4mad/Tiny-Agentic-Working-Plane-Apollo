@@ -1,12 +1,13 @@
 /**
  * 主视图页：列表与详情，视图和选中项都由 URL 决定。
  */
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import { QuickAdd } from '@/components/QuickAdd'
 import { TaskDetail } from '@/components/TaskDetail'
 import { TaskList } from '@/components/TaskList'
+import { TaskViewBar } from '@/components/TaskViewBar'
 import { TaskFormDialog } from '@/components/project/TaskFormDialog'
 import { recordTaskClick } from '@/api/taskEngagement'
 import { VIEW_ICON_CLASS, VIEW_ICONS } from '@/components/Sidebar'
@@ -16,6 +17,12 @@ import { todayIso } from '@/domain/date'
 import { tagMeta } from '@/domain/tags'
 import type { Task } from '@/domain/task'
 import { isViewId, tasksForView, VIEW_META } from '@/domain/views'
+import {
+  applyTaskView,
+  parseTaskViewSearch,
+  serializeTaskViewSearch,
+  type TaskViewQueryState,
+} from '@/domain/savedView'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
@@ -50,11 +57,38 @@ export function ViewPage() {
   const meta = VIEW_META[view]
   const ViewIcon = VIEW_ICONS[view]
   const tag = search.tag ?? null
+  const viewState = useMemo(
+    () => parseTaskViewSearch({ f: search.f, g: search.g, s: search.s, layout: search.layout }),
+    [search.f, search.g, search.s, search.layout],
+  )
+  const hasViewParams =
+    search.f !== undefined || search.g !== undefined || search.s !== undefined || search.layout !== undefined
   const viewTasks = tasksForView(tasks, view, todayIso())
+  const filteredTasks = hasViewParams ? applyTaskView(viewTasks, viewState) : viewTasks
   const visibleTasks =
     tag === null
-      ? viewTasks
-      : viewTasks.filter((task) => task.tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
+      ? filteredTasks
+      : filteredTasks.filter((task) => task.tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
+  const allTags = useMemo(
+    () => [...new Set(tasks.flatMap((task) => task.tags))].sort((a, b) => a.localeCompare(b)),
+    [tasks],
+  )
+
+  const handleViewChange = (next: TaskViewQueryState): void => {
+    const params = new URLSearchParams(serializeTaskViewSearch(next))
+    void navigate({
+      to: '/$view',
+      params: { view },
+      search: {
+        ...(search.task !== undefined ? { task: search.task } : {}),
+        ...(search.tag !== undefined ? { tag: search.tag } : {}),
+        ...(params.get('f') !== null ? { f: params.get('f') as string } : {}),
+        ...(params.get('g') !== null ? { g: params.get('g') as string } : {}),
+        ...(params.get('s') !== null ? { s: params.get('s') as string } : {}),
+        ...(params.get('layout') !== null ? { layout: params.get('layout') as string } : {}),
+      },
+    })
+  }
   const selectedTask = search.task ? tasks.find((task) => task.id === search.task) : undefined
   const isLoading = sync.status === 'idle' || sync.status === 'loading'
   const loadError = sync.status === 'error' ? sync.error : null
@@ -68,15 +102,46 @@ export function ViewPage() {
         dispatch(todoActions.engagementUpdated({ taskId: id, engagement }))
       })
       .catch(() => undefined)
-    void navigate({ to: '/$view', params: { view }, search: { task: id, tag: search.tag } })
+    void navigate({
+      to: '/$view',
+      params: { view },
+      search: {
+        task: id,
+        ...(search.tag !== undefined ? { tag: search.tag } : {}),
+        ...(search.f !== undefined ? { f: search.f } : {}),
+        ...(search.g !== undefined ? { g: search.g } : {}),
+        ...(search.s !== undefined ? { s: search.s } : {}),
+        ...(search.layout !== undefined ? { layout: search.layout } : {}),
+      },
+    })
   }
 
   const closeTask = (): void => {
-    void navigate({ to: '/$view', params: { view }, search: { tag: search.tag } })
+    void navigate({
+      to: '/$view',
+      params: { view },
+      search: {
+        ...(search.tag !== undefined ? { tag: search.tag } : {}),
+        ...(search.f !== undefined ? { f: search.f } : {}),
+        ...(search.g !== undefined ? { g: search.g } : {}),
+        ...(search.s !== undefined ? { s: search.s } : {}),
+        ...(search.layout !== undefined ? { layout: search.layout } : {}),
+      },
+    })
   }
 
   const clearTag = (): void => {
-    void navigate({ to: '/$view', params: { view }, search: { task: search.task } })
+    void navigate({
+      to: '/$view',
+      params: { view },
+      search: {
+        ...(search.task !== undefined ? { task: search.task } : {}),
+        ...(search.f !== undefined ? { f: search.f } : {}),
+        ...(search.g !== undefined ? { g: search.g } : {}),
+        ...(search.s !== undefined ? { s: search.s } : {}),
+        ...(search.layout !== undefined ? { layout: search.layout } : {}),
+      },
+    })
   }
 
   return (
@@ -97,9 +162,16 @@ export function ViewPage() {
               {t('{{n}} 项', { n: visibleTasks.length })}
             </span>
           </header>
-          <p className="pt-0.5 pb-5 text-[12.5px] text-muted-foreground">
+          <p className="pt-0.5 pb-2 text-[12.5px] text-muted-foreground">
             {tText(meta.description)}
           </p>
+
+          <TaskViewBar
+            state={viewState}
+            onChange={handleViewChange}
+            tags={allTags}
+            className="mb-3"
+          />
 
           {tag !== null && (
             <div className="mb-3 flex items-center gap-1.5">
@@ -149,6 +221,7 @@ export function ViewPage() {
               onAddChild={setChildParentTask}
               expandedStackIds={expandedTaskStacks}
               onToggleStack={toggleTaskStack}
+              groupBy={hasViewParams ? viewState.groupBy : undefined}
             />
           )}
         </div>

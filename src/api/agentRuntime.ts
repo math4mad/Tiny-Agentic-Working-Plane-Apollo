@@ -15,7 +15,9 @@ import {
   CANCEL_AGENT_RUN_MUTATION,
   RETRY_AGENT_RUN_MUTATION,
   RUN_AGENT_MUTATION,
+  RUN_DELEGATED_AGENT_MUTATION,
   RUN_TEAM_PIPELINE_MUTATION,
+  TASK_AGENT_SESSION_QUERY,
 } from '@/apollo/agentRuntimeGraphql'
 import type {
   AgentRoleInfo,
@@ -201,5 +203,41 @@ export async function retryAgentRun(
   })
   const run = result.data?.retryAgentRun
   if (!run) throw new Error('重试 Agent 运行失败：服务端未返回结果')
+  return run
+}
+
+export interface TaskAgentSessionData {
+  taskId: string
+  state: 'idle' | 'active' | 'waiting_input' | 'completed' | 'failed' | 'cancelled' | string
+  activeRunId: string | null
+  delegate: { kind: 'agent' | 'expert'; id: string; name: string; modelId: string | null } | null
+  latestRun: AgentRunRecord | null
+  runs: AgentRunRecord[]
+}
+
+/** 读取任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表）。 */
+export async function fetchTaskAgentSession(taskId: string): Promise<TaskAgentSessionData | null> {
+  const result = await apolloClient.query<{ taskAgentSession: TaskAgentSessionData }>({
+    query: TASK_AGENT_SESSION_QUERY,
+    variables: { taskId },
+    fetchPolicy: 'network-only',
+  })
+  return result.data?.taskAgentSession ?? null
+}
+
+/** 运行当前任务被委派的专家 Agent。 */
+export async function runDelegatedAgent(
+  taskId: string,
+  extraInstructions?: string | null,
+): Promise<AgentRunResult> {
+  const result = await apolloClient.mutate<
+    { runDelegatedAgent: AgentRunResult },
+    { input: { taskId: string; extraInstructions?: string | null } }
+  >({
+    mutation: RUN_DELEGATED_AGENT_MUTATION,
+    variables: { input: { taskId, extraInstructions: extraInstructions ?? null } },
+  })
+  const run = result.data?.runDelegatedAgent
+  if (!run) throw new Error('运行委派 Agent 失败：服务端未返回结果')
   return run
 }

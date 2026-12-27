@@ -1,0 +1,18 @@
+query Inbox($filter: InboxFilterInput) {
+  inbox(filter: $filter) {
+    id
+    kind
+    priority
+    title
+    summary
+    taskId
+    activityId
+    runId
+    projectId
+    actorKind
+    actorName
+    createdAt
+    readAt
+    snoozedUntil
+  }
+}

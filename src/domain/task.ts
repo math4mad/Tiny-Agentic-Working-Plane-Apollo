@@ -72,6 +72,17 @@ export function normalizeTaskEngagement(raw: unknown): TaskEngagement {
  * 两者分开后，视图归类（见 `views.ts`）就是纯函数，便于后续接入 Agent 工作流。
  * `projectId` 把任务挂到项目主页与看板，`priority` 用于排序与视觉强调。
  */
+/** 被委派的执行者类型：工作区 Agent Token 或持久化专家（Expert）。 */
+export type TaskDelegateKind = 'agent' | 'expert'
+
+/** 任务级委派对象；与 Human 负责人 assigneeId 分离，不改变任务所有权。 */
+export interface TaskDelegate {
+  kind: TaskDelegateKind
+  id: string
+  name: string
+  modelId: string | null
+}
+
 export interface Task {
   id: TaskId
   title: string
@@ -84,6 +95,10 @@ export interface Task {
   proposalId: string | null
   /** 父任务（关联卡片 / 子卡挂靠的上级卡片）id；顶层卡片为 null。 */
   parentId: TaskId | null
+  /** 所属里程碑 id（同项目）；无里程碑为 null。 */
+  milestoneId: string | null
+  /** 被委派的 Agent / 专家；与 Human 负责人 assigneeId 分离。 */
+  delegate: TaskDelegate | null
   dueDate: IsoDate | null
   tags: string[]
   /** 是否置顶：置顶任务排在同一状态分组的最前，参照 Tiny-Todo 的 Pin to top。 */
@@ -129,6 +144,10 @@ export interface TaskDraft {
   proposalId?: string | null
   /** 关联到已有任务卡作为子卡：父任务 id（可选）。 */
   parentId?: TaskId | null
+  /** 所属里程碑 id（可选）。 */
+  milestoneId?: string | null
+  /** 被委派的 Agent / 专家（可选）。 */
+  delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
   tags?: string[]
   pinned?: boolean
@@ -151,6 +170,10 @@ export interface TaskPatch {
   proposalId?: string | null
   /** 变更父任务（关联卡片）；传 null 可解除关联。 */
   parentId?: TaskId | null
+  /** 变更里程碑；传 null 可解除关联。 */
+  milestoneId?: string | null
+  /** 变更委派；传 null 可取消委派。 */
+  delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
   tags?: string[]
   pinned?: boolean
@@ -159,6 +182,27 @@ export interface TaskPatch {
   blockedBy?: TaskId[]
   visibility?: TaskVisibility
   visibleUserIds?: string[]
+}
+
+/** 归一化委派对象；缺失或非法返回 null。 */
+export function normalizeTaskDelegate(raw: unknown): TaskDelegate | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const item = raw as Record<string, unknown>
+  if (
+    (item.kind !== 'agent' && item.kind !== 'expert') ||
+    typeof item.id !== 'string' ||
+    item.id.trim().length === 0 ||
+    typeof item.name !== 'string' ||
+    item.name.trim().length === 0
+  ) {
+    return null
+  }
+  return {
+    kind: item.kind,
+    id: item.id.trim(),
+    name: item.name.trim(),
+    modelId: typeof item.modelId === 'string' && item.modelId.length > 0 ? item.modelId : null,
+  }
 }
 
 /** 用草稿和当前时间构造一个完整任务；这是唯一允许创建 Task 字面量的地方。 */
@@ -183,6 +227,11 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
       draft.parentId !== id
         ? draft.parentId
         : null,
+    milestoneId:
+      typeof draft.milestoneId === 'string' && draft.milestoneId.length > 0
+        ? draft.milestoneId
+        : null,
+    delegate: normalizeTaskDelegate(draft.delegate),
     // Pending 暂缓任务不安排日期：统一在领域层归一化，外部 API / MCP 写入同样生效。
     dueDate: bucket === 'pending' ? null : (draft.dueDate ?? null),
     tags: draft.tags ?? [],
@@ -233,6 +282,15 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
       patch.parentId !== task.id
         ? patch.parentId
         : null
+  }
+  if (patch.milestoneId !== undefined) {
+    next.milestoneId =
+      typeof patch.milestoneId === 'string' && patch.milestoneId.length > 0
+        ? patch.milestoneId
+        : null
+  }
+  if (patch.delegate !== undefined) {
+    next.delegate = normalizeTaskDelegate(patch.delegate)
   }
   if (patch.blockedBy !== undefined) {
     next.blockedBy = [...new Set(patch.blockedBy.filter((dep) => typeof dep === 'string' && dep.length > 0 && dep !== task.id))]
@@ -314,6 +372,11 @@ export function normalizeTask(task: Task): Task {
       task.parentId !== task.id
         ? task.parentId
         : null,
+    milestoneId:
+      typeof task.milestoneId === 'string' && task.milestoneId.length > 0
+        ? task.milestoneId
+        : null,
+    delegate: normalizeTaskDelegate(task.delegate),
     pinned: task.pinned === true,
     team: normalizeTeam(task.team),
     assigneeId: typeof task.assigneeId === 'string' ? task.assigneeId : null,

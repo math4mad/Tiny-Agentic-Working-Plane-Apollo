@@ -16,6 +16,10 @@
 - **专家与助手**：工作区级持久化 Assistant 配置（`<dataDir>/experts.json`，只收窄基础角色工具 / 审批 / 模型 allowlist）、owner/admin 编辑与 member 只读、审计、6 个静态助手市场模板、模型静态检查；`runAgent / runPlanAgent / runTeamPipeline` 与 Chat 支持可选 `expertId` 并在运行记录中保留 `expertId / expertName`；入口在「设置 → 专家与助手」
 - **长期记忆与规则**：工作区共享 / 专家私有 Notes（`<dataDir>/agent-memory.json`：Background / Lessons / Done / 常驻规则），带来源 URI、启停与预算注入（`read_memory / search_memory` + 关键词检索）、任务完成自动追加 Done、权限矩阵与 GraphQL/MCP；入口在「设置 → 记忆与规则」与专家卡片「笔记」
 - **上下文链接与反链**：全实体稳定 `workingplane://` URI 与 Web 深链；自动提取 Task notes / Memo / Review / Research / Stage / Proposal / Expert / Memory 与字段引用到可重建 `<dataDir>/context-links.json`；出链/反链 GraphQL/MCP 查询（private 权限过滤 + 悬空提示）、ContextMap 关系与 Agent 一跳相关上下文；Task / Proposal / Research / Memo & Review 详情展示「引用与反链」面板
+- **自定义保存视图（Saved Views）**：保存筛选/分组/排序/展示配置为项目或个人/共享视图（GraphQL `savedViews` / `createSavedView` / `updateSavedView` / `deleteSavedView` + MCP），过滤状态进 URL 可分享；内置筛选/分组/排序纯函数（`src/domain/savedView.ts`）。
+- **项目里程碑与健康更新**：项目 Milestones（任务 `milestoneId` 关联、实时进度）与 Project Updates（健康度 `on_track / at_risk / off_track` + Markdown）；GraphQL/MCP 全覆盖，项目 Overview 与 Timeline 展示。
+- **Inbox 通知中心**：Human 用户级通知（任务分配 / 状态 / 待评审 / 新协作记录 / Agent 运行等待或失败），支持订阅任务、已读/未读、稍后提醒与 `inboxChanged` 实时订阅；`<dataDir>/inbox.json`，用户与 private 任务可见性隔离。
+- **任务级 Agent 委派与会话时间线**：Task `delegate`（工作区 Agent 或专家，与 Human 负责人 `assigneeId` 分离）、`taskAgentSession`、`runDelegatedAgent`（委派专家运行）、任务详情会话面板；可选 `WORKING_PLANE_AGENT_SESSION_WEBHOOK_URLS` 出站 webhook。
 - **部署**：单端口托管前端静态文件 + GraphQL HTTP + WebSocket；提供 Dockerfile 与部署文档
 
 ## 快速开始（开发）

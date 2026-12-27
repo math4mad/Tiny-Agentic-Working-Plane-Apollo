@@ -1,0 +1,13 @@
+query ListProjectUpdates($projectId: ID!) {
+  projectUpdates(projectId: $projectId) {
+    id
+    projectId
+    health
+    body
+    authorId
+    authorName
+    createdAt
+    updatedAt
+    version
+  }
+}

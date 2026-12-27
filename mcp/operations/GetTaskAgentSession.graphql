@@ -1,0 +1,30 @@
+query GetTaskAgentSession($taskId: ID!) {
+  taskAgentSession(taskId: $taskId) {
+    taskId
+    state
+    activeRunId
+    delegate {
+      kind
+      id
+      name
+      modelId
+    }
+    latestRun {
+      runId
+      role
+      model
+      lifecycleState
+      startedAt
+      endedAt
+      errorSummary
+    }
+    runs {
+      runId
+      role
+      model
+      lifecycleState
+      startedAt
+      endedAt
+    }
+  }
+}

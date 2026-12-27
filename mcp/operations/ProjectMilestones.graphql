@@ -1,0 +1,21 @@
+query ProjectMilestones($projectId: ID!) {
+  projectMilestones(projectId: $projectId) {
+    id
+    projectId
+    title
+    description
+    targetDate
+    order
+    createdAt
+    updatedAt
+    version
+    progress {
+      total
+      todo
+      inProgress
+      review
+      done
+      percent
+    }
+  }
+}

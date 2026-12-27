@@ -36,6 +36,7 @@ import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { addMemo, addSubmission } from '@/api/activity'
 import { fetchProposals } from '@/api/proposals'
+import { fetchProjectMilestones } from '@/api/milestones'
 import { createTask, updateTask } from '@/api/tasks'
 import { useT } from '@/i18n'
 import { addDays, formatDueDate, todayIso } from '@/domain/date'
@@ -44,6 +45,7 @@ import {
   type Actor,
 } from '@/domain/activity'
 import type { Proposal } from '@/domain/proposal'
+import type { Milestone } from '@/domain/milestone'
 import type { TaskTemplate } from '@/domain/taskTemplates'
 import type { Task, TaskBucket, TaskPriority, TaskStatus } from '@/domain/task'
 import { parseTags } from '@/domain/validation'
@@ -108,7 +110,9 @@ export function TaskFormDialog({
     task?.projectId ?? parentTask?.projectId ?? defaultProjectId ?? projects[0]?.id ?? '',
   )
   const [proposalId, setProposalId] = useState(task?.proposalId ?? parentTask?.proposalId ?? '')
+  const [milestoneId, setMilestoneId] = useState(task?.milestoneId ?? parentTask?.milestoneId ?? '')
   const [proposals, setProposals] = useState<Proposal[]>([])
+  const [milestones, setMilestones] = useState<Milestone[]>([])
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? inheritedStatus)
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? parentTask?.priority ?? template?.defaultPriority ?? 'medium',
@@ -143,6 +147,22 @@ export function TaskFormDialog({
     }
   }, [projectId])
 
+  useEffect(() => {
+    let alive = true
+    if (projectId === '') {
+      setMilestones([])
+      return
+    }
+    void fetchProjectMilestones(projectId)
+      .then((items) => {
+        if (alive) setMilestones(items)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [projectId])
+
   const parsedTags = parseTags(tagsText)
   const project = projects.find((item) => item.id === projectId)
   const effectiveDueDate = bucket === 'pending' || dueDate === '' ? null : dueDate
@@ -168,6 +188,7 @@ export function TaskFormDialog({
           notes,
           projectId: projectId === '' ? null : projectId,
           proposalId: proposalId === '' ? null : proposalId,
+          milestoneId: milestoneId === '' ? null : milestoneId,
           status,
           priority,
           bucket,
@@ -185,6 +206,7 @@ export function TaskFormDialog({
         notes,
         projectId: projectId === '' ? null : projectId,
         proposalId: proposalId === '' ? null : proposalId,
+        milestoneId: milestoneId === '' ? null : milestoneId,
         parentId: parentTask?.id ?? null,
         bucket,
         priority,
@@ -450,6 +472,25 @@ export function TaskFormDialog({
                   </SelectControl>
                 </label>
 
+                <label className="col-span-2 flex flex-col gap-1.5">
+                  <span className="text-[10.5px] font-medium text-muted-foreground">
+                    {tText('里程碑')}
+                  </span>
+                  <SelectControl
+                    value={milestoneId}
+                    onChange={setMilestoneId}
+                    ariaLabel={tText('里程碑')}
+                    leading={<Flag className="size-3.5 text-muted-foreground" />}
+                  >
+                    <option value="">{tText('无里程碑')}</option>
+                    {milestones.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </SelectControl>
+                </label>
+
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[10.5px] font-medium text-muted-foreground">
                     {t('状态')}
@@ -700,6 +741,22 @@ export function TaskFormDialog({
                 >
                   <option value="">{t('无提案')}</option>
                   {proposals.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-[10.5px] text-muted-foreground">
+                {tText('里程碑')}
+                <select
+                  value={milestoneId}
+                  onChange={(event) => setMilestoneId(event.target.value)}
+                  className={selectClass}
+                  aria-label={tText('里程碑')}
+                >
+                  <option value="">{tText('无里程碑')}</option>
+                  {milestones.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.title}
                     </option>

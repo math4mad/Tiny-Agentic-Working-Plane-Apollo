@@ -10,6 +10,8 @@ import { groupIntoStacks, type CardStack as CardStackData } from '@/domain/cardS
 import { formatDueDate } from '@/domain/date'
 import type { Task } from '@/domain/task'
 import { groupTasksByDueDate, VIEW_META, type ViewId } from '@/domain/views'
+import { groupTasksForView, type SavedViewGroupBy } from '@/domain/savedView'
+import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
 import { useAppDispatch } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
 
@@ -24,6 +26,8 @@ export interface TaskListProps {
   /** 受控的卡片堆展开集合（按顶层父卡 id）；不传时组件内部维护。 */
   expandedStackIds?: ReadonlySet<string>
   onToggleStack?: (rootId: string, next: boolean) => void
+  /** 自定义分组维度（来自保存视图 / URL）；未传时保持原有视图分组。 */
+  groupBy?: SavedViewGroupBy
 }
 
 /** 主视图的任务列表；「计划」视图按到期日分组展示。 */
@@ -35,6 +39,7 @@ export function TaskList({
   onAddChild,
   expandedStackIds,
   onToggleStack,
+  groupBy,
 }: TaskListProps) {
   const { lang, t, tText } = useT()
   const dispatch = useAppDispatch()
@@ -99,16 +104,41 @@ export function TaskList({
     )
   }
 
-  const groups = view === 'upcoming' ? groupTasksByDueDate(tasks) : [{ date: null, tasks }]
+  const groupHeading = (key: string): string => {
+    if (groupBy === 'status') return tText(STATUS_META[key as keyof typeof STATUS_META]?.label ?? key)
+    if (groupBy === 'priority') return tText(PRIORITY_META[key as keyof typeof PRIORITY_META]?.label ?? key)
+    if (groupBy === 'bucket') return tText(VIEW_META[key as ViewId]?.label ?? key)
+    if (groupBy === 'assignee') return key === 'unassigned' ? tText('未分配') : key
+    if (groupBy === 'project') return key === 'none' ? tText('无项目') : key
+    if (groupBy === 'proposal') return key === 'none' ? tText('无提案') : key
+    if (groupBy === 'milestone') return key === 'none' ? tText('无里程碑') : key
+    return key
+  }
+  const groups =
+    view === 'upcoming'
+      ? groupTasksByDueDate(tasks).map((group) => ({ date: group.date, key: group.date ?? 'all', tasks: group.tasks }))
+      : groupBy !== undefined
+        ? groupTasksForView(tasks, groupBy).map((group) => ({
+            date: null as string | null,
+            key: group.key,
+            tasks: group.tasks,
+          }))
+        : [{ date: null as string | null, key: 'all', tasks }]
 
   return (
     <ScrollArea className="min-h-0 flex-1">
       <div className="flex flex-col gap-4 py-1">
         {groups.map((group) => (
-          <section key={group.date ?? 'all'}>
+          <section key={group.key}>
             {view === 'upcoming' && group.date !== null && (
               <h2 className="px-3 pb-1 text-[11px] font-medium tracking-[0.04em] text-muted-foreground/80">
                 {formatDueDate(group.date, new Date(), lang)}
+              </h2>
+            )}
+            {view !== 'upcoming' && groupBy !== undefined && groupBy !== 'none' && (
+              <h2 className="flex items-center gap-1.5 px-3 pb-1 text-[11px] font-medium tracking-[0.04em] text-muted-foreground/80">
+                {groupHeading(group.key)}
+                <span className="tabular-nums opacity-70">{group.tasks.length}</span>
               </h2>
             )}
             <div className="flex flex-col">

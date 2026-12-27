@@ -236,3 +236,37 @@ export const AGENT_RUN_EVENT_SUBSCRIPTION = gql`
     }
   }
 `
+
+/** 任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表）。 */
+export const TASK_AGENT_SESSION_QUERY = gql`
+  ${AGENT_RUN_RECORD_FIELDS}
+  query TaskAgentSession($taskId: ID!) {
+    taskAgentSession(taskId: $taskId) {
+      taskId
+      state
+      activeRunId
+      delegate {
+        kind
+        id
+        name
+        modelId
+      }
+      latestRun {
+        ...AgentRunRecordFields
+      }
+      runs {
+        ...AgentRunRecordFields
+      }
+    }
+  }
+`
+
+/** 运行当前任务被委派的专家 Agent。 */
+export const RUN_DELEGATED_AGENT_MUTATION = gql`
+  ${AGENT_RUN_RESULT_FIELDS}
+  mutation RunDelegatedAgent($input: RunDelegatedAgentInput!) {
+    runDelegatedAgent(input: $input) {
+      ...AgentRunResultFields
+    }
+  }
+`

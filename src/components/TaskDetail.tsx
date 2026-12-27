@@ -28,8 +28,10 @@ import {
   X,
 } from 'lucide-react'
 import { AGENTS_QUERY } from '@/apollo/agentsGraphql'
+import { EXPERTS_QUERY } from '@/apollo/expertsGraphql'
 import { ME_QUERY, USERS_QUERY } from '@/apollo/authGraphql'
 import { fetchProposals } from '@/api/proposals'
+import { fetchProjectMilestones } from '@/api/milestones'
 import { recordTaskRead } from '@/api/taskEngagement'
 import { claimTask, releaseTask } from '@/api/tasks'
 import { AddLinkedIcon } from '@/components/AddLinkedIcon'
@@ -39,6 +41,7 @@ import { TaskNotesField } from '@/components/task-detail/TaskNotesField'
 import { TaskPriorityField } from '@/components/task-detail/TaskPriorityField'
 import { TaskTagsField } from '@/components/task-detail/TaskTagsField'
 import { TaskTeamField } from '@/components/task-detail/TaskTeamField'
+import { TaskAgentPanel } from '@/components/task-detail/TaskAgentPanel'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -55,6 +58,8 @@ import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useT } from '@/i18n'
 import type { Proposal } from '@/domain/proposal'
+import type { Milestone } from '@/domain/milestone'
+import type { Expert } from '@/domain/expert'
 import type { Task, TaskBucket, TaskPatch, TaskStatus } from '@/domain/task'
 import { VIEW_META } from '@/domain/views'
 import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
@@ -111,6 +116,7 @@ export function TaskDetail({
   const [error, setError] = useState<string | null>(null)
   const [claimBusy, setClaimBusy] = useState(false)
   const [proposals, setProposals] = useState<Proposal[]>([])
+  const [milestones, setMilestones] = useState<Milestone[]>([])
   const dispatch = useAppDispatch()
   const projects = useAppSelector(selectProjects)
   const allTasks = useAppSelector(selectAllTasks)
@@ -124,8 +130,12 @@ export function TaskDetail({
   const { data: agentsData } = useQuery<{
     agents: Array<{ id: string; name: string; modelId: string | null }>
   }>(AGENTS_QUERY, { fetchPolicy: 'cache-first' })
+  const { data: expertsData } = useQuery<{ experts: Expert[] }>(EXPERTS_QUERY, {
+    fetchPolicy: 'cache-first',
+  })
   const users = usersData?.users ?? []
   const agents = agentsData?.agents ?? []
+  const experts = expertsData?.experts ?? []
   const me = meData?.me ?? null
   const completed = task.status === 'completed'
   const project = projects.find((candidate) => candidate.id === task.projectId) ?? null
@@ -148,6 +158,23 @@ export function TaskDetail({
     void fetchProposals(task.projectId ?? undefined)
       .then((items) => {
         if (alive) setProposals(items)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [task.projectId])
+
+  useEffect(() => {
+    let alive = true
+    const projectId = task.projectId
+    if (projectId === null) {
+      setMilestones([])
+      return
+    }
+    void fetchProjectMilestones(projectId)
+      .then((items) => {
+        if (alive) setMilestones(items)
       })
       .catch(() => undefined)
     return () => {
@@ -408,6 +435,38 @@ export function TaskDetail({
             </div>
 
             <div className="flex h-9 items-center gap-2 px-2.5">
+              <FieldLabel icon={Flag}>{tText('里程碑')}</FieldLabel>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className={triggerClass}>
+                    <span className="truncate">
+                      {task.milestoneId !== null
+                        ? (milestones.find((item) => item.id === task.milestoneId)?.title ?? tText('里程碑'))
+                        : tText('无里程碑')}
+                    </span>
+                    <ChevronDown className="size-3.5 shrink-0 text-muted-foreground/60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel>{tText('所属里程碑')}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={task.milestoneId ?? 'none'}
+                    onValueChange={(value) =>
+                      update({ milestoneId: value === 'none' ? null : value })
+                    }
+                  >
+                    <DropdownMenuRadioItem value="none">{tText('无里程碑')}</DropdownMenuRadioItem>
+                    {milestones.map((milestone) => (
+                      <DropdownMenuRadioItem key={milestone.id} value={milestone.id}>
+                        {milestone.title}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            <div className="flex h-9 items-center gap-2 px-2.5">
               <FieldLabel icon={CircleDot}>{t('状态')}</FieldLabel>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -614,6 +673,8 @@ export function TaskDetail({
               </span>
             </div>
           </div>
+
+          <TaskAgentPanel task={task} agents={agents} experts={experts} onUpdate={update} />
 
           {/* 关联卡片：上级卡片 + 子卡列表；支持从详情继续追加子卡。 */}
           <div className="mx-1.5 mt-3 rounded-lg border border-border/70 bg-background/35 p-2.5">
