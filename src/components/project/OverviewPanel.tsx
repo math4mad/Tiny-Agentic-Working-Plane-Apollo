@@ -33,7 +33,7 @@ import {
 } from '@/lib/taskMeta'
 import { tagMeta } from '@/domain/tags'
 import type { Task, TaskPriority, TaskStatus } from '@/domain/task'
-import type { Project } from '@/domain/workspace'
+import { summarizeProject, type Project } from '@/domain/workspace'
 import type { ReadmeResult } from '@/shared/repoApi'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
@@ -42,13 +42,31 @@ import { workspaceActions } from '@/store/workspaceSlice'
 
 const CARD_CLASS = 'flex min-w-0 flex-col rounded-2xl border border-border/70 bg-card/85 p-4 shadow-xs'
 
-const STATUS_ORDER: TaskStatus[] = ['open', 'in_progress', 'review', 'completed']
-/** 与 STATUS_META 对应的图表颜色（用于 conic-gradient 环形图）。 */
-const STATUS_CHART_COLORS: Record<TaskStatus, string> = {
+/**
+ * 状态概述的展示分类：除四项任务状态外，把未完成且归属 Pending 暂缓的任务单独拆出，
+ * 与项目头部统计（summarizeProject）保持一致，避免 Pending 被混入「待办」。
+ */
+type OverviewStatusKey = TaskStatus | 'pending'
+
+const STATUS_ORDER: OverviewStatusKey[] = [
+  'open',
+  'in_progress',
+  'review',
+  'pending',
+  'completed',
+]
+/** 与 STATUS_META（及 Pending 徽标 token）对应的图表颜色（用于 conic-gradient 环形图）。 */
+const STATUS_CHART_COLORS: Record<OverviewStatusKey, string> = {
   open: '#3b82f6',
   in_progress: '#0ea5e9',
   review: '#8b5cf6',
+  pending: 'var(--color-list-pending)',
   completed: '#10b981',
+}
+
+/** 判断任务是否应展示为 Pending 暂缓（已完成的任务仍按「已完成」归类）。 */
+function isPendingTask(task: Pick<Task, 'bucket' | 'status'>): boolean {
+  return task.bucket === 'pending' && task.status !== 'completed'
 }
 const PRIORITY_ORDER: TaskPriority[] = ['high', 'medium', 'low']
 
@@ -160,17 +178,28 @@ export function OverviewPanel({ project, onSwitchTab, onOpenTask }: OverviewPane
   ]
 
   // —— 状态概述（环形图）——
-  const statusCounts = useMemo(() => {
-    const counts: Record<TaskStatus, number> = {
-      open: 0,
-      in_progress: 0,
-      review: 0,
-      completed: 0,
-    }
-    for (const task of projectTasks) counts[task.status] += 1
-    return counts
-  }, [projectTasks])
-  const totalTasks = projectTasks.length
+  const summary = useMemo(() => summarizeProject(projectTasks), [projectTasks])
+  const statusCounts = useMemo<Record<OverviewStatusKey, number>>(
+    () => ({
+      open: summary.todo,
+      in_progress: summary.inProgress,
+      review: summary.review,
+      pending: summary.pending,
+      completed: summary.done,
+    }),
+    [summary],
+  )
+  const statusLabel = useCallback(
+    (status: OverviewStatusKey): string =>
+      status === 'pending' ? t('Pending 暂缓') : tText(STATUS_META[status].label),
+    [t, tText],
+  )
+  const taskStatusLabel = useCallback(
+    (task: Task): string =>
+      isPendingTask(task) ? t('Pending 暂缓') : tText(STATUS_META[task.status].label),
+    [t, tText],
+  )
+  const totalTasks = summary.total
   const donutGradient = useMemo(() => {
     if (totalTasks === 0) return null
     let cursor = 0
@@ -378,7 +407,7 @@ export function OverviewPanel({ project, onSwitchTab, onOpenTask }: OverviewPane
                       style={{ backgroundColor: STATUS_CHART_COLORS[status] }}
                     />
                     <span>
-                      {tText(STATUS_META[status].label)}:{' '}
+                      {statusLabel(status)}:{' '}
                       <span className="font-medium text-foreground tabular-nums">
                         {statusCounts[status]}
                       </span>
@@ -445,9 +474,14 @@ export function OverviewPanel({ project, onSwitchTab, onOpenTask }: OverviewPane
                               </button>
                               <Badge
                                 variant="outline"
-                                className="h-4.5 rounded-md border-border/80 px-1.5 text-[10px] font-normal text-muted-foreground"
+                                className={cn(
+                                  'h-4.5 rounded-md px-1.5 text-[10px] font-normal',
+                                  isPendingTask(event.task)
+                                    ? 'border-list-pending/30 text-list-pending'
+                                    : 'border-border/80 text-muted-foreground',
+                                )}
                               >
-                                {tText(STATUS_META[event.task.status].label)}
+                                {taskStatusLabel(event.task)}
                               </Badge>
                             </p>
                             <p className="text-[10.5px] text-muted-foreground/70">
