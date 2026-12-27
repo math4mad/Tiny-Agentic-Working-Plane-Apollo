@@ -1,0 +1,8 @@
+# Neutralinojs binaries (run `neu update` to download) and build outputs
+/bin
+/dist
+/.tmp
+/.storage
+/node_modules
+/resources/js/neutralino.d.ts
+*.log
