@@ -20,7 +20,7 @@
 - [Docs index](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/README.md): index of all project docs and repository-only references.
 - [Apollo MCP Server README](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md): config, full MCP tool table, scopes and security limits.
 - [Agent Skill file](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/skills/working-plane/SKILL.md): copy-pasteable skill for external agents using Apollo MCP Server tools or GraphQL.
-- [TypeDoc API](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html): generated API reference for `src/` (domain models, server/frontend modules).
+- [TypeDoc API](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html): generated API reference for `src/` and `server/` (domain models, server/frontend modules).
 
 ## Core concepts
 
@@ -52,7 +52,7 @@
 - [docs/README.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/README.md) — docs index and repository-only references.
 - [README.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/README.md) — features, quick start, production build, Apollo MCP Server, docs index, project site build.
 - [workflow.html](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html) — offline-printable workflow diagrams and comparison tables.
-- [api/index.html](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html) — TypeDoc API reference generated from `src/`.
+- [api/index.html](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html) — TypeDoc API reference generated from `src/` and `server/`.
 
 ## Agent workflows (summary; details in docs/agent-guide.md and skills/working-plane/SKILL.md)
 
@@ -126,7 +126,7 @@ pnpm dev             # frontend: http://127.0.0.1:5173
 pnpm check           # typecheck + lint + vitest + check:runtime
 pnpm build           # dist/ (web) + dist-server/index.mjs (server bundle)
 pnpm start           # single port http://127.0.0.1:4000/
-pnpm run docs        # TypeDoc -> docs/api (note: pnpm docs is intercepted by pnpm itself)
+pnpm run docs        # TypeDoc（src/ + server/）-> docs/api（注意 pnpm docs 会被 pnpm 内置命令拦截，需用 pnpm run docs）
 pnpm site:typecheck  # site TypeScript check
 pnpm site:build      # pnpm run docs + site typecheck + Vite build -> site/dist
 pnpm site:preview    # preview site/dist: http://localhost:4180

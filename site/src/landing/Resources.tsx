@@ -28,7 +28,7 @@ const RESOURCES = [
   {
     icon: Braces,
     title: 'TypeDoc API 文档',
-    desc: '由 TypeDoc 从 src/ 的源码与 JSDoc 生成，随站点一起发布，覆盖领域模型、服务端与前端模块。',
+    desc: '由 TypeDoc 从 src/ 与 server/ 的源码与 JSDoc 生成，随站点一起发布，覆盖领域模型、服务端与前端模块。',
     href: './api/index.html',
     linkLabel: '打开 API 文档',
     local: true,
