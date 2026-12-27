@@ -14,6 +14,7 @@ const LINKS: NavLink[] = [
   { label: '功能', href: './index.html#features' },
   { label: '界面', href: './index.html#showcase' },
   { label: '快速开始', href: './index.html#quickstart' },
+  { label: 'Desktop APP', href: './index.html#desktop' },
   { label: 'API 文档', href: './api/index.html' },
 ]
 

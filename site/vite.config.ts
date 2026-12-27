@@ -55,6 +55,15 @@ function publishDocs(): Plugin {
         }
       }
 
+      // 桌面 APP 说明作为稳定 Markdown 直链随站点发布，供主页 Desktop APP 区块引用。
+      const appReadme = path.join(REPO_ROOT, 'app/README.md')
+      if (!existsSync(appReadme)) {
+        throw new Error('app/README.md 不存在：站点 Desktop APP 区块链接了 ./app/README.md，请补全桌面端说明')
+      }
+      const appOut = path.join(outDir, 'app')
+      mkdirSync(appOut, { recursive: true })
+      cpSync(appReadme, path.join(appOut, 'README.md'))
+
       // GitHub Pages 默认走 Jekyll，忽略以下划线开头的资源目录
       writeFileSync(path.join(outDir, '.nojekyll'), '')
     },

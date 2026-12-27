@@ -5,6 +5,7 @@ import { Workflow } from './Workflow'
 import { Features } from './Features'
 import { Showcase } from './Showcase'
 import { QuickStart } from './QuickStart'
+import { DesktopApp } from './DesktopApp'
 import { Resources } from './Resources'
 
 /** 项目主页：落地页各区块按叙事顺序组合。 */
@@ -18,6 +19,7 @@ export function Landing() {
         <Features />
         <Showcase />
         <QuickStart />
+        <DesktopApp />
         <Resources />
       </main>
       <Footer />
