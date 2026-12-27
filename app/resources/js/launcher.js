@@ -75,7 +75,7 @@
     try {
       var data = await Neutralino.storage.getData(STORAGE_KEY)
       if (typeof data === 'string' && data.trim().length > 0) return data.trim()
-    } catch (_) {
+    } catch {
       /* 首次打开没有记录，或 storage 不可用 */
     }
     return null

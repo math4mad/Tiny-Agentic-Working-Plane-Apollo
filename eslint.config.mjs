@@ -12,6 +12,11 @@ export default tseslint.config(
       'dist/**',
       'dist-server/**',
       'site/dist/**',
+      'app/bin/**',
+      'app/dist/**',
+      'app/.tmp/**',
+      'app/resources/js/neutralino.js',
+      'app/resources/js/neutralino.d.ts',
       '.agentworkingplane/**',
       'docs/**',
       'workspaces/**',
@@ -36,6 +41,17 @@ export default tseslint.config(
       'react-hooks/refs': 'off',
       'react-hooks/purity': 'off',
       'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
+    // 桌面壳的启动页 / 兜底页脚本是浏览器环境的独立 JS，不是打包产物。
+    files: ['app/resources/js/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        Neutralino: 'readonly',
+        NL_WORKING_PLANE_DEFAULT_URL: 'readonly',
+      },
     },
   },
   {

@@ -73,7 +73,7 @@
         })
       }
       document.body.style.cssText = 'margin:0'
-    } catch (_) {
+    } catch {
       /* 兜底页失败时保持原页面 */
     }
   }
