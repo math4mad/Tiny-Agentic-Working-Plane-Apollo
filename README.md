@@ -83,19 +83,20 @@ pnpm start           # 单端口 http://127.0.0.1:4000/ （可用 HOST/PORT 覆�
 
 ## 桌面 APP（Neutralinojs 壳，可选）
 
-按调研报告 [research-web-app-packaging-neutralino.md](./.agentworkingplane/Research/research-web-app-packaging-neutralino.md) 的路线 A 实现：`app/` 目录提供轻量 Neutralinojs 桌面壳，直接加载 Working Plane 服务端 HTTPS 地址（默认现有 Tailscale 入口，可改 `app/neutralino.config.json` 的 `url`），`enableServer: false`、`enableNativeAPI: false`；前端与服务端零改动，数据与多用户协作仍在服务端。
+按调研报告 [research-web-app-packaging-neutralino.md](./.agentworkingplane/Research/research-web-app-packaging-neutralino.md) 的路线 A 实现：`app/` 目录提供轻量 Neutralinojs 桌面壳。首次打开在本地启动页输入（或确认默认的）Tailscale 链接和端口，保存后跳转远程 Working Plane 服务端页面；再次打开自动读取已保存地址连接，地址或端口不可达时回到启动页重新填写。远程页面被框架禁止调用 native API，启动页仅放行 `storage.getData / storage.setData / net.request` 最小白名单；前端与服务端零改动，数据与多用户协作仍在服务端。
 
 ```bash
 npm i -g @neutralinojs/neu        # 需要 neu CLI（v11.8.0 验证）
 cd app
 pnpm run update                   # 下载各平台 Neutralino 二进制到 app/bin（不提交仓库）
-pnpm run dev                      # 开发运行独立窗口（可加 -- --url=http://127.0.0.1:4100/ 覆盖地址）
+pnpm run dev                      # 开发运行（启动页输入/确认服务端地址后进入独立窗口）
 pnpm run dev:chrome               # 可选：Chrome 模式（完整 Chromium 文件 / 下载能力，需系统 Chrome）
 pnpm run build                    # dist/working-plane/ + working-plane-release.zip（release 便携包）
 pnpm run build:single             # 资源嵌入二进制的单文件可执行
 ```
 
 - 非离线应用：需要能访问所配置的服务端（Tailscale / 内网 / 公网 HTTPS）；打包产物运行时不依赖 Node.js。
+- 默认服务端地址配置在 `app/neutralino.config.json` 的 `globalVariables.WORKING_PLANE_DEFAULT_URL`；用户修改后的地址保存在 Neutralino 系统应用数据（`.storage/workingPlaneServerUrl.neustorage`），删除该文件可重置为首次打开状态。
 - 文件操作等外部能力依赖系统 WebView：Windows WebView2 支持 File System Access API；macOS WKWebView / Linux WebKitGTK 自动回退为只读快照（`webkitdirectory` / 拖拽），需要完整体验时用 `chrome` 模式。
 - 详细说明见 [`app/README.md`](./app/README.md)；实现与验证记录见 [Step 42](./.agentworkingplane/Stage/step42-neutralino-desktop-shell.md)。
 - 注意：app 的 `bin/`、`dist/`、`neutralino.d.ts` 已由 `app/.gitignore` 忽略，不随仓库提交。

@@ -4,9 +4,10 @@
   "version": "0.1.0",
   "defaultMode": "window",
   "port": 0,
-  "url": "https://m1pro-32-512.tailb66df7.ts.net:8443/",
-  "enableServer": false,
-  "enableNativeAPI": false,
+  "url": "/",
+  "documentRoot": "/resources/",
+  "enableServer": true,
+  "enableNativeAPI": true,
   "tokenSecurity": "one-time",
   "tryFallbackModes": true,
   "dataLocation": "system",
@@ -15,6 +16,14 @@
     "enabled": true,
     "writeToLogFile": false
   },
+  "globalVariables": {
+    "WORKING_PLANE_DEFAULT_URL": "https://m1pro-32-512.tailb66df7.ts.net:8443/"
+  },
+  "nativeAllowList": [
+    "storage.getData",
+    "storage.setData",
+    "net.request"
+  ],
   "modes": {
     "window": {
       "title": "Working Plane",

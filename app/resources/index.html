@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN" data-wp-launcher="1">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Working Plane</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #faf9f7;
+        --card: #ffffff;
+        --border: #e6e1da;
+        --text: #1f1d1a;
+        --muted: #6b655e;
+        --accent: #b4532a;
+        --accent-hover: #984522;
+        --error: #b3261e;
+        --ok: #1e7b45;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+          'Microsoft YaHei', sans-serif;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .card {
+        width: 100%;
+        max-width: 600px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 28px;
+        box-shadow: 0 8px 30px rgba(31, 29, 26, 0.06);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .brand img {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .subtitle {
+        margin: 2px 0 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .desc {
+        margin: 0 0 18px;
+        font-size: 13px;
+        line-height: 1.7;
+        color: var(--muted);
+      }
+      label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      input {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-size: 14px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: var(--text);
+        background: #fff;
+        outline: none;
+      }
+      input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(180, 83, 42, 0.16);
+      }
+      input:disabled {
+        opacity: 0.7;
+      }
+      .hint {
+        margin: 8px 0 0;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11.5px;
+        background: #f5f2ed;
+        border-radius: 4px;
+        padding: 1px 4px;
+      }
+      .status {
+        min-height: 20px;
+        margin: 14px 0 4px;
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: var(--muted);
+        word-break: break-word;
+      }
+      .status[data-kind='error'] {
+        color: var(--error);
+      }
+      .status[data-kind='ok'] {
+        color: var(--ok);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 10px;
+      }
+      button {
+        font-family: inherit;
+        cursor: pointer;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.6;
+      }
+      .primary {
+        border: 0;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 500;
+        padding: 9px 20px;
+      }
+      .primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+      .secondary {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: #fff;
+        color: var(--text);
+        font-size: 13px;
+        padding: 9px 14px;
+      }
+      .secondary:hover:not(:disabled) {
+        background: #f5f2ed;
+      }
+      .link {
+        border: 0;
+        background: transparent;
+        color: var(--accent);
+        font-size: 12.5px;
+        padding: 4px 0;
+        text-decoration: underline;
+      }
+      .link[hidden] {
+        display: none;
+      }
+      .foot {
+        margin: 18px 0 0;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand">
+        <img src="/icons/appIcon.png" alt="" />
+        <div>
+          <h1>Working Plane</h1>
+          <p class="subtitle">连接到 Working Plane 服务端</p>
+        </div>
+      </div>
+      <p class="desc">
+        桌面壳通过 HTTPS 加载远程 Working Plane 页面。首次使用请填写 Tailscale 地址（含端口）；
+        保存后下次打开会自动连接，地址或端口不可用时也会回到这里重新设置。
+      </p>
+      <form id="wp-form" novalidate>
+        <label for="server-url">服务端地址（Tailscale 链接 / 端口）</label>
+        <input
+          id="server-url"
+          name="server-url"
+          type="text"
+          inputmode="url"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="https://your-host.ts.net:8443/"
+        />
+        <p class="hint">
+          示例：<code>https://m1pro-32-512.tailb66df7.ts.net:8443/</code>
+          （Tailscale Serve 默认 8443 端口；本地调试可用 <code>http://127.0.0.1:4100/</code>）
+        </p>
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+        <div class="actions">
+          <button type="submit" id="connect-btn" class="primary">连接并进入</button>
+          <button type="button" id="reset-btn" class="secondary">恢复默认地址</button>
+        </div>
+        <button type="button" id="skip-btn" class="link" hidden>仍然尝试直接打开</button>
+      </form>
+      <p class="foot">
+        修改端口或切换地址时请在地址中保留协议与端口（如 <code>:8443/</code>）；地址会保存在本机应用数据中，仅用于桌面壳启动连接。
+      </p>
+    </main>
+    <script src="/js/neutralino.js"></script>
+    <script src="/js/launcher.js"></script>
+  </body>
+</html>
