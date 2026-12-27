@@ -14,15 +14,26 @@ import { ChevronUp, Layers } from 'lucide-react'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 
-/** 折叠时后方卡片露出的层数与配色（由近到远）。 */
+/**
+ * 露边配色规则（方案 B：颜色只表示层叠深度，无业务语义）：
+ *
+ * - 统一使用主色系（primary）的透明度阶梯，不使用多色/彩虹边，避免被误读为优先级、状态或分类；
+ * - 紧邻主卡的第 2 层：主色 20%（边框 25%）；
+ * - 第 3 层：主色 10%（边框 15%）；
+ * - 第 4 层：主色 5%（边框 10%）；
+ * - 最多露出 3 层，第 4 张子卡起不再露边，仅由「N 张卡」数量徽标体现；
+ * - 每层向上偏移 4px、左右各缩进 3px，圆角由近到远逐层减小（10px → 8px → 6px）。
+ * - 展开后的卡片列表顺序固定等于露边顺序。
+ */
 const PEEK_LAYER_TONES = [
-  'border-emerald-600/25 bg-emerald-600/15',
-  'border-orange-500/25 bg-orange-500/15',
-  'border-amber-400/35 bg-amber-400/20',
+  'border-primary/25 bg-primary/20',
+  'border-primary/15 bg-primary/10',
+  'border-primary/10 bg-primary/5',
 ] as const
 const MAX_PEEK_LAYERS = PEEK_LAYER_TONES.length
-const PEEK_STEP_PX = 7
+const PEEK_STEP_PX = 4
 const PEEK_INSET_PX = 3
+const PEEK_BASE_RADIUS_PX = 10
 /** 展开 / 收起过渡曲线（与项目页签切换一致）。 */
 const STACK_EASE: [number, number, number, number] = [0.25, 0.1, 0.25, 1]
 const STACK_DURATION = 0.24
@@ -44,6 +55,8 @@ export interface CardStackProps {
   /** 展开 / 收起切换回调（用于受控模式）。 */
   onToggle?: (expanded: boolean) => void
   className?: string
+  /** 前卡外层附加类名（用于给无底色列表行补上不透明卡片表面，避免露边透出）。 */
+  frontClassName?: string
 }
 
 /** 关联卡片堆：点击折叠态卡片展开，点击「收起」还原。 */
@@ -56,6 +69,7 @@ export function CardStack({
   defaultExpanded = false,
   onToggle,
   className,
+  frontClassName,
 }: CardStackProps) {
   const { t } = useT()
   const [internalExpanded, setInternalExpanded] = useState(defaultExpanded)
@@ -98,16 +112,17 @@ export function CardStack({
                 top: (peekLayers - 1 - index) * PEEK_STEP_PX,
                 left: (index + 1) * PEEK_INSET_PX,
                 right: (index + 1) * PEEK_INSET_PX,
+                borderRadius: PEEK_BASE_RADIUS_PX - index * 2,
               }}
               className={cn(
-                'pointer-events-none absolute h-10 rounded-xl border shadow-xs',
+                'pointer-events-none absolute h-10 border shadow-xs',
                 PEEK_LAYER_TONES[index % PEEK_LAYER_TONES.length],
               )}
             />
           ))}
       </AnimatePresence>
 
-      <div className="relative z-10">{front}</div>
+      <div className={cn('relative z-10', frontClassName)}>{front}</div>
 
       {/* 子卡片：高度从 0 展开 / 收起到 0，带轻微位移与透明度过渡。 */}
       <AnimatePresence initial={false}>

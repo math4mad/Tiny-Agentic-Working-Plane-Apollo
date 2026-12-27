@@ -84,6 +84,7 @@ export function TaskList({
       expanded={expandedStacks.has(stack.root.id)}
       onToggle={(next) => toggleStack(stack.root.id, next)}
       front={renderRow(stack.root)}
+      frontClassName="rounded-xl border border-border/70 bg-card shadow-xs"
     >
       {stack.children.map(renderRow)}
     </CardStack>

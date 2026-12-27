@@ -6,7 +6,8 @@
  */
 import { useState, type DragEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, GripVertical, ListPlus, Maximize2, Plus } from 'lucide-react'
+import { Check, GripVertical, Maximize2, Plus } from 'lucide-react'
+import { AddLinkedIcon } from '@/components/AddLinkedIcon'
 import { recordTaskClick, recordTaskRead } from '@/api/taskEngagement'
 import { ChatTaskPopover } from './ChatTaskPopover'
 import { CardStack } from '@/components/CardStack'
@@ -147,15 +148,15 @@ function RailTaskCard({
           {onAddChild !== undefined && (
             <button
               type="button"
-              aria-label={t('为 {{title}} 添加子卡', { title: task.title })}
-              title={t('添加子卡')}
+              aria-label={t('为 {{title}} 添加关联卡', { title: task.title })}
+              title={t('添加关联卡')}
               onClick={(event) => {
                 event.stopPropagation()
                 onAddChild(task)
               }}
               className="flex size-5 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-primary/10 hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
             >
-              <ListPlus className="size-3" />
+              <AddLinkedIcon className="size-3.5" />
             </button>
           )}
           <button

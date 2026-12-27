@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Flag, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { CardStack } from '@/components/CardStack'
+import { AddLinkedIcon } from '@/components/AddLinkedIcon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { TaskClickCount } from '@/components/TaskClickCount'
@@ -273,15 +274,15 @@ export function ProposalsPanel({
           <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
-              title={t('添加子提案')}
-              aria-label={t('为 {{title}} 添加子提案', { title: proposal.title })}
+              title={t('添加关联提案')}
+              aria-label={t('为 {{title}} 添加关联提案', { title: proposal.title })}
               onClick={(event) => {
                 event.stopPropagation()
                 setDialog({ parentProposal: proposal })
               }}
               className="flex size-7 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
             >
-              <Plus className="size-3.5" />
+              <AddLinkedIcon className="size-4" />
             </button>
             <ProposalLinkMenu proposal={proposal} workspaceId={workspaceId} />
             <button

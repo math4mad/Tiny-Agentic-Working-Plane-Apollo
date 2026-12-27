@@ -1,7 +1,8 @@
 /**
  * 任务行：列表中的最小单元，负责展示与勾选，不直接访问数据层。
  */
-import { Flag, ListPlus, Pin } from 'lucide-react'
+import { Flag, Pin } from 'lucide-react'
+import { AddLinkedIcon } from '@/components/AddLinkedIcon'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CopyTaskLink } from '@/components/CopyTaskLink'
@@ -177,15 +178,15 @@ export function TaskRow({ task, selected, onSelect, onToggle, onAddChild }: Task
           {onAddChild !== undefined && (
             <button
               type="button"
-              title={t('添加子卡')}
-              aria-label={t('为 {{title}} 添加子卡', { title: task.title })}
+              title={t('添加关联卡')}
+              aria-label={t('为 {{title}} 添加关联卡', { title: task.title })}
               onClick={(event) => {
                 event.stopPropagation()
                 onAddChild(task)
               }}
               className="flex size-7 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
             >
-              <ListPlus className="size-3.5" />
+              <AddLinkedIcon className="size-3.5" />
             </button>
           )}
           <CopyTaskLink

@@ -18,11 +18,9 @@ import {
   Folder,
   Layers,
   Link2,
-  ListPlus,
   Maximize2,
   Pin,
   PinOff,
-  Plus,
   Tags,
   Trash2,
   UserRound,
@@ -34,6 +32,7 @@ import { ME_QUERY, USERS_QUERY } from '@/apollo/authGraphql'
 import { fetchProposals } from '@/api/proposals'
 import { recordTaskRead } from '@/api/taskEngagement'
 import { claimTask, releaseTask } from '@/api/tasks'
+import { AddLinkedIcon } from '@/components/AddLinkedIcon'
 import { TaskActivityPanel } from '@/components/activity/TaskActivityPanel'
 import { EntityLinksPanel } from '@/components/links/EntityLinksPanel'
 import { TaskNotesField } from '@/components/task-detail/TaskNotesField'
@@ -231,10 +230,10 @@ export function TaskDetail({
               variant="ghost"
               size="icon-sm"
               onClick={() => onAddChild(task)}
-              aria-label={t('添加子卡')}
-              title={t('添加子卡')}
+              aria-label={t('添加关联卡')}
+              title={t('添加关联卡')}
             >
-              <ListPlus className="size-4 text-muted-foreground" />
+              <AddLinkedIcon className="size-4 text-muted-foreground" />
             </Button>
           )}
           {onExpand !== undefined && (
@@ -630,8 +629,8 @@ export function TaskDetail({
                   className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
                   onClick={() => onAddChild(task)}
                 >
-                  <Plus className="size-3" />
-                  {t('添加子卡')}
+                  <AddLinkedIcon className="size-3.5" />
+                  {t('添加关联卡')}
                 </Button>
               )}
             </div>

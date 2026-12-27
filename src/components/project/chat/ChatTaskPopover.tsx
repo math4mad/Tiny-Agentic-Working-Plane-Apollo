@@ -3,7 +3,8 @@
  * 展示任务卡备注与所属提案信息，并可直接把任务卡添加到当前对话。
  */
 import { motion } from 'motion/react'
-import { Check, ListPlus, Plus, X } from 'lucide-react'
+import { Check, Plus, X } from 'lucide-react'
+import { AddLinkedIcon } from '@/components/AddLinkedIcon'
 import { MarkdownView } from '@/components/MarkdownView'
 import { Button } from '@/components/ui/button'
 import type { Proposal } from '@/domain/proposal'
@@ -167,8 +168,8 @@ export function ChatTaskPopover({
             className="gap-1"
             onClick={() => onAddChild(task)}
           >
-            <ListPlus className="size-3" />
-            {t('添加子卡')}
+            <AddLinkedIcon className="size-3.5" />
+            {t('添加关联卡')}
           </Button>
         )}
         <Button size="xs" variant="outline" onClick={onClose}>

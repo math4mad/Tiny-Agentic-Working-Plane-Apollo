@@ -3,7 +3,8 @@
  */
 import type { DragEvent as ReactDragEvent } from 'react'
 import { motion } from 'motion/react'
-import { CalendarDays, Flag, Link2, MoreHorizontal, Pin, Plus } from 'lucide-react'
+import { CalendarDays, Flag, Link2, MoreHorizontal, Pin } from 'lucide-react'
+import { AddLinkedIcon } from '@/components/AddLinkedIcon'
 import { TaskClickCount } from '@/components/TaskClickCount'
 import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskPeople } from '@/components/TaskPeople'
@@ -132,8 +133,8 @@ export function KanbanCard({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={t('为 {{title}} 添加子卡', { title: task.title })}
-                  title={t('添加子卡')}
+                  aria-label={t('为 {{title}} 添加关联卡', { title: task.title })}
+                  title={t('添加关联卡')}
                   className="-mt-1 size-6 shrink-0 text-muted-foreground/70 transition-colors hover:text-foreground"
                   onClick={(event) => {
                     event.stopPropagation()
@@ -141,7 +142,7 @@ export function KanbanCard({
                   }}
                   onPointerDown={(event) => event.stopPropagation()}
                 >
-                  <Plus className="size-3.5" />
+                  <AddLinkedIcon className="size-3.5" />
                 </Button>
               )}
               <DropdownMenu>
