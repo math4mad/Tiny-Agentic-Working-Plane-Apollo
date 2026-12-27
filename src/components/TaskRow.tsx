@@ -1,7 +1,7 @@
 /**
  * 任务行：列表中的最小单元，负责展示与勾选，不直接访问数据层。
  */
-import { Flag, Pin } from 'lucide-react'
+import { Flag, ListPlus, Pin } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CopyTaskLink } from '@/components/CopyTaskLink'
@@ -23,10 +23,12 @@ export interface TaskRowProps {
   selected: boolean
   onSelect: (id: string) => void
   onToggle: (task: Task, completed: boolean) => void
+  /** 以当前任务为父卡添加关联子卡。 */
+  onAddChild?: (task: Task) => void
 }
 
 /** 单条任务行：勾选、标题、备注、标签与到期日；右键打开完整操作菜单。 */
-export function TaskRow({ task, selected, onSelect, onToggle }: TaskRowProps) {
+export function TaskRow({ task, selected, onSelect, onToggle, onAddChild }: TaskRowProps) {
   const { lang, t, tText } = useT()
   const completed = task.status === 'completed'
   const overdue = isOverdue(task, new Date())
@@ -84,6 +86,14 @@ export function TaskRow({ task, selected, onSelect, onToggle }: TaskRowProps) {
             >
               {task.title}
             </span>
+            {task.parentId !== null && (
+              <Badge
+                variant="outline"
+                className="h-4.25 shrink-0 rounded-md border-primary/30 px-1.5 text-[10px] font-normal text-primary"
+              >
+                {t('子卡')}
+              </Badge>
+            )}
             {task.dueDate !== null && (
               <span
                 className={cn(
@@ -163,11 +173,27 @@ export function TaskRow({ task, selected, onSelect, onToggle }: TaskRowProps) {
           </div>
         </div>
 
-        <CopyTaskLink
-          task={task}
-          workspaceId={workspaceId}
-          className="mt-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-        />
+        <div className="mt-0.5 flex shrink-0 items-center gap-0.5">
+          {onAddChild !== undefined && (
+            <button
+              type="button"
+              title={t('添加子卡')}
+              aria-label={t('为 {{title}} 添加子卡', { title: task.title })}
+              onClick={(event) => {
+                event.stopPropagation()
+                onAddChild(task)
+              }}
+              className="flex size-7 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+            >
+              <ListPlus className="size-3.5" />
+            </button>
+          )}
+          <CopyTaskLink
+            task={task}
+            workspaceId={workspaceId}
+            className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+          />
+        </div>
       </div>
     </TaskContextMenu>
   )

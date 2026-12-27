@@ -73,6 +73,8 @@ export interface TaskFormDialogProps {
   template?: TaskTemplate
   /** 已存在的任务（编辑 / 显示模式）。 */
   task?: Task
+  /** 创建模式：作为该任务的关联子卡创建（自动写入 parentId，并继承项目 / 提案等上下文）。 */
+  parentTask?: Task
   /** 快速添加模式：顶部标题 + 两列布局，只保留设置、备注与备忘录。 */
   quick?: boolean
   onClose: () => void
@@ -85,6 +87,7 @@ export function TaskFormDialog({
   defaultProjectId,
   template,
   task,
+  parentTask,
   quick = false,
   onClose,
   onCreated,
@@ -95,19 +98,24 @@ export function TaskFormDialog({
   const projects = useAppSelector(selectProjects)
   const workspaceId = useAppSelector(selectWorkspaceId)
   const editing = task !== undefined
+  // 子卡默认继承父卡的项目 / 提案 / 状态（父卡已完成时新子卡回到待办）/ 归属 / 优先级。
+  const inheritedStatus: TaskStatus =
+    parentTask !== undefined && parentTask.status !== 'completed' ? parentTask.status : 'open'
 
   const [title, setTitle] = useState(task?.title ?? template?.defaultTitle ?? '')
   const [notes, setNotes] = useState(task?.notes ?? template?.defaultNotes ?? '')
   const [projectId, setProjectId] = useState(
-    task?.projectId ?? defaultProjectId ?? projects[0]?.id ?? '',
+    task?.projectId ?? parentTask?.projectId ?? defaultProjectId ?? projects[0]?.id ?? '',
   )
-  const [proposalId, setProposalId] = useState(task?.proposalId ?? '')
+  const [proposalId, setProposalId] = useState(task?.proposalId ?? parentTask?.proposalId ?? '')
   const [proposals, setProposals] = useState<Proposal[]>([])
-  const [status, setStatus] = useState<TaskStatus>(task?.status ?? 'open')
+  const [status, setStatus] = useState<TaskStatus>(task?.status ?? inheritedStatus)
   const [priority, setPriority] = useState<TaskPriority>(
-    task?.priority ?? template?.defaultPriority ?? 'medium',
+    task?.priority ?? parentTask?.priority ?? template?.defaultPriority ?? 'medium',
   )
-  const [bucket, setBucket] = useState<TaskBucket>(task?.bucket ?? 'inbox')
+  const [bucket, setBucket] = useState<TaskBucket>(
+    task?.bucket ?? parentTask?.bucket ?? 'inbox',
+  )
   const [dueDate, setDueDate] = useState(task?.dueDate ?? '')
   const [tagsText, setTagsText] = useState((task?.tags ?? template?.defaultTags ?? []).join(', '))
 
@@ -177,6 +185,7 @@ export function TaskFormDialog({
         notes,
         projectId: projectId === '' ? null : projectId,
         proposalId: proposalId === '' ? null : proposalId,
+        parentId: parentTask?.id ?? null,
         bucket,
         priority,
         dueDate: effectiveDueDate,
@@ -254,15 +263,21 @@ export function TaskFormDialog({
   }, [quick, canSubmit])
 
   const modalTitle = quick
-    ? t('快速添加任务')
+    ? parentTask !== undefined && !editing
+      ? t('添加子卡')
+      : t('快速添加任务')
     : editing
       ? `${t('任务表单')} · ${tText(STATUS_META[status].label)}`
-      : `${t('添加任务')} · ${template !== undefined ? tText(template.name) : t('空白表单')}`
+      : parentTask !== undefined
+        ? `${t('添加子卡')} · ${parentTask.title}`
+        : `${t('添加任务')} · ${template !== undefined ? tText(template.name) : t('空白表单')}`
   const modalSubtitle = quick
     ? undefined
     : editing
       ? `workingplane://workspace/${workspaceId}/task/${task.id}`
-      : template?.description
+      : parentTask !== undefined
+        ? t('关联到「{{title}}」', { title: parentTask.title })
+        : template?.description
 
   return (
     <Modal
@@ -345,6 +360,14 @@ export function TaskFormDialog({
               />
             </div>
             <div className="flex flex-wrap items-center gap-1.5 pl-10">
+              {parentTask !== undefined && !editing && (
+                <span className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-primary/25 bg-primary/5 px-2 text-[11px] text-primary">
+                  <Layers className="size-3 shrink-0" />
+                  <span className="max-w-56 truncate">
+                    {t('关联到「{{title}}」', { title: parentTask.title })}
+                  </span>
+                </span>
+              )}
               <span
                 title={project?.name}
                 className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-muted/60 px-2 text-[11px] text-muted-foreground"
@@ -637,6 +660,15 @@ export function TaskFormDialog({
                 className="h-10 text-[15px] font-medium"
               />
             </label>
+
+            {parentTask !== undefined && !editing && (
+              <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-primary/25 bg-primary/5 px-2 py-0.5 text-[11px] text-primary">
+                <Layers className="size-3 shrink-0" />
+                <span className="truncate">
+                  {t('关联到「{{title}}」', { title: parentTask.title })}
+                </span>
+              </div>
+            )}
 
             <p className="mt-3 mb-1.5 text-[11px] font-medium text-muted-foreground">
               {t('宏信息')}

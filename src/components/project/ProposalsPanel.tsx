@@ -6,19 +6,27 @@
  * - 新建 / 编辑提案弹层可选择归属任务；删除提案保留任务并解除归属；
  * - 任务归属也可通过任务详情 / 任务表单大弹窗的「所属提案」选择器调整。
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Flag, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
+import { CardStack } from '@/components/CardStack'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { TaskClickCount } from '@/components/TaskClickCount'
 import { Modal } from '@/components/ui/modal'
 import { deleteProposal } from '@/api/proposals'
 import { EntityLinksPanel } from '@/components/links/EntityLinksPanel'
+import {
+  groupIntoStacks,
+  stackRootOf,
+  type CardStack as CardStackData,
+} from '@/domain/cardStack'
 import { proposalEntityUri } from '@/domain/workingPlaneUri'
 import { useT } from '@/i18n'
 import {
-  groupProposalsBySection,
+  PROPOSAL_SECTION_ORDER,
   proposalProgress,
+  proposalSectionId,
+  sortProposals,
   type Proposal,
   type ProposalSectionId,
 } from '@/domain/proposal'
@@ -86,12 +94,24 @@ export function ProposalsPanel({
     for (const [id, list] of map) map.set(id, sortTasks(list))
     return map
   }, [projectTasks])
-  const sections = useMemo(
-    () => groupProposalsBySection(proposals, tasksByProposal),
-    [proposals, tasksByProposal],
-  )
+  // 关联提案（parentId）与其子卡归并为同一张 Wallet 卡片堆，堆归属由顶层父卡的分区决定。
+  const sections = useMemo(() => {
+    const buckets: Record<ProposalSectionId, CardStackData<Proposal>[]> = {
+      'in-progress': [],
+      'long-term': [],
+      'all-done': [],
+    }
+    for (const stack of groupIntoStacks(sortProposals(proposals))) {
+      const linkedTasks = tasksByProposal.get(stack.root.id) ?? []
+      buckets[proposalSectionId(stack.root, linkedTasks)].push(stack)
+    }
+    return PROPOSAL_SECTION_ORDER.map((id) => ({ id, stacks: buckets[id] }))
+  }, [proposals, tasksByProposal])
 
-  const [dialog, setDialog] = useState<{ proposal?: Proposal } | null>(null)
+  const [dialog, setDialog] = useState<{
+    proposal?: Proposal
+    parentProposal?: Proposal
+  } | null>(null)
   const [confirm, setConfirm] = useState<Proposal | null>(null)
   const [error, setError] = useState<string | null>(null)
   // 默认只展开「进行中」分区；其余分区折叠为标题，点击展开。
@@ -100,6 +120,8 @@ export function ProposalsPanel({
   )
   // 每张提案卡内的任务集合默认折叠，点击卡片里的任务栏展开。
   const [expandedTaskLists, setExpandedTaskLists] = useState<Set<string>>(() => new Set())
+  // 关联提案卡片堆的展开状态（key 为顶层父提案 id）。
+  const [expandedStacks, setExpandedStacks] = useState<Set<string>>(() => new Set())
 
   const toggleSection = (id: ProposalSectionId): void => {
     setExpandedSections((current) => {
@@ -119,11 +141,24 @@ export function ProposalsPanel({
     })
   }
 
+  const toggleProposalStack = (rootId: string, next: boolean): void => {
+    setExpandedStacks((current) => {
+      const set = new Set(current)
+      if (next) set.add(rootId)
+      else set.delete(rootId)
+      return set
+    })
+  }
+
   // 深链 / 点击选中提案时：若其所在分区折叠则先展开，再滚动到对应卡片。
   useEffect(() => {
     if (selectedProposalId === null) return
     const section = sections.find((entry) =>
-      entry.proposals.some((proposal) => proposal.id === selectedProposalId),
+      entry.stacks.some(
+        (stack) =>
+          stack.root.id === selectedProposalId ||
+          stack.children.some((proposal) => proposal.id === selectedProposalId),
+      ),
     )
     if (section === undefined) return
     const sectionId = section.id
@@ -135,13 +170,27 @@ export function ProposalsPanel({
     })
   }, [selectedProposalId, sections])
 
+  // 选中的提案是子卡时，先展开它所在的卡片堆让卡片挂载出来。
+  useEffect(() => {
+    if (selectedProposalId === null) return
+    const root = stackRootOf(proposals, selectedProposalId)
+    if (root === null) return
+    const rootId = root.id
+    setExpandedStacks((current) => {
+      if (current.has(rootId)) return current
+      const next = new Set(current)
+      next.add(rootId)
+      return next
+    })
+  }, [selectedProposalId, proposals])
+
   useEffect(() => {
     if (selectedProposalId === null) return
     const element = cardRefs.current.get(selectedProposalId)
     if (element !== undefined) {
       element.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
-  }, [selectedProposalId, sections, expandedSections])
+  }, [selectedProposalId, sections, expandedSections, expandedStacks])
 
   const selectedMissing =
     proposalsLoaded &&
@@ -161,6 +210,228 @@ export function ProposalsPanel({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('删除提案失败'))
     }
+  }
+
+  // 单张提案卡片：卡片堆折叠态作为父卡展示，展开态逐张排列；卡片上可添加关联子提案。
+  const renderProposalCard = (proposal: Proposal): ReactNode => {
+    const linkedTasks = tasksByProposal.get(proposal.id) ?? []
+    const progress = proposalProgress(linkedTasks)
+    const statusMeta = PROPOSAL_STATUS_META[proposal.status]
+    const selected = selectedProposalId === proposal.id
+    const tasksExpanded = expandedTaskLists.has(proposal.id)
+    return (
+      <article
+        key={proposal.id}
+        data-proposal-id={proposal.id}
+        data-proposal-selected={selected ? 'true' : undefined}
+        aria-current={selected ? 'true' : undefined}
+        tabIndex={0}
+        ref={(element) => {
+          if (element === null) cardRefs.current.delete(proposal.id)
+          else cardRefs.current.set(proposal.id, element)
+        }}
+        onClick={() => onSelectProposal?.(proposal.id)}
+        onKeyDown={(event) => {
+          if (
+            event.target === event.currentTarget &&
+            (event.key === 'Enter' || event.key === ' ')
+          ) {
+            event.preventDefault()
+            onSelectProposal?.(proposal.id)
+          }
+        }}
+        className={cn(
+          'flex min-w-0 cursor-pointer flex-col rounded-2xl border bg-card/85 p-4 shadow-xs transition-all focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
+          selected
+            ? 'border-primary/55 ring-2 ring-primary/15'
+            : 'border-border/70 hover:border-border hover:shadow-sm',
+        )}
+      >
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h3 className="min-w-0 truncate text-[14px] font-semibold">
+                {proposal.title}
+              </h3>
+              <Badge
+                variant="outline"
+                className={cn(
+                  'h-4.5 shrink-0 rounded-md px-1.5 text-[10px] font-normal',
+                  statusMeta.badgeClass,
+                )}
+              >
+                {tText(statusMeta.label)}
+              </Badge>
+              <span className="shrink-0 text-[10px] text-muted-foreground/60">
+                v{proposal.version}
+              </span>
+            </div>
+            <p className="mt-1 line-clamp-2 text-[12px] leading-5 text-muted-foreground">
+              {proposal.goal.trim().length > 0 ? proposal.goal : t('暂无目标说明')}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              title={t('添加子提案')}
+              aria-label={t('为 {{title}} 添加子提案', { title: proposal.title })}
+              onClick={(event) => {
+                event.stopPropagation()
+                setDialog({ parentProposal: proposal })
+              }}
+              className="flex size-7 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <Plus className="size-3.5" />
+            </button>
+            <ProposalLinkMenu proposal={proposal} workspaceId={workspaceId} />
+            <button
+              type="button"
+              title={t('编辑提案')}
+              aria-label={t('编辑提案 {{title}}', { title: proposal.title })}
+              onClick={(event) => {
+                event.stopPropagation()
+                setDialog({ proposal })
+              }}
+              className="flex size-7 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <Pencil className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              title={t('删除提案')}
+              aria-label={t('删除提案 {{title}}', { title: proposal.title })}
+              onClick={(event) => {
+                event.stopPropagation()
+                setConfirm(proposal)
+              }}
+              className="flex size-7 items-center justify-center rounded-md text-muted-foreground/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {selected && (
+          <div className="mt-2" onClick={(event) => event.stopPropagation()}>
+            <EntityLinksPanel
+              uri={proposalEntityUri(workspaceId, proposal.id)}
+              title={proposal.title}
+              compact
+            />
+          </div>
+        )}
+
+        {/* 聚合进度 */}
+        <div className="mt-3 rounded-xl border border-border/60 bg-background/45 p-2.5">
+          <div className="flex items-baseline justify-between gap-2 text-[11px]">
+            <span className="text-muted-foreground">
+              {t('已完成 {{done}} / {{total}}', {
+                done: progress.done,
+                total: progress.total,
+              })}
+            </span>
+            <span className="font-semibold tabular-nums">{progress.percent}%</span>
+          </div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted/80">
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${progress.percent}%` }}
+            />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
+            <span>
+              {tText(STATUS_META.open.label)} {progress.todo}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {tText(STATUS_META.in_progress.label)} {progress.inProgress}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {tText(STATUS_META.review.label)} {progress.review}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {tText(STATUS_META.completed.label)} {progress.done}
+            </span>
+          </div>
+        </div>
+
+        {/* 名下任务（默认折叠，点击任务栏展开） */}
+        {linkedTasks.length === 0 ? (
+          <p className="mt-3 rounded-xl border border-dashed border-border/60 px-3 py-4 text-center text-[11px] leading-5 text-muted-foreground">
+            {t('还没有任务归属此提案。点击编辑提案勾选任务，或在任务表单 / 详情中选择所属提案。')}
+          </p>
+        ) : (
+          <div className="mt-3">
+            <button
+              type="button"
+              aria-expanded={tasksExpanded}
+              aria-label={tasksExpanded ? t('收起任务列表') : t('展开任务列表')}
+              title={tasksExpanded ? t('收起任务列表') : t('展开任务列表')}
+              onClick={(event) => {
+                event.stopPropagation()
+                toggleTaskList(proposal.id)
+              }}
+              className="flex w-full items-center gap-1.5 rounded-lg border border-border/60 bg-background/40 px-2 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-accent/55 hover:text-foreground"
+            >
+              {tasksExpanded ? (
+                <ChevronDown className="size-3 shrink-0" />
+              ) : (
+                <ChevronRight className="size-3 shrink-0" />
+              )}
+              <span>{t('名下任务 {{n}}', { n: linkedTasks.length })}</span>
+            </button>
+            {tasksExpanded && (
+              <ul className="mt-1.5 flex flex-col gap-1">
+                {linkedTasks.map((task) => {
+                  const priority = PRIORITY_META[task.priority]
+                  return (
+                    <li key={task.id}>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onOpenTask(task.id)
+                        }}
+                        className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-accent/55"
+                      >
+                        <span
+                          className={cn(
+                            'size-1.5 shrink-0 rounded-full',
+                            STATUS_META[task.status].dotClass,
+                          )}
+                        />
+                        <Flag
+                          className="size-3 shrink-0"
+                          style={{
+                            color: priority.color,
+                            fill: priority.color,
+                          }}
+                        />
+                        <span
+                          className={cn(
+                            'min-w-0 flex-1 truncate',
+                            task.status === 'completed' &&
+                              'text-muted-foreground line-through decoration-1',
+                          )}
+                        >
+                          {task.title}
+                        </span>
+                        <TaskClickCount task={task} className="shrink-0" />
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                          {tText(STATUS_META[task.status].label)}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </article>
+    )
   }
 
   return (
@@ -225,7 +496,11 @@ export function ProposalsPanel({
         ) : (
           <div className="flex flex-col gap-4">
             {sections.map((section) => {
-              if (section.proposals.length === 0) return null
+              const cardCount = section.stacks.reduce(
+                (sum, stack) => sum + 1 + stack.children.length,
+                0,
+              )
+              if (cardCount === 0) return null
               const expanded = expandedSections.has(section.id)
               const sectionLabel = t(SECTION_LABEL[section.id])
               return (
@@ -252,229 +527,25 @@ export function ProposalsPanel({
                     )}
                     <h3 className="text-[13px] font-semibold">{sectionLabel}</h3>
                     <span className="rounded-md border border-border/70 bg-background/60 px-1.5 text-[10px] tabular-nums">
-                      {section.proposals.length}
+                      {cardCount}
                     </span>
                   </button>
 
                   {expanded && (
                     <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-                      {section.proposals.map((proposal) => {
-                        const linkedTasks = tasksByProposal.get(proposal.id) ?? []
-                        const progress = proposalProgress(linkedTasks)
-                        const statusMeta = PROPOSAL_STATUS_META[proposal.status]
-                        const selected = selectedProposalId === proposal.id
-                        const tasksExpanded = expandedTaskLists.has(proposal.id)
-                        return (
-                          <article
-                            key={proposal.id}
-                            data-proposal-id={proposal.id}
-                            data-proposal-selected={selected ? 'true' : undefined}
-                            aria-current={selected ? 'true' : undefined}
-                            tabIndex={0}
-                            ref={(element) => {
-                              if (element === null) cardRefs.current.delete(proposal.id)
-                              else cardRefs.current.set(proposal.id, element)
-                            }}
-                            onClick={() => onSelectProposal?.(proposal.id)}
-                            onKeyDown={(event) => {
-                              if (
-                                event.target === event.currentTarget &&
-                                (event.key === 'Enter' || event.key === ' ')
-                              ) {
-                                event.preventDefault()
-                                onSelectProposal?.(proposal.id)
-                              }
-                            }}
-                            className={cn(
-                              'flex min-w-0 cursor-pointer flex-col rounded-2xl border bg-card/85 p-4 shadow-xs transition-all focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
-                              selected
-                                ? 'border-primary/55 ring-2 ring-primary/15'
-                                : 'border-border/70 hover:border-border hover:shadow-sm',
-                            )}
-                          >
-                            <div className="flex items-start gap-2">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <h3 className="min-w-0 truncate text-[14px] font-semibold">
-                                    {proposal.title}
-                                  </h3>
-                                  <Badge
-                                    variant="outline"
-                                    className={cn(
-                                      'h-4.5 shrink-0 rounded-md px-1.5 text-[10px] font-normal',
-                                      statusMeta.badgeClass,
-                                    )}
-                                  >
-                                    {tText(statusMeta.label)}
-                                  </Badge>
-                                  <span className="shrink-0 text-[10px] text-muted-foreground/60">
-                                    v{proposal.version}
-                                  </span>
-                                </div>
-                                <p className="mt-1 line-clamp-2 text-[12px] leading-5 text-muted-foreground">
-                                  {proposal.goal.trim().length > 0
-                                    ? proposal.goal
-                                    : t('暂无目标说明')}
-                                </p>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-0.5">
-                                <ProposalLinkMenu proposal={proposal} workspaceId={workspaceId} />
-                                <button
-                                  type="button"
-                                  title={t('编辑提案')}
-                                  aria-label={t('编辑提案 {{title}}', { title: proposal.title })}
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    setDialog({ proposal })
-                                  }}
-                                  className="flex size-7 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
-                                >
-                                  <Pencil className="size-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  title={t('删除提案')}
-                                  aria-label={t('删除提案 {{title}}', { title: proposal.title })}
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    setConfirm(proposal)
-                                  }}
-                                  className="flex size-7 items-center justify-center rounded-md text-muted-foreground/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
-                                >
-                                  <Trash2 className="size-3.5" />
-                                </button>
-                              </div>
-                            </div>
-
-                            {selected && (
-                              <div
-                                className="mt-2"
-                                onClick={(event) => event.stopPropagation()}
-                              >
-                                <EntityLinksPanel
-                                  uri={proposalEntityUri(workspaceId, proposal.id)}
-                                  title={proposal.title}
-                                  compact
-                                />
-                              </div>
-                            )}
-
-                            {/* 聚合进度 */}
-                            <div className="mt-3 rounded-xl border border-border/60 bg-background/45 p-2.5">
-                              <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                                <span className="text-muted-foreground">
-                                  {t('已完成 {{done}} / {{total}}', {
-                                    done: progress.done,
-                                    total: progress.total,
-                                  })}
-                                </span>
-                                <span className="font-semibold tabular-nums">
-                                  {progress.percent}%
-                                </span>
-                              </div>
-                              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted/80">
-                                <div
-                                  className="h-full rounded-full bg-primary transition-all"
-                                  style={{ width: `${progress.percent}%` }}
-                                />
-                              </div>
-                              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
-                                <span>
-                                  {tText(STATUS_META.open.label)} {progress.todo}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span>
-                                  {tText(STATUS_META.in_progress.label)} {progress.inProgress}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span>
-                                  {tText(STATUS_META.review.label)} {progress.review}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span>
-                                  {tText(STATUS_META.completed.label)} {progress.done}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* 名下任务（默认折叠，点击任务栏展开） */}
-                            {linkedTasks.length === 0 ? (
-                              <p className="mt-3 rounded-xl border border-dashed border-border/60 px-3 py-4 text-center text-[11px] leading-5 text-muted-foreground">
-                                {t('还没有任务归属此提案。点击编辑提案勾选任务，或在任务表单 / 详情中选择所属提案。')}
-                              </p>
-                            ) : (
-                              <div className="mt-3">
-                                <button
-                                  type="button"
-                                  aria-expanded={tasksExpanded}
-                                  aria-label={
-                                    tasksExpanded ? t('收起任务列表') : t('展开任务列表')
-                                  }
-                                  title={tasksExpanded ? t('收起任务列表') : t('展开任务列表')}
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    toggleTaskList(proposal.id)
-                                  }}
-                                  className="flex w-full items-center gap-1.5 rounded-lg border border-border/60 bg-background/40 px-2 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-accent/55 hover:text-foreground"
-                                >
-                                  {tasksExpanded ? (
-                                    <ChevronDown className="size-3 shrink-0" />
-                                  ) : (
-                                    <ChevronRight className="size-3 shrink-0" />
-                                  )}
-                                  <span>{t('名下任务 {{n}}', { n: linkedTasks.length })}</span>
-                                </button>
-                                {tasksExpanded && (
-                                  <ul className="mt-1.5 flex flex-col gap-1">
-                                    {linkedTasks.map((task) => {
-                                      const priority = PRIORITY_META[task.priority]
-                                      return (
-                                        <li key={task.id}>
-                                          <button
-                                            type="button"
-                                            onClick={(event) => {
-                                              event.stopPropagation()
-                                              onOpenTask(task.id)
-                                            }}
-                                            className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-accent/55"
-                                          >
-                                            <span
-                                              className={cn(
-                                                'size-1.5 shrink-0 rounded-full',
-                                                STATUS_META[task.status].dotClass,
-                                              )}
-                                            />
-                                            <Flag
-                                              className="size-3 shrink-0"
-                                              style={{
-                                                color: priority.color,
-                                                fill: priority.color,
-                                              }}
-                                            />
-                                            <span
-                                              className={cn(
-                                                'min-w-0 flex-1 truncate',
-                                                task.status === 'completed' &&
-                                                  'text-muted-foreground line-through decoration-1',
-                                              )}
-                                            >
-                                              {task.title}
-                                            </span>
-                                            <TaskClickCount task={task} className="shrink-0" />
-                                            <span className="shrink-0 text-[10px] text-muted-foreground">
-                                              {tText(STATUS_META[task.status].label)}
-                                            </span>
-                                          </button>
-                                        </li>
-                                      )
-                                    })}
-                                  </ul>
-                                )}
-                              </div>
-                            )}
-                          </article>
-                        )
-                      })}
+                      {section.stacks.map((stack) => (
+                        <CardStack
+                          key={`proposal-stack:${stack.root.id}`}
+                          stackId={`proposal:${stack.root.id}`}
+                          count={1 + stack.children.length}
+                          expanded={expandedStacks.has(stack.root.id)}
+                          onToggle={(next) => toggleProposalStack(stack.root.id, next)}
+                          front={renderProposalCard(stack.root)}
+                          className="min-w-0"
+                        >
+                          {stack.children.map(renderProposalCard)}
+                        </CardStack>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -486,9 +557,10 @@ export function ProposalsPanel({
 
       {dialog !== null && (
         <ProposalDialog
-          key={dialog.proposal?.id ?? 'new'}
+          key={dialog.proposal?.id ?? `child:${dialog.parentProposal?.id ?? 'new'}`}
           projectId={projectId}
           proposal={dialog.proposal}
+          parentProposal={dialog.parentProposal}
           tasks={projectTasks}
           onClose={() => setDialog(null)}
           onSaved={onRefresh}

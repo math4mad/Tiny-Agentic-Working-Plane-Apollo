@@ -5,6 +5,7 @@ query ListProposals($projectId: ID) {
     title
     goal
     status
+    parentId
     createdAt
     updatedAt
     version

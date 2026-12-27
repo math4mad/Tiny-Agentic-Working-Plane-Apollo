@@ -3,7 +3,7 @@
  * 展示任务卡备注与所属提案信息，并可直接把任务卡添加到当前对话。
  */
 import { motion } from 'motion/react'
-import { Check, Plus, X } from 'lucide-react'
+import { Check, ListPlus, Plus, X } from 'lucide-react'
 import { MarkdownView } from '@/components/MarkdownView'
 import { Button } from '@/components/ui/button'
 import type { Proposal } from '@/domain/proposal'
@@ -25,6 +25,8 @@ export interface ChatTaskPopoverProps {
   attached: boolean
   /** 把任务卡添加到对话。 */
   onAttach: (id: string) => void
+  /** 以当前任务卡为父卡添加关联子卡。 */
+  onAddChild?: (task: Task) => void
   /** 关闭浮层。 */
   onClose: () => void
 }
@@ -37,6 +39,7 @@ export function ChatTaskPopover({
   areaName,
   attached,
   onAttach,
+  onAddChild,
   onClose,
 }: ChatTaskPopoverProps) {
   const { t, tText } = useT()
@@ -157,6 +160,17 @@ export function ChatTaskPopover({
           {attached ? <Check className="size-3" /> : <Plus className="size-3" />}
           {attached ? t('已添加到对话') : t('添加到对话')}
         </Button>
+        {onAddChild !== undefined && (
+          <Button
+            size="xs"
+            variant="outline"
+            className="gap-1"
+            onClick={() => onAddChild(task)}
+          >
+            <ListPlus className="size-3" />
+            {t('添加子卡')}
+          </Button>
+        )}
         <Button size="xs" variant="outline" onClick={onClose}>
           {t('关闭')}
         </Button>

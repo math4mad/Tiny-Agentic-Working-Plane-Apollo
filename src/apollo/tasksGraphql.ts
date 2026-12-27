@@ -11,6 +11,7 @@ const TASK_FIELDS = gql`
     priority
     projectId
     proposalId
+    parentId
     dueDate
     tags
     pinned

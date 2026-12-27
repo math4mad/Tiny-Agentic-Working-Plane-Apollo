@@ -5,6 +5,7 @@ query GetProposal($id: ID!) {
     title
     goal
     status
+    parentId
     createdAt
     updatedAt
     version

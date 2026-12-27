@@ -1498,6 +1498,23 @@ export const en = {
   '还没有复盘沉淀。点击「新增复盘」记录踩坑教训、最佳实践或可复用规则。':
     'No retro entries yet. Click “New retro” to record pitfalls, best practices or reusable rules.',
   '没有匹配筛选条件的复盘记录。': 'No retro entries match the current filters.',
+
+  // —— 关联任务 / 提案卡片（Wallet stack） ——
+  '展开 {{n}} 张关联卡片': 'Expand {{n}} linked cards',
+  '收起 {{n}} 张关联卡片': 'Collapse {{n}} linked cards',
+  '{{n}} 张卡': '{{n}} cards',
+  '添加子卡': 'Add sub-card',
+  '为 {{title}} 添加子卡': 'Add sub-card to {{title}}',
+  '关联到「{{title}}」': 'Linked to “{{title}}”',
+  '关联卡片': 'Linked cards',
+  '上级卡片': 'Parent card',
+  '解除关联': 'Unlink',
+  '暂无关联子卡': 'No linked sub-cards yet',
+  '子卡': 'Sub-card',
+  '添加子提案': 'Add sub-proposal',
+  '为 {{title}} 添加子提案': 'Add sub-proposal to {{title}}',
+  '将作为「{{title}}」的子卡创建并自动关联':
+    'Will be created as a sub-card of “{{title}}” and linked automatically',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

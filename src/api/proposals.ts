@@ -8,12 +8,7 @@ import {
   PROPOSALS_QUERY,
   UPDATE_PROPOSAL_MUTATION,
 } from '@/apollo/proposalGraphql'
-import type {
-  Proposal,
-  ProposalDraft,
-  ProposalPatch,
-  ProposalStatus,
-} from '@/domain/proposal'
+import type { Proposal, ProposalDraft, ProposalPatch } from '@/domain/proposal'
 
 interface ProposalsData {
   proposals: Proposal[]
@@ -38,7 +33,7 @@ export async function fetchProposals(projectId?: string | null): Promise<Proposa
 export async function createProposal(input: ProposalDraft): Promise<Proposal> {
   const result = await apolloClient.mutate<
     ProposalMutationData,
-    { input: { projectId: string; title: string; goal?: string; status?: ProposalStatus } }
+    { input: ProposalDraft }
   >({
     mutation: CREATE_PROPOSAL_MUTATION,
     variables: { input },

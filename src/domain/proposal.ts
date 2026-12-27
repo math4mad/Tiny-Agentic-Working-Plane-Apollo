@@ -20,6 +20,8 @@ export interface Proposal {
   title: string
   goal: string
   status: ProposalStatus
+  /** 父提案（关联卡片 / 子卡挂靠的上级提案）id；顶层提案为 null。 */
+  parentId: string | null
   createdAt: string
   updatedAt: string
   version: number
@@ -31,6 +33,8 @@ export interface ProposalDraft {
   title: string
   goal?: string
   status?: ProposalStatus
+  /** 关联到已有提案作为子卡：父提案 id（可选）。 */
+  parentId?: string | null
 }
 
 /** 更新提案入参。 */
@@ -38,6 +42,8 @@ export interface ProposalPatch {
   title?: string
   goal?: string
   status?: ProposalStatus
+  /** 变更父提案（关联卡片）；传 null 可解除关联。 */
+  parentId?: string | null
 }
 
 /** 提案聚合进度（由名下任务实时推导）。 */

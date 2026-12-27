@@ -1,10 +1,20 @@
 /**
  * 项目主页：摘要指标 + 可配置页签（默认 Overview 与 Board，其余通过 + 手动添加）。
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type DragEvent } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, Layers, Plus } from 'lucide-react'
+import { CardStack } from '@/components/CardStack'
 import { TaskDetail } from '@/components/TaskDetail'
 import { COLUMNS, DONE_PREVIEW, KanbanCard, ProgressRing, Stat } from '@/components/project/ProjectBoardParts'
 import { ProjectTabBar } from '@/components/project/ProjectTabBar'
@@ -72,6 +82,7 @@ import { useT } from '@/i18n'
 import { fetchProposals } from '@/api/proposals'
 import { recordTaskClick } from '@/api/taskEngagement'
 import { isProjectTabId, type ProjectTabId } from '@/domain/projectTabs'
+import { groupIntoStacks, stackRootOf, type CardStack as CardStackData } from '@/domain/cardStack'
 import {
   groupBoardTasks,
   proposalProgress,
@@ -112,6 +123,10 @@ export function ProjectPage() {
   const [doneExpanded, setDoneExpanded] = useState(false)
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
+  /** 正在为哪张任务卡添加关联子卡（打开创建表单）。 */
+  const [childParentTask, setChildParentTask] = useState<Task | null>(null)
+  /** 看板中已展开的关联卡片堆（以顶层父卡 id 为 key）。 */
+  const [expandedTaskStacks, setExpandedTaskStacks] = useState<Set<string>>(() => new Set())
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [proposalsLoaded, setProposalsLoaded] = useState(false)
   const { tabs: visibleTabs, addTab, removeTab, moveTab, reorderTabs } = useProjectTabs(projectId)
@@ -301,6 +316,43 @@ export function ProjectPage() {
     if (dragged !== undefined && dragged.status !== status) moveTask(dragged, status)
   }
 
+  const toggleTaskStack = (rootId: string, next: boolean): void => {
+    setExpandedTaskStacks((current) => {
+      const set = new Set(current)
+      if (next) set.add(rootId)
+      else set.delete(rootId)
+      return set
+    })
+  }
+
+  const renderTaskCard = (task: Task): ReactNode => (
+    <KanbanCard
+      key={task.id}
+      task={task}
+      dragging={draggingId === task.id}
+      onOpen={openTask}
+      onMove={moveTask}
+      onToggle={toggleTask}
+      onDragStart={startDrag}
+      onDragEnd={endDrag}
+      onAddChild={setChildParentTask}
+    />
+  )
+
+  // 同一列里的父卡 + 子卡折叠为 Wallet 风格的关联卡片堆，点击展开整堆。
+  const renderTaskStack = (stack: CardStackData<Task>): ReactNode => (
+    <CardStack
+      key={`stack:${stack.root.id}`}
+      stackId={`task:${stack.root.id}`}
+      count={1 + stack.children.length}
+      expanded={expandedTaskStacks.has(stack.root.id)}
+      onToggle={(next) => toggleTaskStack(stack.root.id, next)}
+      front={renderTaskCard(stack.root)}
+    >
+      {stack.children.map(renderTaskCard)}
+    </CardStack>
+  )
+
   return (
     <div className="flex min-w-0 flex-1">
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -426,6 +478,9 @@ export function ProjectPage() {
                 tasks={projectTasks}
                 proposals={proposals}
                 onSwitchBoard={() => switchTab('board')}
+                onAddChildTask={setChildParentTask}
+                expandedStackIds={expandedTaskStacks}
+                onToggleStack={toggleTaskStack}
               />
             ) : tab === 'runs' ? (
               <RunsPanel projectId={projectId} tasks={projectTasks} />
@@ -465,15 +520,26 @@ export function ProjectPage() {
                 onOpenTask={openTask}
               />
             ) : tab === 'archive' ? (
-              <ArchivePanel tasks={projectTasks} onOpen={openTask} />
+              <ArchivePanel
+                tasks={projectTasks}
+                onOpen={openTask}
+                onAddChildTask={setChildParentTask}
+              />
             ) : tab === 'pending' ? (
-              <PendingPanel tasks={projectTasks} onOpen={openTask} />
+              <PendingPanel
+                tasks={projectTasks}
+                onOpen={openTask}
+                onAddChildTask={setChildParentTask}
+              />
             ) : tab === 'list' ? (
               <ProjectListPanel
                 tasks={activeTasks}
                 onOpen={openTask}
                 onSwitchBoard={() => switchTab('board')}
                 onOpenForms={() => switchTab('forms')}
+                onAddChildTask={setChildParentTask}
+                expandedStackIds={expandedTaskStacks}
+                onToggleStack={toggleTaskStack}
               />
             ) : (
               <section className="board-scroll mt-2 min-h-0 flex-1 overflow-x-auto px-5 pb-4">
@@ -485,6 +551,11 @@ export function ProjectPage() {
                       !doneExpanded &&
                       columnTasks.length > DONE_PREVIEW
                     const cards = capped ? columnTasks.slice(0, DONE_PREVIEW) : columnTasks
+                    // 非提案任务的父子关联卡片先归并为卡片堆（缺失父卡时子卡自动成为顶层堆）。
+                    const looseTasks = cards.filter((task) => task.proposalId === null)
+                    const looseStackByRoot = new Map(
+                      groupIntoStacks(looseTasks).map((stack) => [stack.root.id, stack]),
+                    )
                     return (
                       <div
                         key={column.status}
@@ -532,19 +603,12 @@ export function ProjectPage() {
                             {groupBoardTasks(cards).map((group) => {
                               if (group.proposalId === null) {
                                 const task = group.tasks[0]
-                                return (
-                                  <KanbanCard
-                                    key={task.id}
-                                    task={task}
-                                    dragging={draggingId === task.id}
-                                    onOpen={openTask}
-                                    onMove={moveTask}
-                                    onToggle={toggleTask}
-                                    onDragStart={startDrag}
-                                    onDragEnd={endDrag}
-                                  />
-                                )
+                                const root = stackRootOf(looseTasks, task.id)
+                                if (root === null || root.id !== task.id) return null
+                                const stack = looseStackByRoot.get(root.id)
+                                return stack !== undefined ? renderTaskStack(stack) : null
                               }
+                              const stacks = groupIntoStacks(group.tasks)
                               const proposal = proposalMap.get(group.proposalId)
                               const progress = proposalProgress(
                                 projectTasks.filter(
@@ -566,19 +630,8 @@ export function ProjectPage() {
                                       {progress.done}/{progress.total}
                                     </span>
                                   </div>
-                                  <div className="flex flex-col gap-1.5">
-                                    {group.tasks.map((task) => (
-                                      <KanbanCard
-                                        key={task.id}
-                                        task={task}
-                                        dragging={draggingId === task.id}
-                                        onOpen={openTask}
-                                        onMove={moveTask}
-                                        onToggle={toggleTask}
-                                        onDragStart={startDrag}
-                                        onDragEnd={endDrag}
-                                      />
-                                    ))}
+                                  <div className="flex flex-col gap-2">
+                                    {stacks.map(renderTaskStack)}
                                   </div>
                                 </div>
                               )
@@ -632,6 +685,8 @@ export function ProjectPage() {
           task={selectedTask}
           onClose={closeTask}
           onExpand={(task) => setExpandedTaskId(task.id)}
+          onAddChild={setChildParentTask}
+          onOpenRelated={openTask}
         />
       )}
 
@@ -642,6 +697,16 @@ export function ProjectPage() {
             defaultProjectId={projectId}
             quick
             onClose={() => setQuickAddOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {childParentTask !== null && (
+        <Suspense key={`child:${childParentTask.id}`} fallback={null}>
+          <TaskFormDialog
+            defaultProjectId={childParentTask.projectId ?? projectId}
+            parentTask={childParentTask}
+            onClose={() => setChildParentTask(null)}
           />
         </Suspense>
       )}

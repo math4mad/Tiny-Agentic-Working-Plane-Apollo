@@ -18,9 +18,11 @@ import {
   Folder,
   Layers,
   Link2,
+  ListPlus,
   Maximize2,
   Pin,
   PinOff,
+  Plus,
   Tags,
   Trash2,
   UserRound,
@@ -62,6 +64,7 @@ import { taskEntityUri } from '@/domain/workingPlaneUri'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
+import { selectAllTasks } from '@/store/todoSelectors'
 import { selectProjects, selectWorkspaceId } from '@/store/workspaceSelectors'
 
 /** 任务详情面板属性。 */
@@ -70,6 +73,10 @@ export interface TaskDetailProps {
   onClose: () => void
   /** 在大表单弹窗中打开当前任务（编辑 / 显示）。 */
   onExpand?: (task: Task) => void
+  /** 以当前任务为父卡添加关联子卡。 */
+  onAddChild?: (task: Task) => void
+  /** 打开关联的父卡 / 子卡详情。 */
+  onOpenRelated?: (id: string) => void
 }
 
 /** 可选归属清单（与视图同名的归属桶，另含 Pending 暂缓）。 */
@@ -91,7 +98,13 @@ function FieldLabel({ icon: Icon, children }: { icon: typeof Flag; children: str
  *
  * 所有写入都 dispatch 到 Redux，由 `todoSaga` 落盘并回写实体表。
  */
-export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
+export function TaskDetail({
+  task,
+  onClose,
+  onExpand,
+  onAddChild,
+  onOpenRelated,
+}: TaskDetailProps) {
   const { t, tText } = useT()
   const [title, setTitle] = useState(task.title)
   const [copied, setCopied] = useState<'uri' | 'markdown' | null>(null)
@@ -101,6 +114,7 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
   const [proposals, setProposals] = useState<Proposal[]>([])
   const dispatch = useAppDispatch()
   const projects = useAppSelector(selectProjects)
+  const allTasks = useAppSelector(selectAllTasks)
   const workspaceId = useAppSelector(selectWorkspaceId)
   const { data: usersData } = useQuery<{
     users: Array<{ id: string; username: string; name: string }>
@@ -124,6 +138,11 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
   const visibleUserIds = task.visibleUserIds ?? []
   const currentProposal =
     proposals.find((candidate) => candidate.id === task.proposalId) ?? null
+  const parentTask =
+    task.parentId !== null
+      ? (allTasks.find((candidate) => candidate.id === task.parentId) ?? null)
+      : null
+  const childTasks = allTasks.filter((candidate) => candidate.parentId === task.id)
 
   useEffect(() => {
     let alive = true
@@ -207,6 +226,17 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
           {t('任务详情')}
         </span>
         <div className="flex items-center gap-0.5">
+          {onAddChild !== undefined && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onAddChild(task)}
+              aria-label={t('添加子卡')}
+              title={t('添加子卡')}
+            >
+              <ListPlus className="size-4 text-muted-foreground" />
+            </Button>
+          )}
           {onExpand !== undefined && (
             <Button
               variant="ghost"
@@ -585,6 +615,95 @@ export function TaskDetail({ task, onClose, onExpand }: TaskDetailProps) {
               </span>
             </div>
           </div>
+
+          {/* 关联卡片：上级卡片 + 子卡列表；支持从详情继续追加子卡。 */}
+          <div className="mx-1.5 mt-3 rounded-lg border border-border/70 bg-background/35 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                <Layers className="size-3.5" />
+                {t('关联卡片')}
+              </span>
+              {onAddChild !== undefined && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                  onClick={() => onAddChild(task)}
+                >
+                  <Plus className="size-3" />
+                  {t('添加子卡')}
+                </Button>
+              )}
+            </div>
+
+            {parentTask !== null && (
+              <div className="mt-1.5 flex items-center gap-1.5 text-[11.5px]">
+                <span className="shrink-0 text-[10.5px] text-muted-foreground">
+                  {t('上级卡片')}
+                </span>
+                <button
+                  type="button"
+                  disabled={onOpenRelated === undefined}
+                  onClick={() => onOpenRelated?.(parentTask.id)}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-accent/55 disabled:cursor-default"
+                >
+                  <span
+                    className={cn(
+                      'size-1.5 shrink-0 rounded-full',
+                      STATUS_META[parentTask.status].dotClass,
+                    )}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{parentTask.title}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => update({ parentId: null })}
+                  className="shrink-0 rounded px-1 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  {t('解除关联')}
+                </button>
+              </div>
+            )}
+
+            {childTasks.length > 0 ? (
+              <ul className="mt-1.5 flex flex-col gap-1">
+                {childTasks.map((child) => (
+                  <li key={child.id}>
+                    <button
+                      type="button"
+                      disabled={onOpenRelated === undefined}
+                      onClick={() => onOpenRelated?.(child.id)}
+                      className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-[11.5px] transition-colors hover:bg-accent/55 disabled:cursor-default"
+                    >
+                      <span
+                        className={cn(
+                          'size-1.5 shrink-0 rounded-full',
+                          STATUS_META[child.status].dotClass,
+                        )}
+                      />
+                      <span
+                        className={cn(
+                          'min-w-0 flex-1 truncate',
+                          child.status === 'completed' &&
+                            'text-muted-foreground line-through decoration-1',
+                        )}
+                      >
+                        {child.title}
+                      </span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
+                        {tText(STATUS_META[child.status].label)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : parentTask === null ? (
+              <p className="mt-1.5 text-[11px] text-muted-foreground/70">
+                {t('暂无关联子卡')}
+              </p>
+            ) : null}
+          </div>
+
 
           <TaskNotesField value={notes} onChange={setNotes} onBlur={commitNotes} />
 

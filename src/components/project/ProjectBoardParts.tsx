@@ -3,7 +3,7 @@
  */
 import type { DragEvent as ReactDragEvent } from 'react'
 import { motion } from 'motion/react'
-import { CalendarDays, Flag, Link2, MoreHorizontal, Pin } from 'lucide-react'
+import { CalendarDays, Flag, Link2, MoreHorizontal, Pin, Plus } from 'lucide-react'
 import { TaskClickCount } from '@/components/TaskClickCount'
 import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskPeople } from '@/components/TaskPeople'
@@ -47,6 +47,7 @@ export function KanbanCard({
   onToggle,
   onDragStart,
   onDragEnd,
+  onAddChild,
 }: {
   task: Task
   dragging: boolean
@@ -55,6 +56,8 @@ export function KanbanCard({
   onToggle: (task: Task, completed: boolean) => void
   onDragStart: (task: Task, event: ReactDragEvent<HTMLDivElement>) => void
   onDragEnd: () => void
+  /** 以当前卡片为父卡添加关联子卡（自动写入 parentId）。 */
+  onAddChild?: (task: Task) => void
 }) {
   const { lang, t, tText } = useT()
   const priority = PRIORITY_META[task.priority]
@@ -125,6 +128,22 @@ export function KanbanCard({
               >
                 {task.title}
               </p>
+              {onAddChild !== undefined && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t('为 {{title}} 添加子卡', { title: task.title })}
+                  title={t('添加子卡')}
+                  className="-mt-1 size-6 shrink-0 text-muted-foreground/70 transition-colors hover:text-foreground"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onAddChild(task)
+                  }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  <Plus className="size-3.5" />
+                </Button>
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button

@@ -80,6 +80,8 @@ export const typeDefs = /* GraphQL */ `
     projectId: String
     """归属的 Proposal（聚合总卡片）id；不属于任何提案为 null。"""
     proposalId: ID
+    """父任务（关联卡片 / 子卡挂靠的上级卡片）id；顶层卡片为 null。"""
+    parentId: ID
     dueDate: String
     tags: [String!]!
     pinned: Boolean!
@@ -205,6 +207,8 @@ export const typeDefs = /* GraphQL */ `
     projectId: String
     """归属的 Proposal id（可选）。"""
     proposalId: ID
+    """关联到已有任务卡作为子卡：父任务 id（可选）。"""
+    parentId: ID
     dueDate: String
     tags: [String!]
     pinned: Boolean
@@ -226,6 +230,8 @@ export const typeDefs = /* GraphQL */ `
     projectId: String
     """归属的 Proposal id；传 null 可解除归属。"""
     proposalId: ID
+    """父任务（关联卡片）id；传 null 可解除关联。"""
+    parentId: ID
     dueDate: String
     tags: [String!]
     pinned: Boolean
@@ -402,6 +408,8 @@ export const typeDefs = /* GraphQL */ `
     title: String!
     goal: String!
     status: ProposalStatus!
+    """父提案（关联卡片 / 子卡挂靠的上级提案）id；顶层提案为 null。"""
+    parentId: ID
     createdAt: String!
     updatedAt: String!
     version: Int!
@@ -414,6 +422,8 @@ export const typeDefs = /* GraphQL */ `
     title: String!
     goal: String
     status: ProposalStatus
+    """关联到已有提案作为子卡：父提案 id（可选）。"""
+    parentId: ID
   }
 
   input UpdateProposalInput {
@@ -421,6 +431,8 @@ export const typeDefs = /* GraphQL */ `
     title: String
     goal: String
     status: ProposalStatus
+    """父提案 id；传 null 可解除关联。"""
+    parentId: ID
     """乐观锁期望版本；不一致时拒绝更新。"""
     expectedVersion: Int
   }

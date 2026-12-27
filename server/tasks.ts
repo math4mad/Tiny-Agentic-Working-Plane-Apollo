@@ -48,6 +48,31 @@ export async function getTask(id: TaskId): Promise<Task | null> {
   return task ? clearExpiredClaim(task) : null
 }
 
+/**
+ * 校验任务父卡（关联卡片）关系：父任务必须存在、不能指向自己、不能形成环。
+ * 返回规范化后的父任务 id（空值归一化为 null）。
+ */
+export function validateTaskParentId(
+  tasks: readonly Task[],
+  taskId: string,
+  parentId: string | null | undefined,
+): string | null {
+  if (parentId === undefined || parentId === null) return null
+  const normalized = parentId.trim()
+  if (normalized.length === 0) return null
+  if (normalized === taskId) throw new Error('任务不能关联为自己')
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  if (!byId.has(normalized)) throw new Error('关联的父任务不存在或已被删除')
+  const seen = new Set<string>([taskId])
+  let cursor: string | null = normalized
+  while (cursor !== null && cursor.length > 0) {
+    if (seen.has(cursor)) throw new Error('任务关联不能形成环')
+    seen.add(cursor)
+    cursor = byId.get(cursor)?.parentId ?? null
+  }
+  return normalized
+}
+
 /** 校验并创建任务（一次写入任务卡、Team 配置与上报人）。 */
 export async function createTask(
   draft: TaskDraft,
@@ -58,8 +83,11 @@ export async function createTask(
 
   return enqueue(async () => {
     const tasks = await readTasks()
-    const task = makeTask(crypto.randomUUID(), {
+    const id = crypto.randomUUID()
+    const parentId = validateTaskParentId(tasks, id, validated.right.parentId)
+    const task = makeTask(id, {
       ...validated.right,
+      parentId,
       reporterId,
       assigneeId: draft.assigneeId ?? null,
       blockedBy: draft.blockedBy ?? [],
@@ -91,7 +119,11 @@ export async function updateTask(
       throw new Error(`任务版本冲突：当前版本为 ${current.version}，请刷新后重试`)
     }
 
-    const updated = applyTaskPatch(clearExpiredClaim(current), patch)
+    const normalizedPatch: TaskPatch =
+      patch.parentId !== undefined
+        ? { ...patch, parentId: validateTaskParentId(tasks, id, patch.parentId) }
+        : patch
+    const updated = applyTaskPatch(clearExpiredClaim(current), normalizedPatch)
     await writeTasks(tasks.map((task) => (task.id === id ? updated : task)))
     return updated
   })
@@ -161,11 +193,19 @@ export async function blockersForTask(task: Task): Promise<number> {
   return blockerCount(task, tasks)
 }
 
-/** 删除任务并联动清理其协作记录（与协作服务保持一致）。 */
+/** 删除任务并联动清理其协作记录（与协作服务保持一致）；子卡解除关联后保留。 */
 export async function deleteTask(id: TaskId): Promise<void> {
   await enqueue(async () => {
     const tasks = await readTasks()
-    await writeTasks(tasks.filter((task) => task.id !== id))
+    const now = new Date().toISOString()
+    const nextTasks = tasks
+      .filter((task) => task.id !== id)
+      .map((task) =>
+        task.parentId === id
+          ? { ...task, parentId: null, version: task.version + 1, updatedAt: now }
+          : task,
+      )
+    await writeTasks(nextTasks)
   })
   await deleteActivityForTask(id)
   await deleteTaskEngagement(id)

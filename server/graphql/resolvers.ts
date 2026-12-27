@@ -2687,6 +2687,7 @@ export const resolvers = {
           title: string
           goal?: string | null
           status?: ProposalStatus | null
+          parentId?: string | null
         }
       },
       context: GraphQLContext,

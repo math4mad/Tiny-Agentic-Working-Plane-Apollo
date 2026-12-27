@@ -8,6 +8,7 @@ query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {
     priority
     projectId
     proposalId
+    parentId
     dueDate
     tags
     pinned

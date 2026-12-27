@@ -2,7 +2,7 @@
  * 新建 / 编辑 Proposal 弹层：标题、目标、状态与名下任务分配。
  */
 import { useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Layers } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,6 +38,8 @@ export interface ProposalDialogProps {
   projectId: string
   /** 传入 proposal 表示编辑，否则为新建。 */
   proposal?: Proposal
+  /** 新建模式：作为该提案的关联子卡创建（自动写入 parentId 并继承状态）。 */
+  parentProposal?: Proposal
   /** 当前项目的全部任务（用于选择归属）。 */
   tasks: Task[]
   onClose: () => void
@@ -48,6 +50,7 @@ export interface ProposalDialogProps {
 export function ProposalDialog({
   projectId,
   proposal,
+  parentProposal,
   tasks,
   onClose,
   onSaved,
@@ -56,7 +59,9 @@ export function ProposalDialog({
   const dispatch = useAppDispatch()
   const [title, setTitle] = useState(proposal?.title ?? '')
   const [goal, setGoal] = useState(proposal?.goal ?? '')
-  const [status, setStatus] = useState<ProposalStatus>(proposal?.status ?? 'drafting')
+  const [status, setStatus] = useState<ProposalStatus>(
+    proposal?.status ?? parentProposal?.status ?? 'drafting',
+  )
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
     () => new Set(tasks.filter((task) => task.proposalId === proposal?.id).map((task) => task.id)),
   )
@@ -83,7 +88,13 @@ export function ProposalDialog({
     try {
       const target: Proposal =
         proposal === undefined
-          ? await createProposal({ projectId, title: nextTitle, goal, status })
+          ? await createProposal({
+              projectId,
+              title: nextTitle,
+              goal,
+              status,
+              parentId: parentProposal?.id ?? null,
+            })
           : await updateProposal(
               proposal.id,
               { title: nextTitle, goal, status },
@@ -112,8 +123,18 @@ export function ProposalDialog({
 
   return (
     <Modal
-      title={proposal === undefined ? t('新建提案') : t('编辑提案')}
-      subtitle={t('把多个任务聚合成一张总卡片，完成度由名下任务实时推导')}
+      title={
+        proposal === undefined
+          ? parentProposal !== undefined
+            ? t('添加子提案')
+            : t('新建提案')
+          : t('编辑提案')
+      }
+      subtitle={
+        proposal === undefined && parentProposal !== undefined
+          ? t('关联到「{{title}}」', { title: parentProposal.title })
+          : t('把多个任务聚合成一张总卡片，完成度由名下任务实时推导')
+      }
       widthClass="max-w-2xl"
       onClose={onClose}
       footer={
@@ -135,6 +156,14 @@ export function ProposalDialog({
       }
     >
       <div className="flex max-h-[64vh] flex-col gap-3 overflow-y-auto pr-1">
+        {parentProposal !== undefined && proposal === undefined && (
+          <div className="inline-flex max-w-full items-center gap-1.5 self-start rounded-full border border-primary/25 bg-primary/5 px-2 py-0.5 text-[11px] text-primary">
+            <Layers className="size-3 shrink-0" />
+            <span className="truncate">
+              {t('将作为「{{title}}」的子卡创建并自动关联', { title: parentProposal.title })}
+            </span>
+          </div>
+        )}
         <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
           {t('提案标题')}
           <Input

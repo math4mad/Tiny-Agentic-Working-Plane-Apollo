@@ -17,6 +17,8 @@ import { Hint, PanelShell } from './ProjectPanels'
 export interface ProjectCollectionProps {
   tasks: Task[]
   onOpen: (id: string) => void
+  /** 以某任务为父卡添加关联子卡。 */
+  onAddChildTask?: (task: Task) => void
 }
 
 /** 勾选 / 取消完成时写回状态；未完成时保留原归属桶。 */
@@ -33,7 +35,7 @@ function useToggleComplete() {
 }
 
 /** 归档完成页签：已完成任务记录。 */
-export function ArchivePanel({ tasks, onOpen }: ProjectCollectionProps) {
+export function ArchivePanel({ tasks, onOpen, onAddChildTask }: ProjectCollectionProps) {
   const { t } = useT()
   const toggle = useToggleComplete()
   const archived = useMemo(
@@ -60,6 +62,7 @@ export function ArchivePanel({ tasks, onOpen }: ProjectCollectionProps) {
               selected={false}
               onSelect={onOpen}
               onToggle={toggle}
+              onAddChild={onAddChildTask}
             />
           ))}
         </div>
@@ -69,7 +72,7 @@ export function ArchivePanel({ tasks, onOpen }: ProjectCollectionProps) {
 }
 
 /** Pending 暂缓页签：提出了但现在不需要执行的任务。 */
-export function PendingPanel({ tasks, onOpen }: ProjectCollectionProps) {
+export function PendingPanel({ tasks, onOpen, onAddChildTask }: ProjectCollectionProps) {
   const { t } = useT()
   const toggle = useToggleComplete()
   const pending = useMemo(
@@ -98,6 +101,7 @@ export function PendingPanel({ tasks, onOpen }: ProjectCollectionProps) {
               selected={false}
               onSelect={onOpen}
               onToggle={toggle}
+              onAddChild={onAddChildTask}
             />
           ))}
         </div>

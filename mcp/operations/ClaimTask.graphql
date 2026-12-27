@@ -7,6 +7,7 @@ mutation ClaimTask($id: ID!) {
     priority
     projectId
     proposalId
+    parentId
     claimedBy
     claimedAt
     completedAt

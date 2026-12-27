@@ -40,6 +40,7 @@ export interface NormalizedTaskDraft {
   priority: TaskPriority
   projectId: string | null
   proposalId: string | null
+  parentId: string | null
   dueDate: IsoDate | null
   tags: string[]
   pinned: boolean
@@ -81,6 +82,10 @@ export function validateTaskDraft(
   const proposalId =
     typeof draft.proposalId === 'string' && draft.proposalId.length > 0
       ? draft.proposalId
+      : null
+  const parentId =
+    typeof draft.parentId === 'string' && draft.parentId.trim().length > 0
+      ? draft.parentId.trim()
       : null
   const pinned = draft.pinned === true
   const errors: ValidationError[] = []
@@ -129,6 +134,7 @@ export function validateTaskDraft(
     priority,
     projectId,
     proposalId,
+    parentId,
     dueDate: bucket === 'pending' ? null : dueDate,
     tags,
     pinned,

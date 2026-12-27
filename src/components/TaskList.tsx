@@ -1,9 +1,12 @@
 /**
  * 任务列表：按视图展示任务，并统一处理完成状态写回。
  */
+import { useState, type ReactNode } from 'react'
+import { CardStack } from '@/components/CardStack'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { TaskRow } from '@/components/TaskRow'
 import { useT } from '@/i18n'
+import { groupIntoStacks, type CardStack as CardStackData } from '@/domain/cardStack'
 import { formatDueDate } from '@/domain/date'
 import type { Task } from '@/domain/task'
 import { groupTasksByDueDate, VIEW_META, type ViewId } from '@/domain/views'
@@ -16,12 +19,29 @@ export interface TaskListProps {
   tasks: Task[]
   selectedTaskId?: string
   onSelect: (id: string) => void
+  /** 以某任务为父卡添加关联子卡。 */
+  onAddChild?: (task: Task) => void
+  /** 受控的卡片堆展开集合（按顶层父卡 id）；不传时组件内部维护。 */
+  expandedStackIds?: ReadonlySet<string>
+  onToggleStack?: (rootId: string, next: boolean) => void
 }
 
 /** 主视图的任务列表；「计划」视图按到期日分组展示。 */
-export function TaskList({ view, tasks, selectedTaskId, onSelect }: TaskListProps) {
+export function TaskList({
+  view,
+  tasks,
+  selectedTaskId,
+  onSelect,
+  onAddChild,
+  expandedStackIds,
+  onToggleStack,
+}: TaskListProps) {
   const { lang, t, tText } = useT()
   const dispatch = useAppDispatch()
+  const [internalExpandedStacks, setInternalExpandedStacks] = useState<Set<string>>(
+    () => new Set(),
+  )
+  const expandedStacks = expandedStackIds ?? internalExpandedStacks
 
   const toggle = (task: Task, completed: boolean): void => {
     dispatch(
@@ -31,6 +51,43 @@ export function TaskList({ view, tasks, selectedTaskId, onSelect }: TaskListProp
       }),
     )
   }
+
+  const toggleStack = (rootId: string, next: boolean): void => {
+    if (onToggleStack !== undefined) {
+      onToggleStack(rootId, next)
+      return
+    }
+    setInternalExpandedStacks((current) => {
+      const set = new Set(current)
+      if (next) set.add(rootId)
+      else set.delete(rootId)
+      return set
+    })
+  }
+
+  const renderRow = (task: Task): ReactNode => (
+    <TaskRow
+      key={task.id}
+      task={task}
+      selected={task.id === selectedTaskId}
+      onSelect={onSelect}
+      onToggle={toggle}
+      onAddChild={onAddChild}
+    />
+  )
+
+  const renderStack = (stack: CardStackData<Task>): ReactNode => (
+    <CardStack
+      key={`view-stack:${stack.root.id}`}
+      stackId={`view:${stack.root.id}`}
+      count={1 + stack.children.length}
+      expanded={expandedStacks.has(stack.root.id)}
+      onToggle={(next) => toggleStack(stack.root.id, next)}
+      front={renderRow(stack.root)}
+    >
+      {stack.children.map(renderRow)}
+    </CardStack>
+  )
 
   if (tasks.length === 0) {
     return (
@@ -54,15 +111,7 @@ export function TaskList({ view, tasks, selectedTaskId, onSelect }: TaskListProp
               </h2>
             )}
             <div className="flex flex-col">
-              {group.tasks.map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  selected={task.id === selectedTaskId}
-                  onSelect={onSelect}
-                  onToggle={toggle}
-                />
-              ))}
+              {groupIntoStacks(group.tasks).map(renderStack)}
             </div>
           </section>
         ))}

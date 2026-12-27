@@ -82,6 +82,8 @@ export interface Task {
   projectId: string | null
   /** 归属的 Proposal（聚合总卡片）id；不属于任何提案为 null。 */
   proposalId: string | null
+  /** 父任务（关联卡片 / 子卡挂靠的上级卡片）id；顶层卡片为 null。 */
+  parentId: TaskId | null
   dueDate: IsoDate | null
   tags: string[]
   /** 是否置顶：置顶任务排在同一状态分组的最前，参照 Tiny-Todo 的 Pin to top。 */
@@ -125,6 +127,8 @@ export interface TaskDraft {
   priority?: TaskPriority
   projectId?: string | null
   proposalId?: string | null
+  /** 关联到已有任务卡作为子卡：父任务 id（可选）。 */
+  parentId?: TaskId | null
   dueDate?: IsoDate | null
   tags?: string[]
   pinned?: boolean
@@ -145,6 +149,8 @@ export interface TaskPatch {
   priority?: TaskPriority
   projectId?: string | null
   proposalId?: string | null
+  /** 变更父任务（关联卡片）；传 null 可解除关联。 */
+  parentId?: TaskId | null
   dueDate?: IsoDate | null
   tags?: string[]
   pinned?: boolean
@@ -170,6 +176,12 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
     proposalId:
       typeof draft.proposalId === 'string' && draft.proposalId.length > 0
         ? draft.proposalId
+        : null,
+    parentId:
+      typeof draft.parentId === 'string' &&
+      draft.parentId.length > 0 &&
+      draft.parentId !== id
+        ? draft.parentId
         : null,
     // Pending 暂缓任务不安排日期：统一在领域层归一化，外部 API / MCP 写入同样生效。
     dueDate: bucket === 'pending' ? null : (draft.dueDate ?? null),
@@ -212,6 +224,14 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
     next.proposalId =
       typeof patch.proposalId === 'string' && patch.proposalId.length > 0
         ? patch.proposalId
+        : null
+  }
+  if (patch.parentId !== undefined) {
+    next.parentId =
+      typeof patch.parentId === 'string' &&
+      patch.parentId.length > 0 &&
+      patch.parentId !== task.id
+        ? patch.parentId
         : null
   }
   if (patch.blockedBy !== undefined) {
@@ -287,6 +307,12 @@ export function normalizeTask(task: Task): Task {
     proposalId:
       typeof task.proposalId === 'string' && task.proposalId.length > 0
         ? task.proposalId
+        : null,
+    parentId:
+      typeof task.parentId === 'string' &&
+      task.parentId.length > 0 &&
+      task.parentId !== task.id
+        ? task.parentId
         : null,
     pinned: task.pinned === true,
     team: normalizeTeam(task.team),

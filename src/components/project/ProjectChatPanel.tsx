@@ -67,6 +67,11 @@ export interface ProjectChatPanelProps {
   proposals: Proposal[]
   /** 去 Board 看板新建任务。 */
   onSwitchBoard: () => void
+  /** 以右侧栏中的任务卡为父卡添加关联子卡。 */
+  onAddChildTask?: (task: Task) => void
+  /** 关联卡片堆的展开集合（按顶层父卡 id）。 */
+  expandedStackIds?: ReadonlySet<string>
+  onToggleStack?: (rootId: string, next: boolean) => void
 }
 
 interface AgentRolesData {
@@ -90,6 +95,9 @@ export function ProjectChatPanel({
   tasks,
   proposals,
   onSwitchBoard,
+  onAddChildTask,
+  expandedStackIds,
+  onToggleStack,
 }: ProjectChatPanelProps) {
   const { locale, t } = useT()
   const workspaceId = useAppSelector(selectWorkspaceId)
@@ -393,6 +401,9 @@ export function ProjectChatPanel({
           onTabChange={setRailTab}
           onAttachTask={attachTask}
           onSwitchBoard={onSwitchBoard}
+          onAddChildTask={onAddChildTask}
+          expandedStackIds={expandedStackIds}
+          onToggleStack={onToggleStack}
         />
       </div>
 

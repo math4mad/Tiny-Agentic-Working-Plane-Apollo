@@ -52,12 +52,47 @@ function normalizeProposal(proposal: Proposal): Proposal {
   const status = (PROPOSAL_STATUSES as readonly string[]).includes(proposal.status)
     ? proposal.status
     : 'drafting'
+  const parentId =
+    typeof proposal.parentId === 'string' &&
+    proposal.parentId.length > 0 &&
+    proposal.parentId !== proposal.id
+      ? proposal.parentId
+      : null
   return {
     ...proposal,
     goal: typeof proposal.goal === 'string' ? proposal.goal : '',
     status,
+    parentId,
     version: typeof proposal.version === 'number' && proposal.version > 0 ? proposal.version : 1,
   }
+}
+
+/**
+ * 校验提案父卡（关联卡片）关系：父提案必须存在、属于同一项目、不能指向自己、不能形成环。
+ * 返回规范化后的父提案 id（空值归一化为 null）。
+ */
+function validateProposalParentId(
+  index: ProposalIndex,
+  proposalId: string,
+  parentId: string | null | undefined,
+  projectId: string,
+): string | null {
+  if (parentId === undefined || parentId === null) return null
+  const normalized = parentId.trim()
+  if (normalized.length === 0) return null
+  if (normalized === proposalId) throw new Error('提案不能关联为自己')
+  const byId = new Map(index.proposals.map((proposal) => [proposal.id, proposal]))
+  const parent = byId.get(normalized)
+  if (parent === undefined) throw new Error('关联的父提案不存在或已被删除')
+  if (parent.projectId !== projectId) throw new Error('父提案必须属于同一项目')
+  const seen = new Set<string>([proposalId])
+  let cursor: string | null = normalized
+  while (cursor !== null && cursor.length > 0) {
+    if (seen.has(cursor)) throw new Error('提案关联不能形成环')
+    seen.add(cursor)
+    cursor = byId.get(cursor)?.parentId ?? null
+  }
+  return normalized
 }
 
 async function readIndex(): Promise<ProposalIndex> {
@@ -123,12 +158,13 @@ export async function getProposal(id: string): Promise<Proposal | null> {
   return index.proposals.find((proposal) => proposal.id === id) ?? null
 }
 
-/** 新建提案。 */
+/** 新建提案（可选关联父提案作为子卡）。 */
 export async function createProposal(input: {
   projectId: string
   title: string
   goal?: string | null
   status?: ProposalStatus | null
+  parentId?: string | null
 }): Promise<Proposal> {
   const title = validateTitle(input.title)
   const goal = validateGoal(input.goal)
@@ -137,24 +173,27 @@ export async function createProposal(input: {
 
   return enqueue(async () => {
     const now = new Date().toISOString()
+    const index = await readIndex()
+    const id = crypto.randomUUID()
+    const parentId = validateProposalParentId(index, id, input.parentId, input.projectId)
     const proposal: Proposal = {
-      id: crypto.randomUUID(),
+      id,
       projectId: input.projectId,
       title,
       goal,
       status,
+      parentId,
       createdAt: now,
       updatedAt: now,
       version: 1,
     }
-    const index = await readIndex()
     index.proposals.push(proposal)
     await writeIndex(index)
     return proposal
   })
 }
 
-/** 更新提案（标题 / 目标 / 状态）；支持 expectedVersion 乐观锁。 */
+/** 更新提案（标题 / 目标 / 状态 / 父提案）；支持 expectedVersion 乐观锁。 */
 export async function updateProposal(
   id: string,
   patch: ProposalPatch,
@@ -171,11 +210,16 @@ export async function updateProposal(
       throw new Error(`提案版本冲突：当前版本为 ${current.version}，请刷新后重试`)
     }
     const status = validateStatus(patch.status, current.status)
+    const parentId =
+      patch.parentId !== undefined
+        ? validateProposalParentId(index, id, patch.parentId, current.projectId)
+        : current.parentId
     const updated: Proposal = {
       ...current,
       title: title ?? current.title,
       goal: goal ?? current.goal,
       status,
+      parentId,
       version: current.version + 1,
       updatedAt: new Date().toISOString(),
     }
@@ -187,19 +231,25 @@ export async function updateProposal(
   })
 }
 
-/** 删除提案：同时把名下任务的 proposalId 置空（任务本身保留）。 */
+/** 删除提案：同时把名下任务的 proposalId 置空、子提案解除关联（提案与任务本身保留）。 */
 export async function deleteProposal(id: string): Promise<void> {
   return enqueue(async () => {
     const index = await readIndex()
     if (!index.proposals.some((proposal) => proposal.id === id)) {
       throw new Error('提案不存在或已被删除')
     }
-    index.proposals = index.proposals.filter((proposal) => proposal.id !== id)
+    const now = new Date().toISOString()
+    index.proposals = index.proposals
+      .filter((proposal) => proposal.id !== id)
+      .map((proposal) =>
+        proposal.parentId === id
+          ? { ...proposal, parentId: null, version: proposal.version + 1, updatedAt: now }
+          : proposal,
+      )
     await writeIndex(index)
 
     const tasks = await readTasks()
     let changed = false
-    const now = new Date().toISOString()
     const nextTasks = tasks.map((task) => {
       if (task.proposalId !== id) return task
       changed = true

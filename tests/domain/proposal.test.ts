@@ -19,6 +19,7 @@ function proposal(id: string, status: ProposalStatus, updatedAt = '2026-12-26T10
     title: id,
     goal: '',
     status,
+    parentId: null,
     createdAt: '2026-12-26T09:00:00.000Z',
     updatedAt,
     version: 1,

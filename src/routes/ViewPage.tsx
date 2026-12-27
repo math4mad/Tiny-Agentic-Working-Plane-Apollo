@@ -1,17 +1,20 @@
 /**
  * 主视图页：列表与详情，视图和选中项都由 URL 决定。
  */
+import { useState } from 'react'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import { QuickAdd } from '@/components/QuickAdd'
 import { TaskDetail } from '@/components/TaskDetail'
 import { TaskList } from '@/components/TaskList'
+import { TaskFormDialog } from '@/components/project/TaskFormDialog'
 import { recordTaskClick } from '@/api/taskEngagement'
 import { VIEW_ICON_CLASS, VIEW_ICONS } from '@/components/Sidebar'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
 import { todayIso } from '@/domain/date'
 import { tagMeta } from '@/domain/tags'
+import type { Task } from '@/domain/task'
 import { isViewId, tasksForView, VIEW_META } from '@/domain/views'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
@@ -32,6 +35,17 @@ export function ViewPage() {
   const tasks = useAppSelector(selectAllTasks)
   const sync = useAppSelector(selectSync)
   const dispatch = useAppDispatch()
+  const [childParentTask, setChildParentTask] = useState<Task | null>(null)
+  const [expandedTaskStacks, setExpandedTaskStacks] = useState<Set<string>>(() => new Set())
+
+  const toggleTaskStack = (rootId: string, next: boolean): void => {
+    setExpandedTaskStacks((current) => {
+      const set = new Set(current)
+      if (next) set.add(rootId)
+      else set.delete(rootId)
+      return set
+    })
+  }
 
   const meta = VIEW_META[view]
   const ViewIcon = VIEW_ICONS[view]
@@ -132,13 +146,31 @@ export function ViewPage() {
               tasks={visibleTasks}
               selectedTaskId={selectedTask?.id}
               onSelect={openTask}
+              onAddChild={setChildParentTask}
+              expandedStackIds={expandedTaskStacks}
+              onToggleStack={toggleTaskStack}
             />
           )}
         </div>
       </main>
 
       {selectedTask !== undefined && (
-        <TaskDetail key={selectedTask.id} task={selectedTask} onClose={closeTask} />
+        <TaskDetail
+          key={selectedTask.id}
+          task={selectedTask}
+          onClose={closeTask}
+          onOpenRelated={openTask}
+          onAddChild={setChildParentTask}
+        />
+      )}
+
+      {childParentTask !== null && (
+        <TaskFormDialog
+          key={`child:${childParentTask.id}`}
+          defaultProjectId={childParentTask.projectId ?? ''}
+          parentTask={childParentTask}
+          onClose={() => setChildParentTask(null)}
+        />
       )}
     </div>
   )

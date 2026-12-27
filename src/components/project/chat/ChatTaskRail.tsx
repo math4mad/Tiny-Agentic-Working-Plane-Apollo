@@ -6,11 +6,13 @@
  */
 import { useState, type DragEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, GripVertical, Maximize2, Plus } from 'lucide-react'
+import { Check, GripVertical, ListPlus, Maximize2, Plus } from 'lucide-react'
 import { recordTaskClick, recordTaskRead } from '@/api/taskEngagement'
 import { ChatTaskPopover } from './ChatTaskPopover'
+import { CardStack } from '@/components/CardStack'
 import { TaskClickCount } from '@/components/TaskClickCount'
 import { TaskPeople } from '@/components/TaskPeople'
+import { groupIntoStacks } from '@/domain/cardStack'
 import { proposalProgress, type Proposal } from '@/domain/proposal'
 import { sortTasks, type Task } from '@/domain/task'
 import { useT } from '@/i18n'
@@ -42,6 +44,11 @@ export interface ChatTaskRailProps {
   onAttachTask: (id: string) => void
   /** 去 Board 看板新建任务。 */
   onSwitchBoard: () => void
+  /** 以任务卡为父卡添加关联子卡。 */
+  onAddChildTask?: (task: Task) => void
+  /** 关联卡片堆的展开集合（按顶层父卡 id）。 */
+  expandedStackIds?: ReadonlySet<string>
+  onToggleStack?: (rootId: string, next: boolean) => void
 }
 
 /** 按任务状态估算卡片进度（无提案归属时用于视觉展示）。 */
@@ -76,6 +83,7 @@ function RailTaskCard({
   attached,
   onToggleExpand,
   onAttachTask,
+  onAddChild,
 }: {
   task: Task
   proposal: Proposal | null
@@ -84,6 +92,7 @@ function RailTaskCard({
   attached: boolean
   onToggleExpand: () => void
   onAttachTask: (id: string) => void
+  onAddChild?: (task: Task) => void
 }) {
   const { t, tText } = useT()
   const priority = PRIORITY_META[task.priority]
@@ -135,6 +144,20 @@ function RailTaskCard({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
+          {onAddChild !== undefined && (
+            <button
+              type="button"
+              aria-label={t('为 {{title}} 添加子卡', { title: task.title })}
+              title={t('添加子卡')}
+              onClick={(event) => {
+                event.stopPropagation()
+                onAddChild(task)
+              }}
+              className="flex size-5 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-primary/10 hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+            >
+              <ListPlus className="size-3" />
+            </button>
+          )}
           <button
             type="button"
             aria-label={
@@ -214,11 +237,30 @@ export function ChatTaskRail({
   onTabChange,
   onAttachTask,
   onSwitchBoard,
+  onAddChildTask,
+  expandedStackIds,
+  onToggleStack,
 }: ChatTaskRailProps) {
   const { t } = useT()
   const dispatch = useAppDispatch()
   // 卡片浮层默认关闭（示意图中的展开只是展示，不是默认状态）；点击卡片 / 展开按钮才显示。
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
+  const [internalExpandedStacks, setInternalExpandedStacks] = useState<Set<string>>(
+    () => new Set(),
+  )
+  const expandedStacks = expandedStackIds ?? internalExpandedStacks
+  const toggleStack = (rootId: string, next: boolean): void => {
+    if (onToggleStack !== undefined) {
+      onToggleStack(rootId, next)
+      return
+    }
+    setInternalExpandedStacks((current) => {
+      const set = new Set(current)
+      if (next) set.add(rootId)
+      else set.delete(rootId)
+      return set
+    })
+  }
 
   const sorted = sortTasks(tasks)
   const proposalMap = new Map(proposals.map((proposal) => [proposal.id, proposal]))
@@ -313,22 +355,37 @@ export function ChatTaskRail({
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {visibleTasks.map((task) => {
-              const proposal =
-                task.proposalId !== null ? (proposalMap.get(task.proposalId) ?? null) : null
-              const percent = proposalPercent(task.proposalId)
-              const progress = percent !== null ? percent : progressForTask(task)
+            {groupIntoStacks(visibleTasks).map((stack) => {
+              const renderRailCard = (task: Task) => {
+                const proposal =
+                  task.proposalId !== null ? (proposalMap.get(task.proposalId) ?? null) : null
+                const percent = proposalPercent(task.proposalId)
+                const progress = percent !== null ? percent : progressForTask(task)
+                return (
+                  <RailTaskCard
+                    key={task.id}
+                    task={task}
+                    proposal={proposal}
+                    progress={progress}
+                    expanded={expandedTaskId === task.id}
+                    attached={attachedTaskIds.includes(task.id)}
+                    onToggleExpand={() => toggleExpand(task.id)}
+                    onAttachTask={onAttachTask}
+                    onAddChild={onAddChildTask}
+                  />
+                )
+              }
               return (
-                <RailTaskCard
-                  key={task.id}
-                  task={task}
-                  proposal={proposal}
-                  progress={progress}
-                  expanded={expandedTaskId === task.id}
-                  attached={attachedTaskIds.includes(task.id)}
-                  onToggleExpand={() => toggleExpand(task.id)}
-                  onAttachTask={onAttachTask}
-                />
+                <CardStack
+                  key={`rail-stack:${stack.root.id}`}
+                  stackId={`rail:${stack.root.id}`}
+                  count={1 + stack.children.length}
+                  expanded={expandedStacks.has(stack.root.id)}
+                  onToggle={(next) => toggleStack(stack.root.id, next)}
+                  front={renderRailCard(stack.root)}
+                >
+                  {stack.children.map(renderRailCard)}
+                </CardStack>
               )
             })}
           </div>
@@ -349,6 +406,7 @@ export function ChatTaskRail({
             areaName={areaName}
             attached={attachedTaskIds.includes(expandedTask.id)}
             onAttach={onAttachTask}
+            onAddChild={onAddChildTask}
             onClose={() => setExpandedTaskId(null)}
           />
         )}

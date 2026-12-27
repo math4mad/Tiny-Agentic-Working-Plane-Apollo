@@ -7,6 +7,7 @@ const PROPOSAL_FIELDS = gql`
     title
     goal
     status
+    parentId
     createdAt
     updatedAt
     version

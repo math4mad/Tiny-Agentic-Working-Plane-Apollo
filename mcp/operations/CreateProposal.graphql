@@ -5,6 +5,7 @@ mutation CreateProposal($input: CreateProposalInput!) {
     title
     goal
     status
+    parentId
     createdAt
     updatedAt
     version

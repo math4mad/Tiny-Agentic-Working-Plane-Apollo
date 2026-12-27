@@ -4,9 +4,11 @@
  */
 import { useMemo, useState } from 'react'
 import { ListTodo, Plus } from 'lucide-react'
+import { CardStack } from '@/components/CardStack'
 import { TaskRow } from '@/components/TaskRow'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useT } from '@/i18n'
+import { groupIntoStacks } from '@/domain/cardStack'
 import { sortTasks, type Task, type TaskStatus } from '@/domain/task'
 import { cn } from '@/lib/utils'
 import { useAppDispatch } from '@/store/hooks'
@@ -30,6 +32,11 @@ export interface ProjectListPanelProps {
   onOpen: (id: string) => void
   onSwitchBoard: () => void
   onOpenForms: () => void
+  /** 以某任务为父卡添加关联子卡。 */
+  onAddChildTask?: (task: Task) => void
+  /** 受控的卡片堆展开集合（按顶层父卡 id）。 */
+  expandedStackIds?: ReadonlySet<string>
+  onToggleStack?: (rootId: string, next: boolean) => void
 }
 
 /** 项目内任务列表：添加任务入口 + 状态筛选 + 任务行。 */
@@ -38,15 +45,47 @@ export function ProjectListPanel({
   onOpen,
   onSwitchBoard,
   onOpenForms,
+  onAddChildTask,
+  expandedStackIds,
+  onToggleStack,
 }: ProjectListPanelProps) {
   const dispatch = useAppDispatch()
   const { t, tText } = useT()
   const [filter, setFilter] = useState<StatusFilter>('all')
+  const [internalExpandedStacks, setInternalExpandedStacks] = useState<Set<string>>(
+    () => new Set(),
+  )
+  const expandedStacks = expandedStackIds ?? internalExpandedStacks
 
   const sorted = useMemo(() => sortTasks(tasks), [tasks])
   const visible = useMemo(
     () => (filter === 'all' ? sorted : sorted.filter((task) => task.status === filter)),
     [filter, sorted],
+  )
+  const stacks = useMemo(() => groupIntoStacks(visible), [visible])
+
+  const toggleStack = (rootId: string, next: boolean): void => {
+    if (onToggleStack !== undefined) {
+      onToggleStack(rootId, next)
+      return
+    }
+    setInternalExpandedStacks((current) => {
+      const set = new Set(current)
+      if (next) set.add(rootId)
+      else set.delete(rootId)
+      return set
+    })
+  }
+
+  const renderRow = (task: Task) => (
+    <TaskRow
+      key={task.id}
+      task={task}
+      selected={false}
+      onSelect={onOpen}
+      onToggle={toggle}
+      onAddChild={onAddChildTask}
+    />
   )
   const counts = useMemo(() => {
     const result: Record<StatusFilter, number> = {
@@ -140,14 +179,17 @@ export function ProjectListPanel({
           <ScrollArea className="min-h-0 flex-1">
             <div className="rounded-2xl border border-border/70 bg-card/80 p-1.5 shadow-xs">
               <div className="flex flex-col">
-                {visible.map((task) => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    selected={false}
-                    onSelect={onOpen}
-                    onToggle={toggle}
-                  />
+                {stacks.map((stack) => (
+                  <CardStack
+                    key={`list-stack:${stack.root.id}`}
+                    stackId={`list:${stack.root.id}`}
+                    count={1 + stack.children.length}
+                    expanded={expandedStacks.has(stack.root.id)}
+                    onToggle={(next) => toggleStack(stack.root.id, next)}
+                    front={renderRow(stack.root)}
+                  >
+                    {stack.children.map(renderRow)}
+                  </CardStack>
                 ))}
               </div>
             </div>
