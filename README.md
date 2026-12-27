@@ -1,0 +1,171 @@
+# Working Plane（Apollo B/S 重构版）
+
+基于 **Apollo Server + Apollo Client + GraphQL Subscriptions** 的多人（Human + Agent）协作工作平面，使用 Task Card 作为任务与上下文交接单元。
+
+## 特性
+
+- **GraphQL API**：Task / Team 角色配置、Activity（Memo / Submission / Review）、Workspace / ContextMap / Research、Stage / README / Git 信息、项目 References 参考资料与 Retro 复盘沉淀（`<dataDir>/references.json` / `retro.json`）
+- **项目视图扩展**：`References 参考资料` 页签记录外部网页 / 书籍 / 工具链接（内容、分类、标签、阅读状态、备注）；`Retro 复盘沉淀` 页签记录踩坑教训 / 最佳实践 / 关键决策 / Human-Agent 协作经验与可复用规则
+- **多用户协作**：用户名 + 密码 + HTTP-only Cookie 会话；任务可见性（工作区 / 私有）；负责人、认领（30 分钟超时释放）、乐观锁 `version`、动态阻塞数 `blockers`
+- **多工作区隔离**：独立数据目录与成员列表；owner 管理成员；页面内切换工作区
+- **实时同步**：Apollo Client `GraphQLWsLink` + `graphql-ws`；支持进程内 PubSub（单实例）或 Redis PubSub（多实例）
+- **Agent 接入**：Agent API Token（7 个权限 Scope）、Apollo MCP Server 操作文件（任务 / 提案 / 协作记录 / Research / 用量账本等，见 `mcp/README.md`）
+- **用量与成本**：模型调用用量账本（仅元数据，不含正文/密钥）、可选定价表估算费用、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv` 查询与「设置 → 用量与成本」视图
+- **Task Card 互动计数**：Human / Agent 分别记录点击与阅读次数（`<dataDir>/task-engagement.json`，不改任务 version）；界面只显示 Human 点击次数；`taskEngagementChanged` 订阅实时刷新
+- **Agent 运行生命周期**：统一状态机与迁移记录、`seq` 事件流与 `runId + afterSeq` 重连重放、失败分类与错误脱敏、运行列表/详情/Trace/重试 API、重启孤儿运行显式标记（`server_restart`，不伪造成功）、项目页「Runs 运行」面板
+- **专家与助手**：工作区级持久化 Assistant 配置（`<dataDir>/experts.json`，只收窄基础角色工具 / 审批 / 模型 allowlist）、owner/admin 编辑与 member 只读、审计、6 个静态助手市场模板、模型静态检查；`runAgent / runPlanAgent / runTeamPipeline` 与 Chat 支持可选 `expertId` 并在运行记录中保留 `expertId / expertName`；入口在「设置 → 专家与助手」
+- **长期记忆与规则**：工作区共享 / 专家私有 Notes（`<dataDir>/agent-memory.json`：Background / Lessons / Done / 常驻规则），带来源 URI、启停与预算注入（`read_memory / search_memory` + 关键词检索）、任务完成自动追加 Done、权限矩阵与 GraphQL/MCP；入口在「设置 → 记忆与规则」与专家卡片「笔记」
+- **上下文链接与反链**：全实体稳定 `workingplane://` URI 与 Web 深链；自动提取 Task notes / Memo / Review / Research / Stage / Proposal / Expert / Memory 与字段引用到可重建 `<dataDir>/context-links.json`；出链/反链 GraphQL/MCP 查询（private 权限过滤 + 悬空提示）、ContextMap 关系与 Agent 一跳相关上下文；Task / Proposal / Research / Memo & Review 详情展示「引用与反链」面板
+- **部署**：单端口托管前端静态文件 + GraphQL HTTP + WebSocket；提供 Dockerfile 与部署文档
+
+## 快速开始（开发）
+
+```bash
+pnpm install
+cp config.example.yml config.yml   # 可选：多模型配置（也可命名为 config.yaml）
+pnpm dev:server      # GraphQL + WS: http://127.0.0.1:4000/graphql
+pnpm dev             # 前端: http://127.0.0.1:5173
+```
+
+首次打开页面在登录页注册账号（自动加入默认工作区）。
+
+## 模型配置（多模型 / 多角色）
+
+服务端 Agent 的模型通过根目录 `config.yml`（或 `config.yaml`）配置，推荐从示例复制后修改：`cp config.example.yml config.yml`。`config.yml`、`config.yaml` 与旧版 `model-config.txt` 均已被 `.gitignore` 忽略，**不要提交真实密钥**；API Key 优先用 `apiKeyEnv` 引用环境变量。
+
+```yaml
+providers:
+  opencode-go:
+    apiKeyEnv: OPENCODE_API_KEY
+  deepseek:
+    apiKeyEnv: DEEPSEEK_API_KEY
+  # 任意 OpenAI 兼容端点（本机 vLLM / Ollama / 网关）
+  local-vllm:
+    baseUrl: http://127.0.0.1:8000/v1
+    apiKeyEnv: LOCAL_VLLM_API_KEY
+
+models:
+  flash:
+    provider: opencode-go
+    model: deepseek-v4.1-flash
+  reviewer-pro:
+    provider: deepseek
+    model: deepseek-chat
+  coder:
+    provider: local-vllm
+    model: qwen2.5-coder-32b-instruct
+
+defaultModel: flash
+roles:
+  plan: flash
+  coding: coder
+  test: flash
+  reviewer: reviewer-pro
+  research: flash
+```
+
+- **查找顺序**：`WORKING_PLANE_MODEL_CONFIG` 指定的文件 → `WORKING_PLANE_ROOT/config.yml` → `config.yaml` → `model-config.txt`（旧版兼容）→ 当前工作目录下的同名文件；未设置 `WORKING_PLANE_ROOT` 时根目录即当前工作目录。
+- **模型优先级**：`Task.team.modelId` 覆盖 → `WORKING_PLANE_AGENT_MODEL_<ROLE>`（如 `WORKING_PLANE_AGENT_MODEL_CODING`）→ 全局 `WORKING_PLANE_AGENT_MODEL` → `roles.<role>` → `defaultModel` → 内置默认模型（`opencode-go/deepseek-v4.1-flash`）。
+- **providers（可选）**：Mastra 内置 provider（`openai`、`deepseek`、`opencode-go` 等）可只写 `apiKeyEnv` 或直接由环境变量提供密钥；自定义 OpenAI 兼容端点需 `baseUrl` + `apiKeyEnv`（或 `apiKey`）。
+- **models**：模型别名表，值可写 `provider/model` 字符串或 `{ provider, model, baseUrl?, apiKeyEnv?, apiKey? }`；`defaultModel` 省略时取 `models` 中第一个，`roles` 省略的角色使用 `defaultModel`。
+- 不写配置文件时使用内置默认模型（`opencode-go/deepseek-v4.1-flash`，需要 `OPENCODE_API_KEY`）；旧的 `model-config.txt` 仍兼容。完整示例见 [`config.example.yml`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/config.example.yml)，Agent 侧说明见 [`docs/agent-guide.md`](./docs/agent-guide.md)。
+
+## 生产构建与运行
+
+```bash
+pnpm build           # dist/（前端）+ dist-server/index.mjs（服务端包）
+pnpm start           # 单端口 http://127.0.0.1:4000/ （可用 HOST/PORT 覆盖）
+```
+
+- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DATA_DIR`、`WORKING_PLANE_DIST`、`REDIS_URL`
+- 数据目录隔离：默认数据目录为 `<WORKING_PLANE_ROOT>/.agentworkingplane`；可设置 `WORKING_PLANE_DATA_DIR=/absolute/path`（或在 `~/.agentworking-plane/server.json` 写入 `{"dataDir":"/absolute/path"}`）将运行数据放到仓库外。切换后如需保留现有任务 / 附件 / Stage / Research 数据，可将原 `.agentworkingplane/` 内容复制到新的数据目录。
+- 健康检查：`GET /health`
+- 部署说明（Docker / Nginx / 多实例）：[`.agentworkingplane/Stage/deployment.md`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/deployment.md)
+
+## 桌面 APP（TinyJS 壳，可选）
+
+`app/` 目录提供基于 [TinyJS](https://tinyjs.app)（`tinyjs.json` + txiki.js backend + 原生 WebView 窗口，验证版本 `tinyjs v0.76.1`）的远程 URL 桌面壳，取代此前的 Neutralinojs 方案（Step 42 保留为历史记录）。首次打开在本地启动页输入（或确认默认的）Tailscale 链接和端口，由 backend `probe` 探测可达性、保存地址后跳转远程 Working Plane 服务端页面；再次打开自动读取已保存地址连接，地址或端口不可达时回到启动页重新填写。`tinyjs.json` 的 `api` 门禁仅对本地启动页 `file://*` 放行，远程页面被禁止调用 backend API；前端与服务端零改动，数据与多用户协作仍在服务端。
+
+```bash
+curl -fsSL https://tinyjs.app/install | sh   # 安装 TinyJS CLI（v0.76.1 验证）
+cd app
+pnpm run dev                      # = tinyjs dev：启动页输入/确认服务端地址后进入独立窗口
+pnpm run build                    # = tinyjs build：dist/Working Plane.app + dist/working-plane + dist/frontend
+pnpm run build:universal          # 可选：Apple Silicon + Intel 通用 .app
+pnpm run build:dmg                # 可选：同时生成 .dmg
+pnpm run doctor                   # 环境自检（只读）
+```
+
+- 非离线应用：需要能访问所配置的服务端（Tailscale / 内网 / 公网 HTTPS）；打包产物运行时不依赖 Node.js。
+- 默认服务端地址配置在 `app/src/backend/main.js` 的 `DEFAULT_SERVER_URL`；用户修改后的地址保存在 TinyJS 应用存储（`store.json` 的 `workingPlaneServerUrl`，macOS 路径 `~/Library/Application Support/app.workingplane.desktop/store.json`），删除该文件可重置为首次打开状态。
+- 文件操作等外部能力依赖系统 WebView：Windows WebView2 支持 File System Access API；macOS WKWebView / Linux WebKitGTK 自动回退为只读快照（`webkitdirectory` / 拖拽）；需要完整 Chromium 文件能力时使用浏览器访问 Web 端（桌面壳不再提供 Neutralino 的 `chrome` 模式）。
+- 详细说明见 [`app/README.md`](./app/README.md)；实现与验证记录见 [Step 44](./.agentworkingplane/Stage/step44-tinyjs-desktop-shell.md)。
+- 注意：app 的 `.build/` 与 `dist/` 已由 `app/.gitignore` 忽略，不随仓库提交。
+
+## Apollo MCP Server（Agent）
+
+```bash
+# 在页面 Settings → Agent Connection → Agent API Token 生成 Token
+WORKING_PLANE_AGENT_TOKEN="wp_agent_..." \
+  ~/.rover/bin/apollo-mcp-server-v2.1.0 mcp/apollo-mcp.yaml
+# MCP Streamable HTTP: http://127.0.0.1:8001/mcp
+```
+
+详见 [mcp/README.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md) 与 Agent Skill 文件 [skills/working-plane/SKILL.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/skills/working-plane/SKILL.md)。
+Settings → Agent Connection 的「Agent 提示词」也可以直接复制带当前工作区信息的提示词给其他 Agent。
+
+## 文档索引
+
+- [llms.txt](./llms.txt)：Agent 入口索引（核心概念、工作流、MCP、站点 Markdown 直链）
+- [项目文档索引](./docs/README.md) · [架构总览](./docs/architecture.md) · [Agent 接入指南](./docs/agent-guide.md) · [专家与助手](./docs/expert-assistants.md) · [长期记忆与规则](./docs/agent-memory.md) · [上下文链接与反链](./docs/context-links.md)
+- [工作流图解（站点静态页）](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html)
+- [Step 1：可行性评测报告](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step1-feasibility-report.md)
+- [Step 2：最小实现（Task/Team + Apollo）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step2-minimal-implementation.md)
+- [Step 3：Activity / Workspace / Repo + actor context](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step3-graphql-coverage.md)
+- [Step 4：多用户基础（Cookie 会话 / 六字段 / 乐观锁 / 认领）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step4-multi-user.md)
+- [Step 5：实时同步（Subscriptions）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step5-realtime.md)
+- [Step 6：Agent API Token + Apollo MCP Server](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step6-agent-mcp.md)
+- [Step 7：Agent 权限 Scope](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step7-agent-scopes.md)
+- [Step 8：任务可见性 / 多工作区隔离](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step8-workspace-isolation.md)
+- [Step 9：多实例 Redis PubSub](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step9-redis-pubsub.md)
+- [Step 10：静态部署与打包](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step10-deployment.md)
+- [Step 11：桌面端 TinyJS 桥退场](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step11-tinyjs-retirement.md)
+- [Step 12：Area / Project 迁移到服务端 GraphQL](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step12-projects-graphql.md)
+- [Step 13：按 Jira 模式收敛工作区模型](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step13-jira-workspace-model.md)
+- [Step 42：Neutralinojs 桌面壳（Web 端直接打包 APP，历史方案）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step42-neutralino-desktop-shell.md)
+- [Step 43：API 文档自动化改进（PR 校验 / 服务端 API 覆盖 / 告警清零）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step43-api-docs-automation.md)
+- [Step 44：桌面壳迁移至 TinyJS（替换 Neutralinojs）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step44-tinyjs-desktop-shell.md)
+- [调研：Web 端直接打包为桌面 APP 可行性报告（Neutralinojs 方向）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Research/research-web-app-packaging-neutralino.md)
+- [备选方案（暂不实施）：服务端常驻 pi Agent](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/backlog-resident-pi-agent.md)
+- [部署指南](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/deployment.md)
+
+## 项目主页（GitHub Pages）
+
+项目主页源码在 [`site/`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/site)，线上地址：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/>（工作流图解：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html>，Agent 索引：<https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/llms.txt>）。站点使用 React 19 + Vite + Tailwind CSS，资源走相对路径以兼容 GitHub Pages 子路径；构建时先运行 TypeDoc 从 `src/` 与 `server/` 生成 `docs/api`，再复制到 `site/dist/api`，同时把 `llms.txt`、`README.md`、`app/README.md` 与 `docs/*.md` 发布为稳定 Markdown 直链并写入 `.nojekyll`。`site/dist` 与 `docs/api` 均为生成物，不入库。
+
+```bash
+pnpm site:dev        # 本地开发主页: http://localhost:5180
+pnpm site:typecheck  # 站点 TypeScript 检查
+pnpm site:build      # TypeDoc + 站点类型检查 + Vite 构建 → site/dist
+pnpm site:preview    # 本地预览构建产物: http://localhost:4180
+```
+
+站点发布在 `gh-pages` 分支，由该分支根目录提供页面（Settings → Pages → Source: Deploy from a branch → `gh-pages` / `(root)`）。`push main`（改动 `site/**`、`README.md`、`app/README.md`、`llms.txt`、`docs/**/*.md`、`src/**`、`server/**`、TypeDoc / tsconfig 配置或依赖等路径时）或手动触发 `.github/workflows/pages.yml`（Actions → Deploy project site to GitHub Pages → Run workflow）会自动运行 `pnpm site:build`，再用 `peaceiris/actions-gh-pages@v4` 把 `site/dist` 强制 orphan 推送到 `gh-pages` 分支；不需要配置任何额外密钥，使用仓库默认的 `GITHUB_TOKEN`。PR 阶段由 `.github/workflows/docs-check.yml` 对相关路径执行同一 `pnpm site:build` 校验（只校验、不部署），避免注释 / TypeDoc 配置问题在合并后才暴露。
+
+## 目录结构
+
+```
+server/            Node B/S 服务（Apollo Server / graphql-ws / 存储 / 鉴权 / 工作区）
+src/               前端（React 19 + TanStack Router + Redux UI 状态 + Apollo Client）
+site/              项目主页（React + Vite + Tailwind 落地页，构建产物 site/dist 不入库）
+app/               TinyJS 桌面壳工程（远程 URL 独立窗口；.build/ 与 dist/ 不入库）
+mcp/               Apollo MCP Server 配置、schema 与 GraphQL 操作文件
+config.example.yml 多模型配置示例（复制为 config.yml / config.yaml；真实配置文件已被 .gitignore 忽略）
+.agentworkingplane/Stage/  Stage 阶段报告（统一存放，Agent 写入路径）
+.agentworkingplane/Research/  Research 调研报告（统一存放，Agent 写入路径）
+docs/              项目文档（预留，入口 docs/README.md；不再存放 Stage / Research 报告）
+dist/              前端构建产物（pnpm build:web）
+dist-server/       服务端单文件包（pnpm build:server）
+```
+
+> `.agentworkingplane/` 下的运行时数据（任务、活动、附件、Memo、Review、索引与 context-map 等）默认被 `.gitignore` 忽略，本地保留、不随仓库提交；仅 `Stage/` 与 `Research/` 报告目录纳入版本管理。

@@ -1,0 +1,1031 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Working Plane · 工作流：从写下问题，到评审落盘</title>
+<meta name="description" content="Working Plane 工作流静态图解：核心协作闭环、Task Card 单任务生命周期、Proposals 聚合与三分区、Agent Team 多角色流水线，以及 Agent Token 与 MCP 接入。" />
+<link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+<style>:root{--ink:#261f19;--sub:#6e6052;--line:#d9cec0;--canvas:#f3ede4;--paper:#fffdf9;--terra:#b8541f;--terra-soft:#fdf1e7;--terra-line:#efc9ad;--teal:#17756f;--teal-soft:#e7f4f2;--teal-line:#b3dad5;--blue:#3d5f9a;--blue-soft:#edf2fa;--blue-line:#c3d2e8;--green:#2c7a4b;--green-soft:#eaf5ee;--green-line:#b9dbc5;--violet:#6d4bc4;--violet-soft:#f3eefc;--violet-line:#cdbdee;--gray:#7b6f62}*{box-sizing:border-box}html{scroll-behavior:smooth}body{background:var(--canvas);color:var(--ink);-webkit-font-smoothing:antialiased;margin:0;font-family:-apple-system,SF Pro Text,PingFang SC,Hiragino Sans GB,Microsoft YaHei,Helvetica Neue,Arial,sans-serif}a{color:inherit}.page{max-width:1500px;margin:0 auto;padding:26px 36px 56px}.topnav{border-bottom:1px solid var(--line);color:var(--sub);flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:28px;padding-bottom:14px;font-size:12px;display:flex}.topnav .brand{color:var(--ink);align-items:center;gap:8px;font-weight:700;text-decoration:none;display:inline-flex}.topnav .brand img{border-radius:6px;width:20px;height:20px;display:block}.topnav .links{flex-wrap:wrap;gap:6px;display:flex}.topnav .links a{border:1px solid #0000;border-radius:999px;padding:5px 10px;text-decoration:none;transition:background .15s,border-color .15s}.topnav .links a:hover{background:var(--paper);border-color:var(--line);color:var(--ink)}.topnav .links a.here{background:var(--paper);border-color:var(--line);color:var(--ink);font-weight:600}.topbar{letter-spacing:.14em;color:var(--terra);text-transform:uppercase;align-items:center;gap:10px;margin-bottom:14px;font-size:11px;font-weight:700;display:flex}.topbar .dot{background:var(--terra);border-radius:50%;width:8px;height:8px}h1{letter-spacing:-.01em;margin:0 0 12px;font-size:32px;line-height:1.25}.lede{color:var(--sub);max-width:1120px;margin:0 0 18px;font-size:14.5px;line-height:1.8}.meta{flex-wrap:wrap;gap:8px;margin-bottom:18px;display:flex}.chip{background:var(--paper);border:1px solid var(--line);color:#5a4f44;border-radius:999px;align-items:center;gap:6px;padding:5px 10px;font-size:11px;text-decoration:none;display:inline-flex}.chip b{color:var(--ink);font-weight:600}.chip.link:hover{border-color:var(--terra-line);color:var(--terra)}.summary-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0 30px;display:grid}.summary-card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 18px;text-decoration:none;transition:border-color .15s,transform .15s,box-shadow .15s;display:block;box-shadow:0 1px 2px #3c28140a}.summary-card:hover{border-color:var(--terra-line);transform:translateY(-1px);box-shadow:0 6px 18px #3c281412}.summary-card .k{letter-spacing:.1em;text-transform:uppercase;font-size:11px;font-weight:700}.summary-card h3{margin:6px 0;font-size:15.5px}.summary-card p{color:var(--sub);margin:0;font-size:12px;line-height:1.7}.k.blue{color:var(--blue)}.k.terra{color:var(--terra)}.k.teal{color:var(--teal)}.k.violet{color:var(--violet)}.figure{background:var(--paper);border:1px solid var(--line);border-radius:14px;margin-bottom:26px;padding:26px 26px 20px;scroll-margin-top:16px;box-shadow:0 1px 2px #3c28140a,0 8px 24px #3c28140d}.fig-head{flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:6px;display:flex}.fig-head h2{margin:0;font-size:18px}.fig-head .tag{color:var(--sub);white-space:nowrap;font-size:11px}.fig-desc{color:var(--sub);max-width:1200px;margin:0 0 16px;font-size:13px;line-height:1.75}svg{width:100%;height:auto;display:block}.steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 26px;margin:18px 0 0;padding:0;list-style:none;display:grid}.steps li{color:#463c33;gap:8px;min-width:0;font-size:12.2px;line-height:1.65;display:flex}.steps li>span:last-child{overflow-wrap:anywhere;min-width:0}.steps .n{color:#fff;background:var(--blue);border-radius:50%;flex:none;place-items:center;width:19px;height:19px;margin-top:1px;font-size:10px;font-weight:700;display:grid}.steps .n.t{background:var(--terra)}.steps .n.teal{background:var(--teal)}.steps .n.g{background:var(--green)}.steps .n.v{background:var(--violet)}.steps code,.fig-desc code,.callout code,.footer code,td code,.legend code{background:#efe8de;border-radius:4px;padding:1px 5px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}.legend{border-top:1px dashed var(--line);color:var(--sub);flex-wrap:wrap;gap:18px;margin-top:18px;padding:14px 2px 0;font-size:11.5px;display:flex}.legend span{align-items:center;gap:7px;display:inline-flex}.legend i{border-top:2px solid var(--gray);width:26px;height:0;display:inline-block}.legend i.dash{border-top-style:dashed}.legend i.blue{border-color:var(--blue)}.legend i.terra{border-color:var(--terra)}.legend i.teal{border-color:var(--teal)}.legend i.green{border-color:var(--green)}.legend i.violet{border-color:var(--violet)}.section-title{letter-spacing:-.01em;margin:34px 0 10px;font-size:20px}.section-desc{color:var(--sub);max-width:1120px;margin:0 0 14px;font-size:13px;line-height:1.75}.table-wrap{border:1px solid var(--line);background:var(--paper);border-radius:12px;margin-bottom:20px;overflow-x:auto;box-shadow:0 1px 2px #3c281408}table{border-collapse:collapse;width:100%;min-width:860px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #eee6db;padding:11px 14px;font-size:12.3px;line-height:1.65}th{color:#5a4f44;letter-spacing:.04em;text-transform:uppercase;background:#f8f3ec;font-size:11.5px;font-weight:700}tr:last-child td{border-bottom:none}td:first-child{width:168px;color:var(--ink);font-weight:600}.callout{border:1px solid var(--line);border-left:3px solid var(--terra);color:#463c33;background:#f8f3ec;border-radius:8px;margin:16px 0 0;padding:12px 16px;font-size:12.3px;line-height:1.7}.callout b{color:var(--ink)}.footer{color:var(--gray);border-top:1px solid var(--line);margin-top:34px;padding-top:18px;font-size:11.5px;line-height:1.85}.footer a{color:var(--terra);text-decoration:none}.footer a:hover{text-decoration:underline}.bx{fill:#fff;stroke:var(--line);stroke-width:1px}.bx-blue{fill:#fff;stroke:var(--blue);stroke-width:1.2px}.bx-terra{fill:#fff;stroke:var(--terra);stroke-width:1.2px}.bx-teal{fill:#fff;stroke:var(--teal);stroke-width:1.2px}.bx-green{fill:#fff;stroke:var(--green);stroke-width:1.2px}.bx-violet{fill:#fff;stroke:var(--violet);stroke-width:1.2px}.bx-dash{fill:#fff;stroke:var(--line);stroke-width:1.1px;stroke-dasharray:5 4}.soft-blue{fill:var(--blue-soft);stroke:var(--blue-line)}.soft-terra{fill:var(--terra-soft);stroke:var(--terra-line)}.soft-teal{fill:var(--teal-soft);stroke:var(--teal-line)}.soft-green{fill:var(--green-soft);stroke:var(--green-line)}.soft-violet{fill:var(--violet-soft);stroke:var(--violet-line)}.soft-gray{fill:#f8f3ec;stroke:#e8dfd3}.t{fill:var(--ink);font-size:13px;font-weight:600}.t-sm{fill:var(--ink);font-size:12px;font-weight:600}.s{fill:var(--sub);font-size:10.5px}.xs{fill:var(--sub);font-size:9.5px}.gl{letter-spacing:.09em;fill:#5a4f44;font-size:11px;font-weight:700}.gl-blue{letter-spacing:.08em;fill:var(--blue);font-size:11px;font-weight:700}.gl-terra{letter-spacing:.08em;fill:var(--terra);font-size:11px;font-weight:700}.gl-teal{letter-spacing:.08em;fill:var(--teal);font-size:11px;font-weight:700}.gl-green{letter-spacing:.08em;fill:var(--green);font-size:11px;font-weight:700}.gl-violet{letter-spacing:.08em;fill:var(--violet);font-size:11px;font-weight:700}.note{fill:var(--gray);font-size:10.5px}.mono{fill:#5a4f44;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px}.mono-blue{fill:var(--blue);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px}.mono-terra{fill:var(--terra);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px}.mono-teal{fill:var(--teal);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px}.mono-green{fill:var(--green);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px}.mono-violet{fill:var(--violet);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px}.stepnum{fill:#fff;text-anchor:middle;font-size:10px;font-weight:700}.pill{fill:#fff;stroke:var(--line);stroke-width:1px}@media (width<=1060px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (width<=860px){.page{padding:18px 16px 40px}h1{font-size:26px}.summary-grid,.steps{grid-template-columns:1fr}.figure{padding:18px 14px 16px}.fig-head .tag{white-space:normal}}@media print{body{background:#fff}.page{max-width:none;padding:0}.figure{break-inside:avoid;box-shadow:none;border-color:#d9cec0}.topnav .links{display:none}}</style>
+</head>
+<body>
+<div class="page">
+	<nav class="topnav" aria-label="Working Plane 文档导航">
+		<a class="brand" href="./index.html"><img src="./favicon.svg" alt="" />Working Plane · Workflow</a>
+		<div class="links">
+			<a href="./index.html">项目主页</a>
+			<a href="./workflow.html" class="here">工作流</a>
+			<a href="./api/index.html">API 文档</a>
+			<a href="./README.md">README</a>
+			<a href="./llms.txt">llms.txt</a>
+			<a href="https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo">GitHub</a>
+		</div>
+	</nav>
+
+	<div class="topbar"><span class="dot"></span>Working Plane · Workflow</div>
+	<h1>工作流：从写下问题，到评审落盘</h1>
+	<p class="lede">
+		Working Plane 是一个基于 <b>Apollo Server + Apollo Client + GraphQL Subscriptions</b> 的多人（Human + Agent）协作工作平面。
+		它用 <b>Task Card</b> 交接任务与上下文，用 <b>Proposals</b> 把复杂工作聚合为总卡片，用 <b>Agent Team</b> 让多个角色按流水线接续执行，
+		再把每一步的 Memo / Submission / Review 实时同步给同一工作区的成员。
+	</p>
+	<div class="meta">
+		<span class="chip">粒度 <b>Task / Proposal / Agent Team</b></span>
+		<span class="chip">执行 <b>Mastra 服务端 Runtime / 外部 Agent</b></span>
+		<span class="chip">实时 <b>GraphQL Subscriptions · 进程内或 Redis</b></span>
+		<span class="chip">数据 <b>工作区隔离 · 本地 JSON</b></span>
+		<span class="chip">日期 <b>2026-12-26</b></span>
+		<a class="chip link" href="#loop">图 1 核心闭环</a>
+		<a class="chip link" href="#task">图 2 Task</a>
+		<a class="chip link" href="#proposal">图 3 Proposals</a>
+		<a class="chip link" href="#team">图 4 Agent Team</a>
+		<a class="chip link" href="#mcp">图 5 MCP</a>
+		<a class="chip link" href="#compare">对照表</a>
+	</div>
+
+	<div class="summary-grid">
+		<a class="summary-card" href="#task">
+			<span class="k blue">1 · Task Card</span>
+			<h3>单任务卡片</h3>
+			<p>边界清晰的单个任务：问题与上下文、Team 角色、认领与乐观锁、Memo / Submission / Review 都在同一张卡上闭环。</p>
+		</a>
+		<a class="summary-card" href="#proposal">
+			<span class="k terra">2 · Proposals</span>
+			<h3>聚合与三分区</h3>
+			<p>复杂任务的总卡片：只存 title / goal / status，完成度由名下任务实时推导；页面按进行中 / 长期 / 所有 task 完成三分区。</p>
+		</a>
+		<a class="summary-card" href="#team">
+			<span class="k teal">3 · Agent Team</span>
+			<h3>多角色流水线</h3>
+			<p>服务端 Mastra Runtime 依次运行 plan → coding → test → reviewer（可选 research），每步写回 Activity，失败可取消。</p>
+		</a>
+		<a class="summary-card" href="#mcp">
+			<span class="k violet">4 · MCP + Token</span>
+			<h3>外部 Agent 接入</h3>
+			<p>Agent API Token 按 7 个 Scope 授权；Apollo MCP Server（:8001/mcp）或工作区内的 /agent-mcp 让外部 Agent 读写任务与活动。</p>
+		</a>
+	</div>
+
+	<!-- ==================== 图 1 ==================== -->
+	<section class="figure" id="loop">
+		<div class="fig-head">
+			<h2>图 1 · 核心闭环：工作区 → 卡片 → 执行 → 写回 → 评审落盘</h2>
+			<span class="tag">端到端 · 一张任务卡的完整生命周期</span>
+		</div>
+		<p class="fig-desc">
+			Human 在浏览器里定义问题与评审标准，Agent 在服务端或外部环境里执行并写回 Activity；
+			任务与活动的任何变化都经 GraphQL Subscriptions 实时推送给同一工作区的成员。下面的五步不是瀑布，而是持续更新的闭环。
+		</p>
+
+		<svg viewBox="0 0 1440 560" role="img" aria-label="Working Plane 核心工作流：工作区与项目、Task 与 Proposal、Agent Team 执行、写回 Activity、评审与落盘，以及实时订阅回环">
+			<defs>
+				<marker id="f1-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#7b6f62"></path>
+				</marker>
+				<marker id="f1-arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#3d5f9a"></path>
+				</marker>
+			</defs>
+
+			<!-- 分区横条 -->
+			<rect class="soft-blue" x="36" y="30" width="534" height="28" rx="6"></rect>
+			<text class="gl-blue" x="50" y="48">Working Plane · 多人协作与卡片</text>
+			<rect class="soft-teal" x="592" y="30" width="256" height="28" rx="6"></rect>
+			<text class="gl-teal" x="606" y="48">Agent Team · 服务端 Runtime</text>
+			<rect class="soft-green" x="870" y="30" width="534" height="28" rx="6"></rect>
+			<text class="gl-green" x="884" y="48">写回 · 评审 · 落盘</text>
+
+			<!-- 步骤 1 -->
+			<rect class="bx-blue" x="36" y="72" width="256" height="316" rx="10"></rect>
+			<circle cx="60" cy="100" r="10" fill="#3d5f9a"></circle>
+			<text class="stepnum" x="60" y="103.5">1</text>
+			<text class="t" x="80" y="105">工作区与项目</text>
+			<text class="s" x="52" y="130">浏览器多人协作，Cookie 会话</text>
+			<text class="s" x="52" y="164">用户名 + 密码 · HTTP-only Cookie</text>
+			<text class="s" x="52" y="186">工作区独立数据目录与成员表</text>
+			<text class="s" x="52" y="208">owner / admin / member 角色</text>
+			<text class="s" x="52" y="230">项目承载 Overview、README、看板</text>
+			<line x1="52" y1="252" x2="276" y2="252" stroke="#e8dfd3"></line>
+			<text class="mono-blue" x="52" y="276">workspaceId · projectId</text>
+			<text class="note" x="52" y="298">GraphQL :4000/graphql</text>
+			<text class="note" x="52" y="316">任务可见性：workspace / private</text>
+
+			<!-- 步骤 2 -->
+			<rect class="bx-terra" x="314" y="72" width="256" height="316" rx="10"></rect>
+			<circle cx="338" cy="100" r="10" fill="#b8541f"></circle>
+			<text class="stepnum" x="338" y="103.5">2</text>
+			<text class="t" x="358" y="105">写下 Task / Proposal</text>
+			<text class="s" x="330" y="130">把问题写成交给 Agent 的提示词</text>
+			<text class="s" x="330" y="164">Task：title + notes（Markdown）</text>
+			<text class="s" x="330" y="186">Team：role + assignee + modelId</text>
+			<text class="s" x="330" y="208">Proposal：title + goal 聚合步骤</text>
+			<text class="s" x="330" y="230">blockedBy 依赖 · dueDate · tags</text>
+			<line x1="330" y1="252" x2="554" y2="252" stroke="#e8dfd3"></line>
+			<text class="mono-terra" x="330" y="276">taskId · proposalId</text>
+			<text class="note" x="330" y="298">一个任务只归属一张 Proposal</text>
+			<text class="note" x="330" y="316">详情面板 / 看板 / List / Chat</text>
+
+			<!-- 步骤 3 -->
+			<rect class="bx-teal" x="592" y="72" width="256" height="316" rx="10"></rect>
+			<circle cx="616" cy="100" r="10" fill="#17756f"></circle>
+			<text class="stepnum" x="616" y="103.5">3</text>
+			<text class="t" x="636" y="105">Agent Team 执行</text>
+			<text class="s" x="608" y="130">服务端 Runtime 或外部 Agent</text>
+			<text class="s" x="608" y="164">Mastra：plan → coding → test</text>
+			<text class="s" x="608" y="186">→ reviewer（可选 research）</text>
+			<text class="s" x="608" y="208">coding：工作区限域工具 + CLI 转发</text>
+			<text class="s" x="608" y="230">外部 Agent：Apollo MCP / /agent-mcp</text>
+			<line x1="608" y1="252" x2="832" y2="252" stroke="#e8dfd3"></line>
+			<text class="mono-teal" x="608" y="276">runAgent · runTeamPipeline</text>
+			<text class="note" x="608" y="298">认领 ClaimTask · 30 分钟自动释放</text>
+			<text class="note" x="608" y="316">Chat 视图：流式输出 + Terminal/Logs</text>
+
+			<!-- 步骤 4 -->
+			<rect class="bx-green" x="870" y="72" width="256" height="316" rx="10"></rect>
+			<circle cx="894" cy="100" r="10" fill="#2c7a4b"></circle>
+			<text class="stepnum" x="894" y="103.5">4</text>
+			<text class="t" x="914" y="105">写回 Activity</text>
+			<text class="s" x="886" y="130">把“做完”变成可核对的记录</text>
+			<text class="s" x="886" y="164">Memo：计划 / 测试报告 / 调研</text>
+			<text class="s" x="886" y="186">Submission：hash · machine · note</text>
+			<text class="s" x="886" y="208">Review：评分 1–5 · short / detail</text>
+			<text class="s" x="886" y="230">actor 区分 Human 与 Agent + 模型</text>
+			<line x1="886" y1="252" x2="1110" y2="252" stroke="#e8dfd3"></line>
+			<text class="mono-green" x="886" y="276">memo · submission · review</text>
+			<text class="note" x="886" y="298">正文 Markdown 落盘，元数据入索引</text>
+			<text class="note" x="886" y="316">每条记录带 workingplane:// URI</text>
+
+			<!-- 步骤 5 -->
+			<rect class="bx-green" x="1148" y="72" width="256" height="316" rx="10"></rect>
+			<circle cx="1172" cy="100" r="10" fill="#2c7a4b"></circle>
+			<text class="stepnum" x="1172" y="103.5">5</text>
+			<text class="t" x="1192" y="105">评审与落盘</text>
+			<text class="s" x="1164" y="130">待评审 → 通过 / 退回继续修改</text>
+			<text class="s" x="1164" y="164">SubmitTaskForReview：进入 review</text>
+			<text class="s" x="1164" y="186">通过：completed + completedAt</text>
+			<text class="s" x="1164" y="208">Stage / Research Markdown 落盘留档</text>
+			<text class="s" x="1164" y="230">Proposal 进度与分区实时重算</text>
+			<line x1="1164" y1="252" x2="1388" y2="252" stroke="#e8dfd3"></line>
+			<text class="mono-green" x="1164" y="276">completedAt · version</text>
+			<text class="note" x="1164" y="298">.agentworkingplane/Stage · Research</text>
+			<text class="note" x="1164" y="316">审计日志记录管理与治理动作</text>
+
+			<!-- 水平箭头 -->
+			<line x1="294" y1="226" x2="310" y2="226" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f1-arrow)"></line>
+			<line x1="572" y1="226" x2="588" y2="226" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f1-arrow)"></line>
+			<line x1="850" y1="226" x2="866" y2="226" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f1-arrow)"></line>
+			<line x1="1128" y1="226" x2="1144" y2="226" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f1-arrow)"></line>
+
+			<!-- 交接边界说明 -->
+			<text class="note" x="720" y="424" text-anchor="middle">交接边界：Task Card 的 prompt（title + notes）与 Team 配置交给服务端 Runtime 或外部 Agent；结果以 Memo / Submission / Review 写回同一张卡。</text>
+			<text class="note" x="720" y="444" text-anchor="middle">稳定链接：workingplane://workspace/&lt;workspaceId&gt;/task/&lt;taskId&gt; 与 .../proposal/&lt;proposalId&gt; 让人类与 Agent 直接定位对象。</text>
+
+			<!-- 闭环 -->
+			<path d="M1276 388 V514 H164 V394" fill="none" stroke="#3d5f9a" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#f1-arrow-blue)"></path>
+			<rect x="330" y="500" width="780" height="26" rx="13" fill="#fff" stroke="#d9cec0"></rect>
+			<text class="s" x="720" y="517" text-anchor="middle">闭环 · GraphQL Subscriptions 实时推送：taskStatusChanged · activityChanged · agentRunEvent</text>
+		</svg>
+
+		<ol class="steps">
+			<li><span class="n">1</span><span><b>进入工作区</b>：在浏览器登录（用户名 + 密码 + HTTP-only Cookie 会话），按成员角色访问独立数据目录的工作区；owner 可调整成员与角色。</span></li>
+			<li><span class="n t">2</span><span><b>写下卡片</b>：Task 的 <code>title</code> 说清要做什么，<code>notes</code> 写约束与验收标准；需要多步推进时新建 Proposal，用 <code>proposalId</code> 把任务归属到总卡片。</span></li>
+			<li><span class="n teal">3</span><span><b>配置执行者</b>：在任务 <code>team</code> 中配置角色（<code>plan / coding / test / reviewer / research</code> 或自定义）、执行者与模型；也可以不配 Team，由外部 Agent 经 MCP 接手。</span></li>
+			<li><span class="n teal">4</span><span><b>认领与并发</b>：Human 或 Agent 调用 <code>claimTask</code> 认领任务（<code>open</code> 自动进入 <code>in_progress</code>）；认领 30 分钟超时自动释放，更新用 <code>expectedVersion</code> 乐观锁，<code>blockedBy</code> 动态计算阻塞数。</span></li>
+			<li><span class="n g">5</span><span><b>执行并写回</b>：服务端 Agent 或外部 Agent 把计划、测试报告写成 Memo，把代码改动汇总为 Submission（hash / machine / note），把评分结论写成 Review。</span></li>
+			<li><span class="n g">6</span><span><b>提交评审</b>：<code>SubmitTaskForReview</code>（即 <code>updateTask</code> 设 <code>status: review</code>）把任务交给待评审列；评审人查看 Memo、Submission 与 diff，给出通过或退回意见。</span></li>
+			<li><span class="n g">7</span><span><b>完成与聚合</b>：任务置为 <code>completed</code> 并记录 <code>completedAt</code>；若归属 Proposal，总卡片的进度、三分区归类与看板包络组立即重算并推送给同工作区成员。</span></li>
+			<li><span class="n">8</span><span><b>落盘与回环</b>：<code>.agentworkingplane/Stage/*.md</code> 与 <code>Research</code> 报告作为附件与上下文进入下一次 Agent 运行；实时订阅把变更推给打开着页面的协作者。</span></li>
+		</ol>
+
+		<div class="legend">
+			<span><i class="blue"></i>工作区与多人协作</span>
+			<span><i class="terra"></i>Task Card / Proposal</span>
+			<span><i class="teal"></i>Agent Team / MCP 执行</span>
+			<span><i class="green"></i>写回 / 评审 / 落盘</span>
+			<span><i class="dash"></i>实时订阅回环（Subscriptions）</span>
+		</div>
+	</section>
+
+	<!-- ==================== 图 2 ==================== -->
+	<section class="figure" id="task">
+		<div class="fig-head">
+			<h2>图 2 · Task Card：一张卡片交接任务、上下文与结果</h2>
+			<span class="tag">单任务 · 提示词 + 上下文 + Team + Activity</span>
+		</div>
+		<p class="fig-desc">
+			Task 是工作流的最小单元。同一份数据在看板、列表、任务详情面板与 Chat 视图里流转；
+			Human 与 Agent 都可以认领、写回活动并推进状态，直到验收完成。
+		</p>
+
+		<svg viewBox="0 0 1440 780" role="img" aria-label="Task Card 结构：问题、上下文、Team、Activity、并发控制，以及 open 到 completed 的生命周期">
+			<defs>
+				<marker id="f2-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#7b6f62"></path>
+				</marker>
+				<marker id="f2-arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#2c7a4b"></path>
+				</marker>
+				<marker id="f2-arrow-terra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#b8541f"></path>
+				</marker>
+			</defs>
+
+			<!-- 左侧 Task 卡片解剖 -->
+			<rect class="bx" x="36" y="44" width="570" height="660" rx="12"></rect>
+			<circle cx="68" cy="71" r="8" fill="#fff" stroke="#3d5f9a" stroke-width="1.4"></circle>
+			<text class="t" x="88" y="76">Task · 任务卡片</text>
+			<rect class="soft-blue" x="430" y="58" width="112" height="24" rx="12"></rect>
+			<text class="xs" x="486" y="74" text-anchor="middle" fill="#3d5f9a">单任务 · 图 2</text>
+
+			<!-- 问题 / 提示词 -->
+			<text class="gl-terra" x="56" y="114">问题 / 提示词</text>
+			<rect class="soft-gray" x="56" y="124" width="530" height="50" rx="8"></rect>
+			<text class="t-sm" x="70" y="145">标题 + notes = 交给 Agent 的 prompt 主体</text>
+			<text class="s" x="70" y="163">一句话说清问题；约束、验收标准与补充材料写进 notes</text>
+
+			<!-- 附属上下文 -->
+			<text class="gl" x="56" y="202">附属上下文</text>
+			<rect class="pill" x="56" y="212" width="114" height="24" rx="12"></rect>
+			<text class="xs" x="66" y="228">project 项目</text>
+			<rect class="pill" x="176" y="212" width="86" height="24" rx="12"></rect>
+			<text class="xs" x="186" y="228">tags 标签</text>
+			<rect class="pill" x="268" y="212" width="128" height="24" rx="12"></rect>
+			<text class="xs" x="278" y="228">priority 优先级</text>
+			<rect class="pill" x="402" y="212" width="136" height="24" rx="12"></rect>
+			<text class="xs" x="412" y="228">dueDate 到期</text>
+
+			<rect class="pill" x="56" y="242" width="118" height="24" rx="12"></rect>
+			<text class="xs" x="66" y="258">bucket 清单</text>
+			<rect class="pill" x="180" y="242" width="140" height="24" rx="12"></rect>
+			<text class="xs" x="190" y="258">proposalId 提案</text>
+			<rect class="pill" x="326" y="242" width="130" height="24" rx="12"></rect>
+			<text class="xs" x="336" y="258">blockedBy 依赖</text>
+			<rect class="pill" x="462" y="242" width="124" height="24" rx="12"></rect>
+			<text class="xs" x="472" y="258">visibility 可见性</text>
+
+			<!-- Team -->
+			<text class="gl-teal" x="56" y="300">Team 角色配置（team[]，最多 12 个）</text>
+			<rect class="soft-teal" x="56" y="310" width="530" height="58" rx="8"></rect>
+			<text class="t-sm" x="70" y="331">plan · coding · test · reviewer · research（可自定义）</text>
+			<text class="s" x="70" y="352">role · assignee · kind（human/agent）· modelId：覆盖运行时 actor 与模型</text>
+
+			<!-- Activity -->
+			<text class="gl-green" x="56" y="402">Activity 写回（Memo / Submission / Review）</text>
+			<rect class="soft-green" x="56" y="412" width="530" height="34" rx="8"></rect>
+			<circle cx="72" cy="429" r="3" fill="#2c7a4b"></circle>
+			<text class="t-sm" x="84" y="434">Memo</text>
+			<text class="s" x="192" y="433">计划、测试报告、调研、评审说明（Markdown 正文）</text>
+			<rect class="soft-green" x="56" y="452" width="530" height="34" rx="8"></rect>
+			<circle cx="72" cy="469" r="3" fill="#2c7a4b"></circle>
+			<text class="t-sm" x="84" y="474">Submission</text>
+			<text class="s" x="192" y="473">代码改动摘要：hash · machine · note</text>
+			<rect class="soft-green" x="56" y="492" width="530" height="34" rx="8"></rect>
+			<circle cx="72" cy="509" r="3" fill="#2c7a4b"></circle>
+			<text class="t-sm" x="84" y="514">Review</text>
+			<text class="s" x="192" y="513">评分 1–5 · kind: short / detail · actor 标识 Human 或 Agent</text>
+			<text class="note" x="56" y="548">每条记录带 workingplane://workspace/&lt;id&gt;/task/&lt;taskId&gt;/&lt;kind&gt;/&lt;id&gt;，正文落盘、元数据入索引</text>
+
+			<!-- 并发与协作 -->
+			<line x1="56" y1="566" x2="586" y2="566" stroke="#e8dfd3"></line>
+			<text class="gl" x="56" y="590">认领与并发</text>
+			<rect class="pill" x="56" y="602" width="164" height="26" rx="13"></rect>
+			<text class="xs" x="68" y="619">claimTask · 30 min TTL</text>
+			<rect class="pill" x="228" y="602" width="154" height="26" rx="13"></rect>
+			<text class="xs" x="240" y="619">expectedVersion 乐观锁</text>
+			<rect class="pill" x="390" y="602" width="196" height="26" rx="13"></rect>
+			<text class="xs" x="402" y="619">blockers 动态计算阻塞数</text>
+			<text class="note" x="56" y="652">认领人超过 30 分钟未活跃会自动释放；过期认领允许他人接管</text>
+			<text class="note" x="56" y="670">private 任务仅参与者与 visibleUserIds 可见；reporter 记录创建人</text>
+			<text class="note" x="56" y="688">assigneeId 为负责人；团队协作由 Activity 的 actor 区分 Human / Agent</text>
+
+			<!-- 右侧生命周期 -->
+			<text class="gl" x="680" y="64">生命周期 · 单任务闭环</text>
+
+			<rect class="bx-blue" x="680" y="84" width="724" height="110" rx="10"></rect>
+			<circle cx="706" cy="112" r="10" fill="#3d5f9a"></circle>
+			<text class="stepnum" x="706" y="115.5">1</text>
+			<text class="t" x="724" y="117">待办 · open</text>
+			<text class="s" x="700" y="142">捕获问题 + 附属上下文 + Team 配置</text>
+			<text class="s" x="700" y="162">标题、notes、项目、标签、到期、proposalId、blockedBy 先备齐</text>
+			<text class="s" x="700" y="180">卡片本身就是一份可交接给 Agent 的任务简报</text>
+
+			<line x1="1042" y1="196" x2="1042" y2="218" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f2-arrow)"></line>
+
+			<rect class="bx-teal" x="680" y="224" width="724" height="122" rx="10"></rect>
+			<circle cx="706" cy="252" r="10" fill="#17756f"></circle>
+			<text class="stepnum" x="706" y="255.5">2</text>
+			<text class="t" x="724" y="257">进行中 · in_progress</text>
+			<text class="s" x="700" y="282">Human 认领，或 Agent 通过 ClaimTask 认领（open 自动进入 in_progress）</text>
+			<text class="s" x="700" y="302">服务端 Mastra Runtime 按角色运行，或外部 Agent 经 MCP 执行</text>
+			<text class="s" x="700" y="320">过程中写回 Memo / Submission，实时订阅推送给同工作区成员</text>
+
+			<line x1="1042" y1="348" x2="1042" y2="370" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f2-arrow)"></line>
+
+			<rect class="bx-green" x="680" y="376" width="724" height="144" rx="10"></rect>
+			<circle cx="706" cy="404" r="10" fill="#2c7a4b"></circle>
+			<text class="stepnum" x="706" y="407.5">3</text>
+			<text class="t" x="724" y="409">待评审 · review</text>
+			<text class="s" x="700" y="434">SubmitTaskForReview（updateTask status: review）：in_progress → review</text>
+			<text class="s" x="700" y="454">reviewer 角色输出评分与详细 Review；Human 也可直接评论</text>
+			<text class="s" x="700" y="472">评审人查看 Memo、Submission、diff 与测试报告</text>
+			<text class="s" x="700" y="490">退回 → 写回修改意见，任务继续修改并重新提交评审</text>
+
+			<line x1="1042" y1="522" x2="1042" y2="544" stroke="#2c7a4b" stroke-width="1.4" marker-end="url(#f2-arrow-green)"></line>
+
+			<rect class="bx-green" x="680" y="550" width="724" height="112" rx="10"></rect>
+			<circle cx="706" cy="578" r="10" fill="#2c7a4b"></circle>
+			<text class="stepnum" x="706" y="581.5">4</text>
+			<text class="t" x="724" y="583">已完成 · completed</text>
+			<text class="s" x="700" y="608">验收通过，写入 completedAt 并保留全部 Activity</text>
+			<text class="s" x="700" y="628">若归属 Proposal：总卡片进度、三分区归类与看板包络组实时重算</text>
+			<text class="s" x="700" y="646">Stage / Research 报告作为附件留档，成为后续任务的上下文</text>
+
+			<!-- 退回回路 -->
+			<path d="M680 448 H636 V284 H676" fill="none" stroke="#b8541f" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#f2-arrow-terra)"></path>
+			<rect x="600" y="340" width="72" height="40" rx="8" fill="#fff" stroke="#efc9ad"></rect>
+			<text class="xs" x="636" y="356" text-anchor="middle" fill="#b8541f">退回 / 修改</text>
+			<text class="mono-terra" x="636" y="371" text-anchor="middle">reviewNote</text>
+
+			<!-- 底部选择说明 -->
+			<rect class="soft-gray" x="36" y="716" width="1368" height="44" rx="10"></rect>
+			<text class="s" x="56" y="743">怎么选：单个任务用 <tspan class="t-sm">Task</tspan>；复杂工作用 <tspan class="t-sm">Proposal</tspan> 聚合（图 3）；需要多角色接续执行 → <tspan class="t-sm">Agent Team</tspan>（图 4）；外部编程环境 → <tspan class="t-sm">MCP</tspan>（图 5）。</text>
+		</svg>
+
+		<ol class="steps">
+			<li><span class="n">1</span><span><b>问题 / 提示词</b>：<code>title</code> 说清要做什么，<code>notes</code> 写需求正文、约束或验收标准；支持 Markdown 与附件上下文。</span></li>
+			<li><span class="n">2</span><span><b>附属上下文</b>：<code>projectId</code>、<code>proposalId</code>、<code>tags</code>、<code>bucket</code>（inbox / today / anytime / someday / pending）、<code>priority</code>、<code>dueDate</code>、<code>blockedBy</code>、<code>visibility</code>、<code>assigneeId</code>。</span></li>
+			<li><span class="n teal">3</span><span><b>Team 角色</b>：<code>team[]</code> 最多 12 个角色，每个角色含 <code>role</code>、<code>assignee</code>、<code>kind</code>（human / agent）与 <code>modelId</code>；预设角色名 <code>plan</code> / <code>worker</code> / <code>reviewer</code> 仅作提示，允许自定义。</span></li>
+			<li><span class="n teal">4</span><span><b>认领与并发</b>：<code>claimTask</code> 认领后 <code>open</code> 自动变为 <code>in_progress</code>；30 分钟未活跃自动释放。更新用 <code>expectedVersion</code> 乐观锁，<code>blockedBy</code> 依赖由服务端动态计算 <code>blockers</code>。</span></li>
+			<li><span class="n g">5</span><span><b>写回 Activity</b>：Memo（Markdown 正文落盘）、Submission（<code>hash</code> / <code>machine</code> / <code>note</code>）、Review（1–5 分，<code>short</code> / <code>detail</code>）；actor 记录 Human 或 Agent 名称与模型。</span></li>
+			<li><span class="n g">6</span><span><b>评审与完成</b>：<code>SubmitTaskForReview</code> 把任务置为 <code>review</code>；评审通过后置为 <code>completed</code> 并记录 <code>completedAt</code>，退回则继续修改并重新提交。测试报告、Stage 与 Research 文档留在工作区供后续任务引用。</span></li>
+		</ol>
+
+		<div class="legend">
+			<span><i class="blue"></i>问题与上下文</span>
+			<span><i class="terra"></i>退回 / 修改回路</span>
+			<span><i class="teal"></i>认领与执行</span>
+			<span><i class="green"></i>写回、评审与完成</span>
+		</div>
+	</section>
+
+	<!-- ==================== 图 3 ==================== -->
+	<section class="figure" id="proposal">
+		<div class="fig-head">
+			<h2>图 3 · Proposals：聚合总卡片与三分区视图</h2>
+			<span class="tag">聚合节点 · 完成度实时推导 · 进行中 / 长期 / 所有 task 完成</span>
+		</div>
+		<p class="fig-desc">
+			Proposal 只保存 title / goal / status 等聚合元数据；任务通过 <code>proposalId</code> 归属到总卡片，一个任务只归属一张提案。
+			看板里同提案的任务聚合为包络组；Proposals 页面按进行中 / 长期 / 所有 task 完成三分区展示，默认只展开「进行中」。
+		</p>
+
+		<svg viewBox="0 0 1440 780" role="img" aria-label="Proposal 总卡片聚合多张任务卡，以及 Proposals 页面三分区：进行中默认展开，长期与所有 task 完成默认折叠">
+			<defs>
+				<marker id="f3-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#7b6f62"></path>
+				</marker>
+			</defs>
+
+			<!-- 左侧总卡片 -->
+			<rect class="bx" x="36" y="44" width="500" height="692" rx="12"></rect>
+			<text class="t" x="58" y="76">Proposal · 总卡片</text>
+			<rect class="soft-terra" x="400" y="58" width="114" height="24" rx="12"></rect>
+			<text class="xs" x="457" y="74" text-anchor="middle" fill="#b8541f">聚合节点 · 图 3</text>
+			<line x1="56" y1="94" x2="516" y2="94" stroke="#e8dfd3"></line>
+
+			<text class="t" x="58" y="122">复杂工作的总卡片</text>
+			<text class="s" x="58" y="144">title：一句话说明提案</text>
+			<text class="s" x="58" y="162">goal：目标与验收边界（Markdown 文本）</text>
+			<text class="s" x="58" y="180">任务通过 proposalId 归属，一任务只属一提案</text>
+
+			<rect class="soft-gray" x="56" y="196" width="460" height="102" rx="10"></rect>
+			<text x="72" y="228" font-size="22" font-weight="700" fill="#261f19">2 / 4</text>
+			<text class="s" x="138" y="228">已完成 / 全部任务</text>
+			<text class="t" x="500" y="228" text-anchor="end">50%</text>
+			<rect x="72" y="244" width="428" height="10" rx="5" fill="#ece4d9"></rect>
+			<rect x="72" y="244" width="214" height="10" rx="5" fill="#b8541f"></rect>
+			<text class="note" x="72" y="274">proposalProgress：todo / inProgress / review / done / percent</text>
+			<text class="note" x="72" y="289">完成度由名下任务实时推导，不在总卡片里重复存计数</text>
+
+			<text class="gl-terra" x="58" y="328">状态 status</text>
+			<rect class="pill" x="58" y="338" width="76" height="24" rx="12"></rect>
+			<text class="xs" x="70" y="354">backlog</text>
+			<rect class="pill" x="140" y="338" width="80" height="24" rx="12"></rect>
+			<text class="xs" x="152" y="354">drafting</text>
+			<rect class="pill" x="226" y="338" width="68" height="24" rx="12"></rect>
+			<text class="xs" x="238" y="354">active</text>
+			<rect class="pill" x="300" y="338" width="68" height="24" rx="12"></rect>
+			<text class="xs" x="312" y="354">done</text>
+			<rect class="pill" x="374" y="338" width="80" height="24" rx="12"></rect>
+			<text class="xs" x="386" y="354">archived</text>
+
+			<text class="gl-green" x="58" y="396">名下任务（各自走完图 2 的闭环）</text>
+			<rect class="soft-gray" x="58" y="406" width="456" height="30" rx="8"></rect>
+			<circle cx="74" cy="421" r="4" fill="#2c7a4b"></circle>
+			<text class="xs" x="86" y="425">[Step 1] 站点基础与 gh-pages</text>
+			<text class="mono-green" x="502" y="425" text-anchor="end">completed</text>
+			<rect class="soft-gray" x="58" y="442" width="456" height="30" rx="8"></rect>
+			<circle cx="74" cy="457" r="4" fill="#2c7a4b"></circle>
+			<text class="xs" x="86" y="461">[Step 2] GitHub Actions 自动发布</text>
+			<text class="mono-green" x="502" y="461" text-anchor="end">completed</text>
+			<rect class="soft-gray" x="58" y="478" width="456" height="30" rx="8"></rect>
+			<circle cx="74" cy="493" r="4" fill="#17756f"></circle>
+			<text class="xs" x="86" y="497">[Step 3] 工作流程页 workflow.html</text>
+			<text class="mono-teal" x="502" y="497" text-anchor="end">in_progress</text>
+			<rect class="soft-gray" x="58" y="514" width="456" height="30" rx="8"></rect>
+			<circle cx="74" cy="529" r="4" fill="#9a8b7c"></circle>
+			<text class="xs" x="86" y="533">[Step 4] llms.txt 与 Markdown 直链</text>
+			<text class="mono" x="502" y="533" text-anchor="end">open</text>
+
+			<line x1="58" y1="566" x2="514" y2="566" stroke="#e8dfd3"></line>
+			<text class="mono-terra" x="58" y="590">workingplane://workspace/&lt;workspaceId&gt;/proposal/&lt;proposalId&gt;</text>
+			<text class="note" x="58" y="612">页面深链：Proposals?proposal=&lt;id&gt;，自动展开所在分区并滚动定位</text>
+			<text class="note" x="58" y="630">删除提案：保留名下任务，只解除它们的 proposalId 归属</text>
+			<text class="note" x="58" y="654">看板：同提案任务的列内聚合为包络组（groupBoardTasks）</text>
+			<text class="note" x="58" y="672">MCP：ListProposals / GetProposal / CreateProposal / UpdateProposal / DeleteProposal</text>
+			<text class="note" x="58" y="696">提案的稳定 uri 随查询结果返回，便于 Human 与 Agent 互相引用</text>
+
+			<!-- 右侧三分区 wireframe -->
+			<rect class="bx" x="580" y="44" width="824" height="560" rx="12"></rect>
+			<text class="t" x="602" y="76">Proposals 页面 · 三分区（默认展开进行中）</text>
+			<rect class="soft-blue" x="1284" y="58" width="100" height="24" rx="12"></rect>
+			<text class="xs" x="1334" y="74" text-anchor="middle" fill="#3d5f9a">图 3 界面示意</text>
+			<line x1="600" y1="94" x2="1384" y2="94" stroke="#e8dfd3"></line>
+
+			<!-- 分区 1：进行中（展开） -->
+			<text class="t-sm" x="602" y="128">▾ 进行中</text>
+			<rect class="soft-terra" x="668" y="112" width="34" height="22" rx="11"></rect>
+			<text class="xs" x="685" y="127" text-anchor="middle" fill="#b8541f">1</text>
+			<text class="note" x="1384" y="128" text-anchor="end">默认展开</text>
+			<rect class="soft-terra" x="602" y="140" width="782" height="130" rx="10"></rect>
+			<text class="t-sm" x="620" y="167">项目主页（GitHub Pages：gh-pages → Actions → 工作流程页 → llms.txt）</text>
+			<rect class="soft-gray" x="1280" y="150" width="88" height="22" rx="11"></rect>
+			<text class="xs" x="1324" y="165" text-anchor="middle">active</text>
+			<text class="s" x="620" y="190">goal：参照 Tiny-Todo 站点，建立 site/ 主页与 gh-pages 分支，逐步完成自动发布、工作流图解与 llms.txt。</text>
+			<rect x="620" y="204" width="620" height="8" rx="4" fill="#efe6da"></rect>
+			<rect x="620" y="204" width="310" height="8" rx="4" fill="#b8541f"></rect>
+			<text class="mono-terra" x="1256" y="212" text-anchor="end">2 / 4</text>
+			<text class="s" x="620" y="238">▸ 名下任务</text>
+			<rect class="soft-gray" x="692" y="222" width="34" height="22" rx="11"></rect>
+			<text class="xs" x="709" y="237" text-anchor="middle">4</text>
+			<text class="note" x="620" y="258">任务列表默认折叠；点击展开查看每张 Task（点击任务打开详情）</text>
+			<text class="note" x="1256" y="238" text-anchor="end">Plan · Worker · Reviewer</text>
+
+			<!-- 分区 2：长期（折叠） -->
+			<rect class="soft-gray" x="602" y="286" width="782" height="44" rx="10"></rect>
+			<text class="t-sm" x="620" y="313">▸ 长期</text>
+			<rect class="soft-gray" x="684" y="297" width="34" height="22" rx="11"></rect>
+			<text class="xs" x="701" y="312" text-anchor="middle">1</text>
+			<text class="note" x="1366" y="313" text-anchor="end">默认折叠 · 点击标题展开</text>
+
+			<!-- 分区 3：所有 task 完成（折叠） -->
+			<rect class="soft-gray" x="602" y="344" width="782" height="44" rx="10"></rect>
+			<text class="t-sm" x="620" y="371">▸ 所有 task 完成</text>
+			<rect class="soft-gray" x="732" y="355" width="34" height="22" rx="11"></rect>
+			<text class="xs" x="749" y="370" text-anchor="middle">3</text>
+			<text class="note" x="1366" y="371" text-anchor="end">默认折叠 · 点击标题展开</text>
+
+			<!-- 规则卡 -->
+			<rect class="soft-blue" x="602" y="410" width="782" height="174" rx="10"></rect>
+			<text class="gl-blue" x="622" y="436">归类规则 · proposalSectionId(proposal, linkedTasks)</text>
+			<text class="s" x="622" y="462">进行中：status 为 active / drafting（含暂无任务的提案），且未全部完成</text>
+			<text class="s" x="622" y="486">长期：status 为 backlog，且名下任务未全部完成</text>
+			<text class="s" x="622" y="510">所有 task 完成：名下任务全部 completed（且至少 1 个），或 status 为 done / archived</text>
+			<line x1="622" y1="526" x2="1364" y2="526" stroke="#c3d2e8"></line>
+			<text class="s" x="622" y="548">分区顺序固定：进行中 → 长期 → 所有 task 完成；分区内沿用 sortProposals 排序</text>
+			<text class="s" x="622" y="570">默认只展开「进行中」；其余分区折叠为标题行（带数量），点击标题切换展开 / 收起</text>
+		</svg>
+
+		<ol class="steps">
+			<li><span class="n t">1</span><span><b>创建总卡片</b>：Proposal 保存 <code>title</code>、<code>goal</code> 与 <code>status</code>（<code>backlog / drafting / active / done / archived</code>）；任务通过 <code>proposalId</code> 归属，一个任务只归属一张提案。</span></li>
+			<li><span class="n t">2</span><span><b>拆成步骤任务</b>：每个 Step 都是一张独立的 Task Card，各自配置 Team、认领、写回 Memo / Submission / Review 并走完图 2 的闭环。</span></li>
+			<li><span class="n">3</span><span><b>实时聚合</b>：<code>proposalProgress</code> 由名下任务实时推导 <code>total / todo / inProgress / review / done / percent</code>，总卡片不重复保存计数。</span></li>
+			<li><span class="n">4</span><span><b>三分区归类</b>：<code>proposalSectionId</code> 把提案分到进行中、长期或所有 task 完成；<code>groupProposalsBySection</code> 按固定分区顺序返回，分区内按状态与更新时间排序。</span></li>
+			<li><span class="n">5</span><span><b>默认折叠</b>：页面默认只展开「进行中」，另外两个分区折叠为带数量的标题行；每张提案卡内的任务列表也默认折叠，点击「名下任务 N」展开。</span></li>
+			<li><span class="n">6</span><span><b>深链定位</b>：通过 <code>?proposal=&lt;id&gt;</code> 打开页面时，自动展开提案所在分区并滚动到该卡片；看板中同提案的任务聚合成包络组。</span></li>
+			<li><span class="n">7</span><span><b>稳定 URI 与清理</b>：提案 URI 为 <code>workingplane://workspace/&lt;workspaceId&gt;/proposal/&lt;proposalId&gt;</code>；删除提案时保留名下任务，只解除 <code>proposalId</code>。</span></li>
+		</ol>
+
+		<div class="legend">
+			<span><i class="terra"></i>Proposal 总卡片与三分区</span>
+			<span><i class="green"></i>名下任务完成 / 评审</span>
+			<span><i class="blue"></i>归类规则与稳定 URI</span>
+		</div>
+	</section>
+
+	<!-- ==================== 图 4 ==================== -->
+	<section class="figure" id="team">
+		<div class="fig-head">
+			<h2>图 4 · Agent Team：服务端多角色流水线</h2>
+			<span class="tag">Mastra Runtime · plan → coding → test → reviewer（可选 research）</span>
+		</div>
+		<p class="fig-desc">
+			Agent Team 运行在已有的 Apollo Server 进程里，不新增旁路服务：装配任务卡、协作记录、上下文地图与 Research 文档后，
+			按角色依次运行并把每一步写回同一任务的 Activity；执行过程通过 <code>agentRunEvent</code> 订阅流式推送，在 Chat 视图里实时可见。
+		</p>
+
+		<svg viewBox="0 0 1440 690" role="img" aria-label="Agent Team 多角色流水线：plan、coding、test、reviewer 与可选 research 的职责和输出，以及上下文装配与流式事件">
+			<defs>
+				<marker id="f4-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#7b6f62"></path>
+				</marker>
+				<marker id="f4-arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#17756f"></path>
+				</marker>
+			</defs>
+
+			<!-- 顶部配置横条 -->
+			<rect class="soft-teal" x="36" y="26" width="1368" height="44" rx="8"></rect>
+			<text class="gl-teal" x="54" y="46">Task.team 配置</text>
+			<text class="s" x="148" y="46">role + assignee + kind（human / agent）+ modelId → agent 的 assignee 覆盖 actor 名称，modelId 覆盖模型（缺省自动补 provider）</text>
+			<text class="s" x="54" y="62">入口：Chat 视图角色选择 · GraphQL runAgent / runTeamPipeline · MCP ask_*_agent / run_team_pipeline；省略 roles 时按 Task.team 或默认顺序依次运行</text>
+
+			<!-- 角色卡片 -->
+			<!-- plan -->
+			<rect class="bx-teal" x="36" y="92" width="252" height="206" rx="10"></rect>
+			<circle cx="60" cy="118" r="10" fill="#17756f"></circle>
+			<text class="stepnum" x="60" y="121.5">1</text>
+			<text class="t" x="80" y="123">plan</text>
+			<text class="mono-teal" x="270" y="122" text-anchor="end">plan-agent</text>
+			<text class="s" x="52" y="146">整理任务上下文，输出可直接执行的计划</text>
+			<text class="s" x="52" y="174">读：任务卡 · 协作记录 · 上下文地图</text>
+			<text class="s" x="52" y="194">项目说明与概览 · Research 附件</text>
+			<text class="s" x="52" y="214">写：Memo（计划：&lt;任务标题&gt;）</text>
+			<line x1="52" y1="232" x2="272" y2="232" stroke="#e8dfd3"></line>
+			<text class="mono-teal" x="52" y="256">tools: []（无工具）</text>
+			<text class="note" x="52" y="278">上下文有字符预算与截断标记</text>
+
+			<line x1="288" y1="194" x2="314" y2="194" stroke="#17756f" stroke-width="1.4" marker-end="url(#f4-arrow-teal)"></line>
+
+			<!-- coding -->
+			<rect class="bx-teal" x="320" y="92" width="270" height="206" rx="10"></rect>
+			<circle cx="344" cy="118" r="10" fill="#17756f"></circle>
+			<text class="stepnum" x="344" y="121.5">2</text>
+			<text class="t" x="364" y="123">coding</text>
+			<text class="mono-teal" x="574" y="122" text-anchor="end">coding-agent</text>
+			<text class="s" x="336" y="146">在工作区内完成代码改动（worker）</text>
+			<text class="s" x="336" y="174">读 / 写：工作区限域工具（list / read /</text>
+			<text class="s" x="336" y="194">write / search）· 受控命令与 CLI 转发</text>
+			<text class="s" x="336" y="214">写：Memo + 自动汇总的 Submission</text>
+			<line x1="336" y1="232" x2="574" y2="232" stroke="#e8dfd3"></line>
+			<text class="mono-teal" x="336" y="256">Submission: hash · machine · note</text>
+			<text class="note" x="336" y="278">写入的文件自动汇总为 changedFiles</text>
+
+			<line x1="590" y1="194" x2="616" y2="194" stroke="#17756f" stroke-width="1.4" marker-end="url(#f4-arrow-teal)"></line>
+
+			<!-- test -->
+			<rect class="bx-teal" x="622" y="92" width="244" height="206" rx="10"></rect>
+			<circle cx="646" cy="118" r="10" fill="#17756f"></circle>
+			<text class="stepnum" x="646" y="121.5">3</text>
+			<text class="t" x="666" y="123">test</text>
+			<text class="mono-teal" x="850" y="122" text-anchor="end">test-agent</text>
+			<text class="s" x="638" y="146">验证工作区代码改动并输出测试报告</text>
+			<text class="s" x="638" y="174">读：工作区代码与任务上下文</text>
+			<text class="s" x="638" y="194">执行受控测试命令（或转发本地 CLI）</text>
+			<text class="s" x="638" y="214">写：Memo（测试报告）</text>
+			<line x1="638" y1="232" x2="850" y2="232" stroke="#e8dfd3"></line>
+			<text class="mono-teal" x="638" y="256">禁止写文件</text>
+			<text class="note" x="638" y="278">命令白名单由服务端配置</text>
+
+			<line x1="866" y1="194" x2="892" y2="194" stroke="#17756f" stroke-width="1.4" marker-end="url(#f4-arrow-teal)"></line>
+
+			<!-- reviewer -->
+			<rect class="bx-green" x="898" y="92" width="270" height="206" rx="10"></rect>
+			<circle cx="922" cy="118" r="10" fill="#2c7a4b"></circle>
+			<text class="stepnum" x="922" y="121.5">4</text>
+			<text class="t" x="942" y="123">reviewer</text>
+			<text class="mono-green" x="1152" y="122" text-anchor="end">reviewer-agent</text>
+			<text class="s" x="914" y="146">只读审查交付物并给出评分与评审意见</text>
+			<text class="s" x="914" y="174">读：代码 · 任务上下文 · Submission</text>
+			<text class="s" x="914" y="194">测试报告 · Stage / Research 文档</text>
+			<text class="s" x="914" y="214">写：Review（detail，评分 1–5）</text>
+			<line x1="914" y1="232" x2="1152" y2="232" stroke="#e8dfd3"></line>
+			<text class="mono-green" x="914" y="256">解析「评分：X/5」· 缺省回退 3 分</text>
+			<text class="note" x="914" y="278">禁止写文件</text>
+
+			<!-- research（可选） -->
+			<rect class="bx-dash" x="1186" y="92" width="218" height="206" rx="10"></rect>
+			<circle cx="1210" cy="118" r="10" fill="#7b6f62"></circle>
+			<text class="stepnum" x="1210" y="121.5">+</text>
+			<text class="t" x="1230" y="123">research（可选）</text>
+			<text class="s" x="1202" y="150">只读检索工作区上下文、研究附件</text>
+			<text class="s" x="1202" y="170">与代码，输出结构化调研报告</text>
+			<text class="s" x="1202" y="198">写：Memo（research 报告）</text>
+			<line x1="1202" y1="216" x2="1388" y2="216" stroke="#e8dfd3"></line>
+			<text class="mono" x="1202" y="240">可显式指定 roles: ['research']</text>
+			<text class="note" x="1202" y="262">不写文件 · 可被流水线按需调用</text>
+
+			<!-- 上下文装配 → Mastra Runtime → 流式事件 -->
+			<text class="gl" x="36" y="340">上下文装配与运行</text>
+			<rect class="soft-blue" x="36" y="352" width="196" height="120" rx="10"></rect>
+			<text class="t-sm" x="52" y="376">任务卡</text>
+			<text class="s" x="52" y="396">title · notes · team</text>
+			<text class="s" x="52" y="414">status · proposalId</text>
+			<text class="s" x="52" y="432">dueDate · tags · 依赖</text>
+			<text class="note" x="52" y="456">每张卡独立运行一次</text>
+
+			<rect class="soft-blue" x="244" y="352" width="196" height="120" rx="10"></rect>
+			<text class="t-sm" x="260" y="376">协作记录</text>
+			<text class="s" x="260" y="396">Memo 正文</text>
+			<text class="s" x="260" y="414">Submission / Review</text>
+			<text class="s" x="260" y="432">项目说明与概览</text>
+			<text class="note" x="260" y="456">后一角色读取前一角色产出</text>
+
+			<rect class="soft-blue" x="452" y="352" width="196" height="120" rx="10"></rect>
+			<text class="t-sm" x="468" y="376">上下文地图</text>
+			<text class="s" x="468" y="396">rebuildContextMap</text>
+			<text class="s" x="468" y="414">项目 / 任务 / 文档关系</text>
+			<text class="s" x="468" y="432">Research 附件正文</text>
+			<text class="note" x="468" y="456">单条与总量预算截断</text>
+
+			<line x1="660" y1="410" x2="700" y2="410" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f4-arrow)"></line>
+
+			<rect class="bx-teal" x="708" y="352" width="336" height="120" rx="10"></rect>
+			<text class="t" x="726" y="378">Mastra Agent Runtime（服务端进程内）</text>
+			<text class="s" x="726" y="400">resolveAgentForTask：模板 + Task.team 覆盖 actor / 模型</text>
+			<text class="s" x="726" y="420">runTeamPipeline：按角色顺序循环调用 runAgent</text>
+			<text class="s" x="726" y="440">runAgent：流式生成，取消走 AbortSignal（cancelAgentRun）</text>
+			<text class="note" x="726" y="460">模型由 config.yml / .yaml 配置；密钥只在服务端</text>
+
+			<line x1="1052" y1="410" x2="1092" y2="410" stroke="#17756f" stroke-width="1.4" marker-end="url(#f4-arrow-teal)"></line>
+
+			<rect class="soft-green" x="1100" y="352" width="304" height="120" rx="10"></rect>
+			<text class="t-sm" x="1118" y="378">GraphQL Subscriptions 与 Chat 视图</text>
+			<text class="s" x="1118" y="400">agentRunEvent：started → delta → completed</text>
+			<text class="s" x="1118" y="420">→ failed / cancelled；delta 约 100 字符批合并</text>
+			<text class="s" x="1118" y="440">Chat 视图：消息气泡 · 关联任务卡 · Terminal/Logs</text>
+			<text class="note" x="1118" y="460">完成后发布 MEMO / SUBMISSION / REVIEW 变更事件</text>
+
+			<!-- 写回映射 -->
+			<text class="gl-green" x="36" y="518">角色 → 写回映射（协作记录 actor 为 Agent 名称与模型）</text>
+			<rect class="soft-green" x="36" y="532" width="258" height="58" rx="8"></rect>
+			<text class="t-sm" x="52" y="554">plan → Memo</text>
+			<text class="s" x="52" y="574">计划正文写入任务协作记录</text>
+
+			<rect class="soft-green" x="310" y="532" width="258" height="58" rx="8"></rect>
+			<text class="t-sm" x="326" y="554">coding → Memo + Submission</text>
+			<text class="s" x="326" y="574">代码改动自动生成提交记录</text>
+
+			<rect class="soft-green" x="584" y="532" width="258" height="58" rx="8"></rect>
+			<text class="t-sm" x="600" y="554">test → Memo</text>
+			<text class="s" x="600" y="574">测试报告与命令输出</text>
+
+			<rect class="soft-green" x="858" y="532" width="258" height="58" rx="8"></rect>
+			<text class="t-sm" x="874" y="554">reviewer → Review（detail）</text>
+			<text class="s" x="874" y="574">评分 1–5 + 详细评审正文</text>
+
+			<rect class="soft-gray" x="1132" y="532" width="272" height="58" rx="8"></rect>
+			<text class="t-sm" x="1148" y="554">research → Memo</text>
+			<text class="s" x="1148" y="574">结构化调研报告（只读）</text>
+
+			<!-- 底部说明 -->
+			<rect class="soft-gray" x="36" y="614" width="1368" height="48" rx="10"></rect>
+			<text class="s" x="56" y="634">授权：Human 会话或 Agent Token 调用 Agent 运行需要 <tspan class="t-sm">TASKS_WRITE + ACTIVITY_WRITE</tspan>，且任务满足可见性；缺少 Scope 返回 <tspan class="t-sm">FORBIDDEN + requiredScope</tspan>。</text>
+			<text class="s" x="56" y="652">入口：GraphQL <tspan class="t-sm">agentRoles / runAgent / runTeamPipeline / cancelAgentRun / agentRunEvent / agentRuns</tspan>；Agent MCP <tspan class="t-sm">/agent-mcp</tspan> 暴露 ask_plan_agent 等 6 个工具。</text>
+		</svg>
+
+		<ol class="steps">
+			<li><span class="n teal">1</span><span><b>角色模板与多模型配置</b>：<code>plan / coding / test / reviewer / research</code> 五个角色；根目录 <code>config.yml</code>（或 <code>config.yaml</code>）的 <code>providers</code> / <code>models</code> / <code>defaultModel</code> / <code>roles</code> 配置多模型，<code>apiKeyEnv</code> 引用环境变量。任务 <code>team[]</code> 中 <code>kind=agent</code> 的 <code>assignee</code> 覆盖 actor 名称，<code>modelId</code> 覆盖模型并自动补默认 provider。</span></li>
+			<li><span class="n teal">2</span><span><b>流水线顺序</b>：<code>runTeamPipeline</code> 默认按 <code>plan → coding → test → reviewer</code> 依次运行；任务 <code>team</code> 含可识别角色时按此顺序筛选，<code>roles</code> 可显式指定（支持 <code>research</code>）。</span></li>
+			<li><span class="n">3</span><span><b>上下文装配</b>：每个角色共享任务卡、协作记录（Memo 正文 / Submission / Review）、上下文地图、项目说明与概览、Research 附件；后一角色读取前一角色写回的结果。</span></li>
+			<li><span class="n g">4</span><span><b>写回结果</b>：plan / test / research 输出 Memo；coding 写入的文件自动汇总成 Submission（hash / machine / note）；reviewer 解析「评分：X/5」（无法解析回退 3 分）并写入 <code>detail</code> 类型 Review。</span></li>
+			<li><span class="n v">5</span><span><b>流式与取消</b>：<code>agentRunEvent(taskId)</code> 推送 <code>started / delta / completed / failed / cancelled</code>；delta 约 100 字符合并一批；收到 started 后记录 <code>runId</code>，可用 <code>cancelAgentRun</code> 中止。</span></li>
+			<li><span class="n v">6</span><span><b>Chat 视图</b>：在项目 Chat 页关联任务卡、选择角色或 Team 流水线发送消息；消息流、关联任务卡栏、Terminal / Logs 面板同步展示，运行历史来自 <code>agentRuns</code>，刷新后保留提问并补齐全服务端历史。</span></li>
+		</ol>
+
+		<div class="legend">
+			<span><i class="teal"></i>Agent Team 角色与运行时</span>
+			<span><i class="green"></i>写回 Activity / 评审</span>
+			<span><i class="blue"></i>上下文来源</span>
+			<span><i class="dash"></i>可选角色（research）</span>
+		</div>
+	</section>
+
+	<!-- ==================== 图 5 ==================== -->
+	<section class="figure" id="mcp">
+		<div class="fig-head">
+			<h2>图 5 · Agent Token 与 MCP：把工作平面暴露给外部 Agent</h2>
+			<span class="tag">7 个 Scope · Apollo MCP Server（:8001/mcp）· 服务端 Agent MCP（/agent-mcp）</span>
+		</div>
+		<p class="fig-desc">
+			由已登录的 Human 在 Settings → Agent Connection 生成 Agent API Token（<code>wp_agent_...</code>，明文只显示一次，服务端仅保存 SHA-256 哈希，按工作区隔离）。
+			外部 Agent 经 Apollo MCP Server 读写任务、提案与 Activity，或经工作区自带的 <code>/agent-mcp</code> 调用服务端 Agent 角色。
+		</p>
+
+		<svg viewBox="0 0 1440 590" role="img" aria-label="Agent Token 的 7 个 Scope 与两条 MCP 通道：Apollo MCP Server 操作文件和服务端 Agent MCP，访问 Apollo GraphQL 服务">
+			<defs>
+				<marker id="f5-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#7b6f62"></path>
+				</marker>
+				<marker id="f5-arrow-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+					<path d="M0,0 L10,5 L0,10 z" fill="#6d4bc4"></path>
+				</marker>
+			</defs>
+
+			<!-- 外部客户端 -->
+			<text class="gl" x="36" y="42">外部 MCP 客户端</text>
+			<rect class="soft-gray" x="36" y="54" width="238" height="152" rx="10"></rect>
+			<text class="t" x="54" y="82">外部 Agent / IDE</text>
+			<text class="s" x="54" y="106">Claude Desktop · Goose</text>
+			<text class="s" x="54" y="126">opencode · Cursor 等</text>
+			<text class="s" x="54" y="152">携带 Header：</text>
+			<text class="mono" x="54" y="170">Authorization: Bearer</text>
+			<text class="mono-violet" x="54" y="186">wp_agent_...</text>
+
+			<line x1="274" y1="130" x2="308" y2="130" stroke="#6d4bc4" stroke-width="1.4" marker-end="url(#f5-arrow-violet)"></line>
+
+			<!-- Agent Token + Scope -->
+			<rect class="bx-violet" x="316" y="34" width="330" height="230" rx="10"></rect>
+			<text class="t" x="336" y="62">Agent API Token</text>
+			<rect class="soft-violet" x="556" y="44" width="74" height="22" rx="11"></rect>
+			<text class="xs" x="593" y="59" text-anchor="middle" fill="#6d4bc4">按工作区隔离</text>
+			<text class="s" x="336" y="86">明文仅返回一次；服务端只保存 SHA-256 哈希</text>
+			<text class="s" x="336" y="106">可在 Settings 或 revokeAgentToken 吊销</text>
+
+			<rect class="soft-violet" x="336" y="120" width="144" height="26" rx="6"></rect>
+			<text class="mono-violet" x="348" y="137">TASKS_READ</text>
+			<rect class="soft-violet" x="488" y="120" width="144" height="26" rx="6"></rect>
+			<text class="mono-violet" x="500" y="137">TASKS_WRITE</text>
+			<rect class="soft-violet" x="336" y="152" width="144" height="26" rx="6"></rect>
+			<text class="mono-violet" x="348" y="169">ACTIVITY_READ</text>
+			<rect class="soft-violet" x="488" y="152" width="144" height="26" rx="6"></rect>
+			<text class="mono-violet" x="500" y="169">ACTIVITY_WRITE</text>
+			<rect class="soft-violet" x="336" y="184" width="144" height="26" rx="6"></rect>
+			<text class="mono-violet" x="348" y="201">WORKSPACE_READ</text>
+			<rect class="soft-violet" x="488" y="184" width="144" height="26" rx="6"></rect>
+			<text class="mono-violet" x="500" y="201">WORKSPACE_WRITE</text>
+			<rect class="soft-violet" x="336" y="216" width="144" height="26" rx="6"></rect>
+			<text class="mono-violet" x="348" y="233">REPO_READ</text>
+			<text class="note" x="492" y="233">省略 scopes 默认授予全部 7 个</text>
+			<text class="note" x="336" y="256">Human 专属：用户 / Token 管理 / 切换工作区</text>
+
+			<!-- 两条 MCP 通道 -->
+			<line x1="646" y1="112" x2="690" y2="112" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f5-arrow)"></line>
+			<line x1="646" y1="196" x2="690" y2="196" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f5-arrow)"></line>
+
+			<rect class="bx-teal" x="698" y="34" width="336" height="164" rx="10"></rect>
+			<text class="t" x="718" y="62">通道 A · Apollo MCP Server</text>
+			<text class="mono-teal" x="718" y="84">http://127.0.0.1:8001/mcp（Streamable HTTP）</text>
+			<text class="s" x="718" y="108">mcp/apollo-mcp.yaml：本地 schema + operations/*.graphql</text>
+			<text class="s" x="718" y="128">工具示例：ListTasks · GetTask · CreateTask · UpdateTask</text>
+			<text class="s" x="718" y="146">ClaimTask · SubmitTaskForReview · CreateMemo</text>
+			<text class="s" x="718" y="164">CreateSubmission · CreateReview · ListProposals</text>
+			<text class="s" x="718" y="182">CreateProposal · RunAgent · RunTeamPipeline</text>
+
+			<rect class="bx-teal" x="698" y="212" width="336" height="100" rx="10"></rect>
+			<text class="t" x="718" y="236">通道 B · 服务端 Agent MCP（Mastra）</text>
+			<text class="s" x="718" y="256">POST /agent-mcp（同一 Node 进程）</text>
+			<text class="xs" x="718" y="276">ask_plan_agent · ask_coding_agent · ask_test_agent</text>
+			<text class="xs" x="718" y="292">ask_reviewer_agent · ask_research_agent · run_team_pipeline</text>
+
+			<line x1="1034" y1="112" x2="1078" y2="112" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f5-arrow)"></line>
+			<line x1="1034" y1="248" x2="1078" y2="248" stroke="#7b6f62" stroke-width="1.4" marker-end="url(#f5-arrow)"></line>
+
+			<!-- GraphQL 服务 -->
+			<rect class="bx-blue" x="1086" y="34" width="318" height="278" rx="10"></rect>
+			<text class="t" x="1106" y="62">Apollo Server（Node · 单端口 :4000）</text>
+			<text class="s" x="1106" y="88">/graphql：查询 · mutation · Subscriptions（WS）</text>
+			<text class="s" x="1106" y="108">/agent-mcp：服务端 Agent MCP</text>
+			<text class="s" x="1106" y="128">静态资源：同一端口托管前端</text>
+			<line x1="1106" y1="144" x2="1384" y2="144" stroke="#c3d2e8"></line>
+			<text class="gl-blue" x="1106" y="166">鉴权与隔离</text>
+			<text class="s" x="1106" y="188">Human：HTTP-only Cookie 会话</text>
+			<text class="s" x="1106" y="208">Agent：Bearer Token → workspaceId + scopes</text>
+			<text class="s" x="1106" y="228">越权：FORBIDDEN + extensions.requiredScope</text>
+			<text class="s" x="1106" y="248">可见性：workspace / private（仅参与者）</text>
+			<text class="s" x="1106" y="268">工作区：独立数据目录与成员列表</text>
+			<text class="note" x="1106" y="290">活动 actor：kind=agent + name + modelId</text>
+
+			<!-- 底部：权限到操作映射 -->
+			<text class="gl-green" x="36" y="330">Scope → 允许操作（真实实现见 mcp/README.md）</text>
+			<rect class="soft-green" x="36" y="342" width="1368" height="132" rx="10"></rect>
+			<text class="mono-green" x="56" y="370">TASKS_READ</text>
+			<text class="s" x="196" y="370">ListTasks / GetTask · taskChanged 订阅</text>
+			<text class="mono-green" x="56" y="394">TASKS_WRITE</text>
+			<text class="s" x="196" y="394">CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask</text>
+			<text class="mono-green" x="56" y="418">ACTIVITY_READ</text>
+			<text class="s" x="196" y="418">GetActivity / ReadMemoBody / ReadReviewBody · activityChanged 订阅</text>
+			<text class="mono-green" x="56" y="442">ACTIVITY_WRITE</text>
+			<text class="s" x="196" y="442">CreateMemo / CreateSubmission / CreateReview / DeleteActivity</text>
+			<text class="mono-green" x="736" y="370">WORKSPACE_READ</text>
+			<text class="s" x="862" y="370">workspace / contextMap / research / users</text>
+			<text class="mono-green" x="736" y="394">WORKSPACE_WRITE</text>
+			<text class="s" x="862" y="394">createResearch（写操作）</text>
+			<text class="mono-green" x="736" y="418">REPO_READ</text>
+			<text class="s" x="862" y="418">stages / stageBody / gitTree / readme</text>
+			<text class="note" x="736" y="442">Agent 工作流运行需 TASKS_WRITE + ACTIVITY_WRITE</text>
+
+			<!-- 底部安全提示 -->
+			<rect class="soft-terra" x="36" y="494" width="1368" height="66" rx="10"></rect>
+			<text class="gl-terra" x="56" y="520">安全边界</text>
+			<text class="s" x="140" y="520">Token 明文只在创建时展示一次；config.yml / config.yaml / 环境变量中的模型密钥仅服务端读取，不进入浏览器构建产物，也不提交仓库。</text>
+			<text class="s" x="56" y="544">泄露 Token 立即吊销；工作区 owner / admin 可在管理中查看与吊销 Agent Token；实例管理员可跨工作区应对 Agent Fleet 应急吊销并写入审计日志。</text>
+		</svg>
+
+		<ol class="steps">
+			<li><span class="n v">1</span><span><b>生成 Token</b>：在 Settings → Agent Connection → Agent API Token（或 <code>createAgentToken</code> mutation）创建；响应只返回一次明文 <code>wp_agent_...</code>，服务端按工作区保存 SHA-256 哈希。</span></li>
+			<li><span class="n v">2</span><span><b>选择 Scope</b>：创建时可指定 7 个 Scope 之一；省略时默认授予全部 7 个以兼容旧行为。越权调用返回 GraphQL 错误 <code>FORBIDDEN</code> 与 <code>extensions.requiredScope</code>。</span></li>
+			<li><span class="n teal">3</span><span><b>通道 A · Apollo MCP Server</b>：<code>WORKING_PLANE_AGENT_TOKEN="wp_agent_..." ~/.rover/bin/apollo-mcp-server-v2.1.0 mcp/apollo-mcp.yaml</code>；Streamable HTTP <code>http://127.0.0.1:8001/mcp</code>，通过 <code>mcp/operations/*.graphql</code> 调用 GraphQL。</span></li>
+			<li><span class="n teal">4</span><span><b>通道 B · 服务端 Agent MCP</b>：同一 Node 进程提供 <code>POST /agent-mcp</code>（Mastra MCPServer），工具为 <code>ask_plan_agent</code> / <code>ask_coding_agent</code> / <code>ask_test_agent</code> / <code>ask_reviewer_agent</code> / <code>ask_research_agent</code> / <code>run_team_pipeline</code>。</span></li>
+			<li><span class="n">5</span><span><b>隔离与审计</b>：Token 绑定所属工作区；Human 专属操作（Token 管理、切换工作区、用户管理）Agent 不可用；活动记录自动标注 Agent 的 <code>name</code> 与 <code>modelId</code>，<code>reporterId</code> 为 <code>null</code>。</span></li>
+			<li><span class="n g">6</span><span><b>给 Agent 的约定</b>：通用 Skill 文件位于 <code>skills/working-plane/SKILL.md</code>；页面 Settings → Agent Connection 的「Agent 提示词」会自动带上当前工作区名称与 <code>workspaceId</code>。</span></li>
+		</ol>
+
+		<div class="legend">
+			<span><i class="violet"></i>Agent Token 与 Scope</span>
+			<span><i class="teal"></i>MCP 通道（Apollo MCP / agent-mcp）</span>
+			<span><i class="blue"></i>Apollo Server 鉴权与隔离</span>
+			<span><i class="green"></i>Scope 到操作的授权</span>
+		</div>
+	</section>
+
+	<!-- ==================== 对照表 ==================== -->
+	<section id="compare">
+		<h2 class="section-title">对照表 1 · 选哪种粒度：Task / Proposal / Agent Team / MCP</h2>
+		<p class="section-desc">
+			四条路径共享同一套任务、活动与权限模型；区别在于是谁执行、结果落在哪里，以及是否需要聚合或外部接入。
+		</p>
+		<div class="table-wrap">
+			<table>
+				<thead>
+					<tr>
+						<th>粒度</th>
+						<th>适用场景</th>
+						<th>怎么配置</th>
+						<th>执行者</th>
+						<th>结果落点</th>
+						<th>进度与验收</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td>Task Card</td>
+						<td>边界清晰的单个任务</td>
+						<td><code>title</code> + <code>notes</code>；可选 <code>team</code>、<code>blockedBy</code>、<code>dueDate</code>、<code>tags</code>、<code>visibility</code></td>
+						<td>Human 认领，或服务端 Agent Team / 外部 Agent</td>
+						<td>Memo / Submission / Review，均写入目标任务</td>
+						<td><code>open → in_progress → review → completed</code>；认领 30 分钟超时释放，<code>expectedVersion</code> 乐观锁</td>
+					</tr>
+					<tr>
+						<td>Proposal</td>
+						<td>复杂工作，需要把多步聚合为一张总卡片</td>
+						<td><code>title</code> + <code>goal</code> + <code>status</code>；任务通过 <code>proposalId</code> 归属</td>
+						<td>名下每张 Task 各自执行</td>
+						<td>不保存结果，只实时聚合；任务仍各自保留 Activity</td>
+						<td><code>proposalProgress</code> 实时推导；按三分区归类（进行中 / 长期 / 所有 task 完成）</td>
+					</tr>
+					<tr>
+						<td>Proposal + Agent Team</td>
+						<td>希望 Agent 多角色接续执行同一任务</td>
+						<td>任务 <code>team[]</code> 配置角色（plan / coding / test / reviewer / research 或自定义）、<code>assignee</code>、<code>kind</code>、<code>modelId</code></td>
+						<td>服务端 Mastra Runtime：<code>runAgent</code> / <code>runTeamPipeline</code> / Chat 视图</td>
+						<td>plan / test / research → Memo；coding → Memo + Submission；reviewer → Review（评分 X/5）</td>
+						<td>每一步写回流式 <code>agentRunEvent</code>；失败可 <code>cancelAgentRun</code>；评审后进入 <code>review</code> / <code>completed</code></td>
+					</tr>
+					<tr>
+						<td>外部 Agent + MCP</td>
+						<td>已在外部编程环境里的 Agent 需要读写任务、提案与活动</td>
+						<td>生成 Agent API Token（7 个 Scope）；启动 Apollo MCP Server（:8001/mcp）或连接 <code>/agent-mcp</code></td>
+						<td>Claude Desktop / Goose / opencode / Cursor 等 MCP 客户端</td>
+						<td>按工具写回 Task / Proposal / Memo / Submission / Review（或触发服务端 Agent 运行）</td>
+						<td>越权返回 <code>FORBIDDEN + requiredScope</code>；Token 可吊销；活动自动标注 Agent actor</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<h2 class="section-title">对照表 2 · 关键字段与入口</h2>
+		<p class="section-desc">
+			字段名与 GraphQL / MCP 入口均来自当前实现；最完整的工具清单见仓库 <code>mcp/README.md</code> 与 <code>mcp/schema.graphql</code>。
+		</p>
+		<div class="table-wrap">
+			<table>
+				<thead>
+					<tr>
+						<th>概念</th>
+						<th>关键字段 / 命名</th>
+						<th>GraphQL / MCP 入口</th>
+						<th>说明</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td>Task Card</td>
+						<td><code>id</code> · <code>title</code> · <code>notes</code> · <code>status</code> · <code>bucket</code> · <code>priority</code> · <code>proposalId</code> · <code>tags</code> · <code>dueDate</code> · <code>team</code> · <code>blockedBy</code> · <code>claimedBy</code> · <code>claimedAt</code> · <code>version</code> · <code>visibility</code> · <code>visibleUserIds</code></td>
+						<td><code>tasks</code> / <code>task</code> / <code>createTask</code> / <code>updateTask</code> / <code>claimTask</code> / <code>releaseTask</code> / <code>deleteTask</code>；MCP <code>ListTasks</code> / <code>GetTask</code> / <code>CreateTask</code> / <code>UpdateTask</code> / <code>ClaimTask</code> / <code>ReleaseTask</code> / <code>SubmitTaskForReview</code> / <code>DeleteTask</code></td>
+						<td>认领后 <code>open</code> 自动进入 <code>in_progress</code>；超过 30 分钟未活跃自动释放；<code>blockers</code> 动态计算</td>
+					</tr>
+					<tr>
+						<td>Proposal</td>
+						<td><code>id</code> · <code>projectId</code> · <code>title</code> · <code>goal</code> · <code>status</code>（<code>backlog / drafting / active / done / archived</code>）· <code>version</code></td>
+						<td><code>proposals</code> / <code>proposal</code> / <code>createProposal</code> / <code>updateProposal</code> / <code>deleteProposal</code>；MCP <code>ListProposals</code> / <code>GetProposal</code> / <code>CreateProposal</code> / <code>UpdateProposal</code> / <code>DeleteProposal</code></td>
+						<td>稳定 URI <code>workingplane://workspace/&lt;workspaceId&gt;/proposal/&lt;id&gt;</code>；页面深链 <code>?proposal=&lt;id&gt;</code>；删除提案保留任务并解除归属</td>
+					</tr>
+					<tr>
+						<td>Team</td>
+						<td><code>team[]</code>：<code>role</code> · <code>assignee</code> · <code>kind</code>（<code>human / agent</code>）· <code>modelId</code>；最多 12 个角色</td>
+						<td>随 Task 的 <code>createTask</code> / <code>updateTask</code>（以及 MCP <code>CreateTask</code> / <code>UpdateTask</code>）提交；Chat 视图角色下拉与 Team 流水线</td>
+						<td>默认流水线 <code>plan → coding → test → reviewer</code>；<code>research</code> 可显式加入；角色名可自定义</td>
+					</tr>
+					<tr>
+						<td>Activity</td>
+						<td>Memo（<code>title</code> · <code>summary</code> · <code>actor</code>）；Submission（<code>hash</code> · <code>machine</code> · <code>note</code>）；Review（<code>rating</code> 1–5 · <code>kind: short / detail</code>）</td>
+						<td><code>activity</code> / <code>memoBody</code> / <code>reviewBody</code> / <code>createMemo</code> / <code>updateMemo</code> / <code>createSubmission</code> / <code>createReview</code> / <code>deleteActivity</code>；MCP <code>GetActivity</code> / <code>ReadMemoBody</code> / <code>ReadReviewBody</code> / <code>CreateMemo</code> / <code>CreateSubmission</code> / <code>CreateReview</code> / <code>DeleteActivity</code></td>
+						<td>长正文 Markdown 落盘、元数据入索引；每条记录带 <code>workingplane://workspace/&lt;id&gt;/task/&lt;taskId&gt;/&lt;kind&gt;/&lt;id&gt;</code>；<code>actor.kind</code> 区分 human / agent</td>
+					</tr>
+					<tr>
+						<td>Workspace</td>
+						<td><code>workspaceId</code> · <code>name</code> · <code>ownerId</code> · <code>admins</code> · <code>members</code> · 成员角色 <code>owner / admin / member</code></td>
+						<td><code>myWorkspaces</code> / <code>createWorkspace</code> / <code>addWorkspaceMember</code> / <code>updateWorkspaceMemberRole</code> / <code>removeWorkspaceMember</code> / <code>transferWorkspaceOwnership</code> / <code>archiveWorkspace</code> / <code>restoreWorkspace</code></td>
+						<td>独立数据目录；owner 可转让所有权与调整管理员；admin 可添加 / 移除普通成员、管理 Agent Token 与策略</td>
+					</tr>
+					<tr>
+						<td>Agent Token</td>
+						<td><code>wp_agent_...</code> 明文仅显示一次；SHA-256 哈希保存；<code>name</code> · <code>modelId</code> · <code>scopes</code>（7 个）· <code>revokedAt</code></td>
+						<td><code>createAgentToken</code> / <code>revokeAgentToken</code> / <code>agents</code>；<code>Authorization: Bearer wp_agent_...</code>；MCP 配置 <code>WORKING_PLANE_AGENT_TOKEN</code></td>
+						<td>按工作区隔离；Human 专属操作（Token 管理、切换工作区）Agent 不可用；越权返回 <code>FORBIDDEN + requiredScope</code></td>
+					</tr>
+					<tr>
+						<td>实时同步</td>
+						<td><code>GraphQLWsLink</code> + <code>graphql-ws</code>；进程内 PubSub 或 Redis PubSub（<code>REDIS_URL</code>）</td>
+						<td>Subscriptions：<code>taskStatusChanged</code> / <code>activityChanged</code> / <code>agentRunEvent</code></td>
+						<td>按工作区与任务过滤；前端实时刷新看板、列表、提案进度与 Chat 流式输出</td>
+					</tr>
+					<tr>
+						<td>Stage / Research</td>
+						<td>附件 <code>kind: stage / research</code>（Markdown）；工作区目录 <code>.agentworkingplane/Stage/*.md</code> 与 <code>Research</code></td>
+						<td><code>attachments</code> / <code>uploadAttachment</code> / <code>deleteAttachment</code> / <code>researchReport</code> / <code>researchBody</code> / <code>stageBody</code>；MCP <code>ListAttachments</code> / <code>ListResearchReports</code> / <code>GetResearch</code></td>
+						<td>Research 正文可进入 Agent 上下文；reviewer / research 等只读角色可读 Stage / Research 报告</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<h2 class="section-title">对照表 3 · Agent Token 的 7 个 Scope</h2>
+		<div class="table-wrap">
+			<table>
+				<thead>
+					<tr>
+						<th>Scope</th>
+						<th>允许操作</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td><code>TASKS_READ</code></td>
+						<td><code>ListTasks</code> / <code>GetTask</code>、<code>taskChanged</code> 订阅</td>
+					</tr>
+					<tr>
+						<td><code>TASKS_WRITE</code></td>
+						<td><code>CreateTask</code> / <code>UpdateTask</code> / <code>ClaimTask</code> / <code>ReleaseTask</code> / <code>DeleteTask</code>，以及运行 Agent 角色（配合 <code>ACTIVITY_WRITE</code>）</td>
+					</tr>
+					<tr>
+						<td><code>ACTIVITY_READ</code></td>
+						<td><code>GetActivity</code> / <code>ReadMemoBody</code> / <code>ReadReviewBody</code>、<code>activityChanged</code> 订阅</td>
+					</tr>
+					<tr>
+						<td><code>ACTIVITY_WRITE</code></td>
+						<td><code>CreateMemo</code> / <code>CreateSubmission</code> / <code>CreateReview</code> / <code>DeleteActivity</code></td>
+					</tr>
+					<tr>
+						<td><code>WORKSPACE_READ</code></td>
+						<td><code>workspace</code> / <code>contextMap</code> / <code>researchReports</code> / <code>researchReport</code> / <code>researchBody</code> / <code>users</code></td>
+					</tr>
+					<tr>
+						<td><code>WORKSPACE_WRITE</code></td>
+						<td><code>createResearch</code></td>
+					</tr>
+					<tr>
+						<td><code>REPO_READ</code></td>
+						<td><code>stages</code> / <code>stageBody</code> / <code>gitTree</code> / <code>readme</code></td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<div class="callout">
+			<b>说明：</b>本页只描述仓库中真实实现的能力与入口，不包含未落地的设想；命名以源码为准，工具清单以
+			<a href="https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md">mcp/README.md</a> 与
+			<a href="https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/schema.graphql">mcp/schema.graphql</a> 为准。
+			页面无外部 CDN 依赖，可离线打开或直接打印（样式已适配打印）。
+		</div>
+	</section>
+
+	<footer class="footer">
+		Working Plane（Apollo B/S 重构版）· 基于 Apollo Server / Apollo Client 与 GraphQL Subscriptions 的多人 Human + Agent 协作工作平面。<br />
+		相关入口：
+		<a href="./index.html">项目主页</a> ·
+		<a href="./api/index.html">TypeDoc API 文档</a> ·
+		<a href="./llms.txt">llms.txt · Agent 索引</a> ·
+		<a href="./README.md">README</a> ·
+		<a href="./docs/README.md">docs/README.md</a> ·
+		<a href="./docs/architecture.md">架构总览</a> ·
+		<a href="./docs/agent-guide.md">Agent 接入指南</a> ·
+		<a href="https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo">GitHub 仓库</a> ·
+		<a href="https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/.agentworkingplane/Stage">Stage 报告</a> ·
+		<a href="https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/tree/main/.agentworkingplane/Research">Research 报告</a><br />
+		本页为静态 HTML + 内联 SVG/CSS，无外部资源；与项目主页使用相同的 favicon 与相对路径，兼容 GitHub Pages 子路径。
+	</footer>
+</div>
+</body>
+</html>
