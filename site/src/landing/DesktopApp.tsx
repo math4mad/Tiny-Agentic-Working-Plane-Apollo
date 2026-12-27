@@ -17,27 +17,30 @@ import { SectionHeading } from '../components/SectionHeading'
 const REPO_URL = 'https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo'
 const REPO_BLOB = `${REPO_URL}/blob/main`
 
-const DESKTOP_COMMANDS = `# 安装 Neutralino CLI（开发/构建用，运行产物不需要 Node.js）
-npm i -g @neutralinojs/neu
+const DESKTOP_COMMANDS = `# 安装 TinyJS CLI（开发/构建用，运行产物不需要 Node.js）
+curl -fsSL https://tinyjs.app/install | sh
+tinyjs version
 
 cd app
-pnpm run update        # 下载各平台 Neutralino 二进制到 app/bin（不提交）
-pnpm run dev           # 打开启动页：首次输入 Tailscale 链接 + 端口
-pnpm run build         # → app/dist/working-plane/ + working-plane-release.zip
-pnpm run build:single  # 资源嵌入二进制的单文件可执行
-pnpm run dev:chrome    # 可选：Chrome 模式（完整 FSA / 下载能力）`
+pnpm run dev              # = tinyjs dev：首次打开在启动页输入 Tailscale 链接 + 端口
+pnpm run build            # = tinyjs build → dist/Working Plane.app + working-plane + frontend
+pnpm run build:universal  # 可选：Apple Silicon + Intel 通用 .app
+pnpm run build:dmg        # 可选：同时生成 .dmg
+pnpm run doctor           # 环境自检（只读）`
 
-const DESKTOP_CONFIG = `// app/neutralino.config.json（节选）
+const DESKTOP_CONFIG = `// app/tinyjs.json（节选）
 {
-  "url": "/",                          // 本地启动页（首次 / 不可达时输入地址）
-  "documentRoot": "/resources/",
-  "enableServer": true,               // 仅提供启动页：回环随机端口
-  "enableNativeAPI": true,
-  "nativeAllowList": [
-    "storage.getData", "storage.setData", "net.request"
-  ],
-  "globalVariables": {
-    "WORKING_PLANE_DEFAULT_URL": "https://<your-host>.ts.net:8443/"
+  "name": "working-plane",
+  "title": "Working Plane",
+  "size": "1440x900",
+  "id": "app.workingplane.desktop",
+  "inject": "src/fallback.js",        // 加载失败兜底页（文档开始注入）
+  "rememberWindows": true,
+  "downloads": "ask",
+  "popups": "external",
+  "api": {
+    "disable": ["*"],                 // 默认禁止所有 backend API
+    "origins": { "file://*": "all" }  // 仅本地启动页放行
   }
 }`
 
@@ -54,17 +57,17 @@ const CONFIG_POINTS = [
   {
     icon: Link2,
     title: '默认服务端地址',
-    desc: '首次打开启动页预填 globalVariables.WORKING_PLANE_DEFAULT_URL（默认 Tailscale 入口 https://m1pro-32-512.tailb66df7.ts.net:8443/）；也可直接输入其他 HTTPS 地址或本地调试地址。',
+    desc: '首次打开启动页通过 backend bootstrap 预填 src/backend/main.js 的 DEFAULT_SERVER_URL（默认 Tailscale 入口 https://m1pro-32-512.tailb66df7.ts.net:8443/）；也可直接输入其他 HTTPS 地址或本地调试地址。',
   },
   {
     icon: Key,
-    title: '最小 native 权限',
-    desc: 'enableNativeAPI 仅放行 storage.getData / storage.setData / net.request 三个方法，供本地启动页保存地址与探测可达性；远程 Working Plane 页面被 Neutralino 禁止调用 native API。',
+    title: '最小 api 门禁',
+    desc: 'tinyjs.json 的 api.disable 为 ["*"]，仅 origins["file://*"] 放行本地启动页调用 bootstrap / probe 与 tiny.store；跳转到远程 Working Plane 页面后，远程源调用 backend API 被门禁拒绝，不授予文件系统 / 命令执行等能力。',
   },
   {
     icon: Settings2,
     title: '地址保存与重置',
-    desc: '保存的地址写入 Neutralino 系统应用数据：macOS 为 ~/Library/Application Support/app.workingplane.desktop/.storage/workingPlaneServerUrl.neustorage；删除 .storage 或点击「恢复默认地址」可重置。',
+    desc: '保存的地址写入 TinyJS 应用存储（store.json 的 workingPlaneServerUrl）：macOS 为 ~/Library/Application Support/app.workingplane.desktop/store.json；删除该文件或点击「恢复默认地址」可重置。',
   },
   {
     icon: ShieldCheck,
@@ -77,7 +80,7 @@ const FLOW_STEPS = [
   {
     icon: Link2,
     title: '首次打开：输入 Tailscale 链接和端口',
-    desc: '窗口先显示本地启动页并预填默认地址；输入链接（未写协议自动补 https://）后点击「连接并进入」，探测 2xx/3xx 成功后保存地址并跳转 Working Plane 页面。',
+    desc: '窗口先显示本地启动页并预填默认地址；输入链接（未写协议自动补 https://）后点击「连接并进入」，backend probe 探测 2xx/3xx 成功后保存地址并跳转 Working Plane 页面。',
   },
   {
     icon: Check,
@@ -92,7 +95,7 @@ const FLOW_STEPS = [
   {
     icon: AlertTriangle,
     title: '已进入页面后加载失败：兜底页提示',
-    desc: '服务端返回 502 / 空白页时约 4 秒显示「无法连接 Working Plane 服务端」兜底页与「重新连接」；地址变化时退出重开应用回到启动页修改。',
+    desc: '服务端返回 502 / 空白页时约 4 秒显示「无法连接 Working Plane 服务端」兜底页与「重新连接」（src/fallback.js 通过 inject 注入）；地址变化时退出重开应用回到启动页修改。',
   },
 ]
 
@@ -105,16 +108,16 @@ const WEBVIEW_NOTES = [
   {
     tag: 'macOS / Linux',
     title: 'WKWebView / WebKitGTK',
-    desc: '无目录 picker，Local Files 自动回退为 <input webkitdirectory> 只读快照与拖拽；需要完整 Chromium 能力时使用 pnpm run dev:chrome。',
+    desc: '无目录 picker，Local Files 自动回退为 <input webkitdirectory> 只读快照与拖拽；需要完整 Chromium 文件能力时直接使用浏览器访问 Web 端（桌面壳不再提供 chrome 模式）。',
   },
   {
     tag: 'Build',
     title: '产物与分发',
-    desc: '单平台二进制约 2–3MB（mac universal 5.5MB）+ resources.neu（约 28KB）；正式分发需自行签名 / 公证，可接社区 neu builder 生成 dmg / nsis / deb / AppImage。',
+    desc: 'tinyjs build 产出 dist/Working Plane.app（约 10MB，含 txiki.js 运行时与系统 WebView 容器）、dist/working-plane（约 6.1MB）与 dist/frontend；内置 --universal / --dmg，正式分发仍建议配置签名 / 公证。',
   },
 ]
 
-/** 桌面 APP（Neutralinojs 壳）：配置要点、首次启动 / 不可达重试流程、构建命令与 WebView 能力说明。 */
+/** 桌面 APP（TinyJS 壳）：配置要点、首次启动 / 不可达重试流程、构建命令与 WebView 能力说明。 */
 export function DesktopApp() {
   return (
     <section id="desktop" className="anchor-offset relative py-20">
@@ -122,7 +125,7 @@ export function DesktopApp() {
         <SectionHeading
           eyebrow="Desktop APP"
           title="把 Web 端装进桌面独立窗口"
-          desc="Neutralinojs 路线 A 桌面壳：首次打开在启动页输入 Tailscale 链接和端口，保存后自动连接；地址或端口不可达时回到启动页重新输入。前端与服务端零改动，文件操作继续依赖 WebView 能力。"
+          desc="TinyJS 桌面壳（取代原 Neutralinojs 方案）：首次打开在启动页输入 Tailscale 链接和端口，保存后自动连接；地址或端口不可达时回到启动页重新输入。前端与服务端零改动，文件操作继续依赖系统 WebView 能力。"
         />
 
         <div className="grid gap-6 lg:grid-cols-[1.02fr_1fr]">
@@ -152,7 +155,7 @@ export function DesktopApp() {
                 })}
               </div>
             </div>
-            <CodeBlock code={DESKTOP_CONFIG} label="app/neutralino.config.json" />
+            <CodeBlock code={DESKTOP_CONFIG} label="app/tinyjs.json" />
             <CodeBlock code={SERVER_PREREQ} label="server + tailscale" />
           </Reveal>
 
@@ -194,12 +197,12 @@ export function DesktopApp() {
                 <ArrowRight className="size-3.5" />
               </a>
               <a
-                href={`${REPO_BLOB}/.agentworkingplane/Stage/step42-neutralino-desktop-shell.md`}
+                href={`${REPO_BLOB}/.agentworkingplane/Stage/step44-tinyjs-desktop-shell.md`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] text-white/80 transition-colors hover:bg-white/10 hover:text-white"
               >
-                Step 42 实现与验证
+                Step 44 实现与验证
                 <ArrowRight className="size-3.5" />
               </a>
               <a
@@ -208,7 +211,7 @@ export function DesktopApp() {
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] text-white/80 transition-colors hover:bg-white/10 hover:text-white"
               >
-                可行性调研报告
+                背景调研报告
                 <ArrowRight className="size-3.5" />
               </a>
             </div>

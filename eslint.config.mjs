@@ -12,11 +12,9 @@ export default tseslint.config(
       'dist/**',
       'dist-server/**',
       'site/dist/**',
-      'app/bin/**',
+      'app/.build/**',
       'app/dist/**',
       'app/.tmp/**',
-      'app/resources/js/neutralino.js',
-      'app/resources/js/neutralino.d.ts',
       '.agentworkingplane/**',
       'docs/**',
       'workspaces/**',
@@ -44,13 +42,13 @@ export default tseslint.config(
     },
   },
   {
-    // 桌面壳的启动页 / 兜底页脚本是浏览器环境的独立 JS，不是打包产物。
-    files: ['app/resources/js/**/*.js'],
+    // TinyJS 桌面壳：前端启动页 / 兜底注入脚本是浏览器环境，backend 是 txiki.js 运行时。
+    files: ['app/src/**/*.js'],
     languageOptions: {
       globals: {
         ...globals.browser,
-        Neutralino: 'readonly',
-        NL_WORKING_PLANE_DEFAULT_URL: 'readonly',
+        tiny: 'readonly',
+        tjs: 'readonly',
       },
     },
   },

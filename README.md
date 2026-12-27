@@ -82,25 +82,25 @@ pnpm start           # 单端口 http://127.0.0.1:4000/ （可用 HOST/PORT 覆�
 - 健康检查：`GET /health`
 - 部署说明（Docker / Nginx / 多实例）：[`.agentworkingplane/Stage/deployment.md`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/deployment.md)
 
-## 桌面 APP（Neutralinojs 壳，可选）
+## 桌面 APP（TinyJS 壳，可选）
 
-按调研报告 [research-web-app-packaging-neutralino.md](./.agentworkingplane/Research/research-web-app-packaging-neutralino.md) 的路线 A 实现：`app/` 目录提供轻量 Neutralinojs 桌面壳。首次打开在本地启动页输入（或确认默认的）Tailscale 链接和端口，保存后跳转远程 Working Plane 服务端页面；再次打开自动读取已保存地址连接，地址或端口不可达时回到启动页重新填写。远程页面被框架禁止调用 native API，启动页仅放行 `storage.getData / storage.setData / net.request` 最小白名单；前端与服务端零改动，数据与多用户协作仍在服务端。
+`app/` 目录提供基于 [TinyJS](https://tinyjs.app)（`tinyjs.json` + txiki.js backend + 原生 WebView 窗口，验证版本 `tinyjs v0.76.1`）的远程 URL 桌面壳，取代此前的 Neutralinojs 方案（Step 42 保留为历史记录）。首次打开在本地启动页输入（或确认默认的）Tailscale 链接和端口，由 backend `probe` 探测可达性、保存地址后跳转远程 Working Plane 服务端页面；再次打开自动读取已保存地址连接，地址或端口不可达时回到启动页重新填写。`tinyjs.json` 的 `api` 门禁仅对本地启动页 `file://*` 放行，远程页面被禁止调用 backend API；前端与服务端零改动，数据与多用户协作仍在服务端。
 
 ```bash
-npm i -g @neutralinojs/neu        # 需要 neu CLI（v11.8.0 验证）
+curl -fsSL https://tinyjs.app/install | sh   # 安装 TinyJS CLI（v0.76.1 验证）
 cd app
-pnpm run update                   # 下载各平台 Neutralino 二进制到 app/bin（不提交仓库）
-pnpm run dev                      # 开发运行（启动页输入/确认服务端地址后进入独立窗口）
-pnpm run dev:chrome               # 可选：Chrome 模式（完整 Chromium 文件 / 下载能力，需系统 Chrome）
-pnpm run build                    # dist/working-plane/ + working-plane-release.zip（release 便携包）
-pnpm run build:single             # 资源嵌入二进制的单文件可执行
+pnpm run dev                      # = tinyjs dev：启动页输入/确认服务端地址后进入独立窗口
+pnpm run build                    # = tinyjs build：dist/Working Plane.app + dist/working-plane + dist/frontend
+pnpm run build:universal          # 可选：Apple Silicon + Intel 通用 .app
+pnpm run build:dmg                # 可选：同时生成 .dmg
+pnpm run doctor                   # 环境自检（只读）
 ```
 
 - 非离线应用：需要能访问所配置的服务端（Tailscale / 内网 / 公网 HTTPS）；打包产物运行时不依赖 Node.js。
-- 默认服务端地址配置在 `app/neutralino.config.json` 的 `globalVariables.WORKING_PLANE_DEFAULT_URL`；用户修改后的地址保存在 Neutralino 系统应用数据（`.storage/workingPlaneServerUrl.neustorage`），删除该文件可重置为首次打开状态。
-- 文件操作等外部能力依赖系统 WebView：Windows WebView2 支持 File System Access API；macOS WKWebView / Linux WebKitGTK 自动回退为只读快照（`webkitdirectory` / 拖拽），需要完整体验时用 `chrome` 模式。
-- 详细说明见 [`app/README.md`](./app/README.md)；实现与验证记录见 [Step 42](./.agentworkingplane/Stage/step42-neutralino-desktop-shell.md)。
-- 注意：app 的 `bin/`、`dist/`、`neutralino.d.ts` 已由 `app/.gitignore` 忽略，不随仓库提交。
+- 默认服务端地址配置在 `app/src/backend/main.js` 的 `DEFAULT_SERVER_URL`；用户修改后的地址保存在 TinyJS 应用存储（`store.json` 的 `workingPlaneServerUrl`，macOS 路径 `~/Library/Application Support/app.workingplane.desktop/store.json`），删除该文件可重置为首次打开状态。
+- 文件操作等外部能力依赖系统 WebView：Windows WebView2 支持 File System Access API；macOS WKWebView / Linux WebKitGTK 自动回退为只读快照（`webkitdirectory` / 拖拽）；需要完整 Chromium 文件能力时使用浏览器访问 Web 端（桌面壳不再提供 Neutralino 的 `chrome` 模式）。
+- 详细说明见 [`app/README.md`](./app/README.md)；实现与验证记录见 [Step 44](./.agentworkingplane/Stage/step44-tinyjs-desktop-shell.md)。
+- 注意：app 的 `.build/` 与 `dist/` 已由 `app/.gitignore` 忽略，不随仓库提交。
 
 ## Apollo MCP Server（Agent）
 
@@ -132,8 +132,9 @@ Settings → Agent Connection 的「Agent 提示词」也可以直接复制带�
 - [Step 11：桌面端 TinyJS 桥退场](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step11-tinyjs-retirement.md)
 - [Step 12：Area / Project 迁移到服务端 GraphQL](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step12-projects-graphql.md)
 - [Step 13：按 Jira 模式收敛工作区模型](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step13-jira-workspace-model.md)
-- [Step 42：Neutralinojs 桌面壳（Web 端直接打包 APP）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step42-neutralino-desktop-shell.md)
+- [Step 42：Neutralinojs 桌面壳（Web 端直接打包 APP，历史方案）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step42-neutralino-desktop-shell.md)
 - [Step 43：API 文档自动化改进（PR 校验 / 服务端 API 覆盖 / 告警清零）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step43-api-docs-automation.md)
+- [Step 44：桌面壳迁移至 TinyJS（替换 Neutralinojs）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step44-tinyjs-desktop-shell.md)
 - [调研：Web 端直接打包为桌面 APP 可行性报告（Neutralinojs 方向）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Research/research-web-app-packaging-neutralino.md)
 - [备选方案（暂不实施）：服务端常驻 pi Agent](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/backlog-resident-pi-agent.md)
 - [部署指南](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/deployment.md)
@@ -157,7 +158,7 @@ pnpm site:preview    # 本地预览构建产物: http://localhost:4180
 server/            Node B/S 服务（Apollo Server / graphql-ws / 存储 / 鉴权 / 工作区）
 src/               前端（React 19 + TanStack Router + Redux UI 状态 + Apollo Client）
 site/              项目主页（React + Vite + Tailwind 落地页，构建产物 site/dist 不入库）
-app/               Neutralinojs 桌面壳工程（路线 A：远程 URL 独立窗口；bin/ 与 dist/ 不入库）
+app/               TinyJS 桌面壳工程（远程 URL 独立窗口；.build/ 与 dist/ 不入库）
 mcp/               Apollo MCP Server 配置、schema 与 GraphQL 操作文件
 config.example.yml 多模型配置示例（复制为 config.yml / config.yaml；真实配置文件已被 .gitignore 忽略）
 .agentworkingplane/Stage/  Stage 阶段报告（统一存放，Agent 写入路径）

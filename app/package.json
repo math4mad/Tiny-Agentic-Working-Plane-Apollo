@@ -2,13 +2,12 @@
   "name": "working-plane-desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "Neutralinojs desktop shell for Working Plane (loads the remote B/S web app URL)",
+  "description": "TinyJS desktop shell for Working Plane (launcher probes and loads the remote B/S web app URL)",
   "scripts": {
-    "update": "neu update",
-    "dev": "neu run",
-    "dev:chrome": "neu run -- --mode=chrome",
-    "build": "neu build --release",
-    "build:single": "neu build --release --embed-resources",
-    "build:macos-bundle": "neu build --release --macos-bundle"
+    "dev": "tinyjs dev",
+    "build": "tinyjs build",
+    "build:universal": "tinyjs build --universal",
+    "build:dmg": "tinyjs build --dmg",
+    "doctor": "tinyjs doctor"
   }
 }

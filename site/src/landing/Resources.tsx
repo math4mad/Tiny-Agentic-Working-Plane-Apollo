@@ -76,7 +76,7 @@ const RESOURCES = [
   {
     icon: Monitor,
     title: 'Desktop APP 配置与使用说明',
-    desc: 'Neutralinojs 桌面壳（路线 A）：首次打开输入 Tailscale 链接和端口，自动连接与不可达重试；含配置字段、构建命令、Chrome 模式与 WebView 文件能力说明。',
+    desc: 'TinyJS 桌面壳（取代原 Neutralinojs 方案）：首次打开输入 Tailscale 链接和端口，自动连接与不可达重试；含 tinyjs.json 配置、构建命令与 WebView 文件能力说明。',
     href: './app/README.md',
     linkLabel: '查看桌面端说明',
     local: true,

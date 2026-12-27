@@ -1,16 +1,10 @@
 /*
- * Working Plane 桌面壳加载失败兜底页。
+ * Working Plane 桌面壳加载失败兜底页（tinyjs "inject" 文档开始注入，所有页面生效）。
  *
- * 由 neutralino.config.json 的 modes.window.injectScript 注入到 webview：
  * 远程服务端未启动（Tailscale Serve 返回 502）或返回错误页时，页面没有
  * Working Plane 的 #root 应用节点；等待应用启动超时后，把空白/错误页替换为
  * 可读的提示页（服务端地址、排查提示与「重新连接」按钮）。正常加载的
- * 应用页面与本地启动页不会被修改。
- *
- * 首次打开或启动时地址不可达（端口变化 / 服务端未启动）由本地启动页
- * （resources/index.html + resources/js/launcher.js）负责重新输入 Tailscale
- * 链接与端口；本兜底页只处理已经进入远程页面后加载失败的情况，提示用户
- * 重试或重新打开应用回到启动页修改地址。
+ * 应用页面与本地启动页（html[data-wp-launcher="1"]）不会被修改。
  */
 ;(function () {
   if (window.__wpShellFallbackInstalled) return
@@ -20,10 +14,12 @@
   var shown = false
 
   function appReady() {
-    // 本地启动页（resources/index.html）不是远程应用，注入脚本不得覆盖它。
+    // 本地启动页（src/frontend/index.html）不是远程应用，注入脚本不得覆盖它。
     if (document.documentElement && document.documentElement.getAttribute('data-wp-launcher') === '1') {
       return true
     }
+    // 本地 file:// 页面（启动页 / 其他本地页）不显示远程连接失败提示。
+    if (location.protocol === 'file:') return true
     var root = document.getElementById('root')
     return !!(root && root.childElementCount > 0)
   }

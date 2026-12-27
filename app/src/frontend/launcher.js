@@ -1,22 +1,22 @@
 /*
- * Working Plane 桌面壳启动页（本地资源，由 Neutralino 内置静态服务器提供）。
+ * Working Plane 桌面壳启动页（tinyjs 本地前端页面）。
  *
- * 首次打开：显示服务端地址输入框（预填默认 Tailscale 地址），用户确认后探测可达性、
- * 保存到 Neutralino storage 并跳转到远程 Working Plane 页面。
+ * 首次打开：显示服务端地址输入框（预填默认地址），用户确认后探测可达性、
+ * 保存到 tiny.store 并跳转到远程 Working Plane 页面。
  * 再次打开：自动读取已保存地址并连接；不可达（如端口变化、Tailscale 未启动、服务端 502）时
  * 回到本页并保留错误提示，用户可重新输入 Tailscale 链接和端口。
  *
- * 本页只使用最小 native API（nativeAllowList）：
- * - storage.getData / storage.setData：保存/读取服务端地址；
- * - net.get：在跳转前探测服务端可达性（可区分 502 等 HTTP 状态）。
- * 跳转到远程页面后，远程页面无法使用 native API（框架安全限制）。
+ * 本页是 tinyjs 自带页面（file:// 源），tinyjs.json 的 "api".origins 仅对
+ * file://* 放行；跳转到远程页面后，远程源被 api 门禁禁止调用 backend API。
+ * 本页只使用：
+ * - tiny.store.get / set：保存 / 读取服务端地址（tinyjs 应用存储）；
+ * - api.probe：由 backend 探测服务端根地址可达性；
+ * - api.bootstrap：读取默认地址。
  */
 ;(function () {
   var STORAGE_KEY = 'workingPlaneServerUrl'
-  var DEFAULT_SERVER_URL =
-    typeof NL_WORKING_PLANE_DEFAULT_URL === 'string' && NL_WORKING_PLANE_DEFAULT_URL.trim().length > 0
-      ? NL_WORKING_PLANE_DEFAULT_URL.trim()
-      : 'https://m1pro-32-512.tailb66df7.ts.net:8443/'
+  var FALLBACK_DEFAULT_SERVER_URL = 'https://m1pro-32-512.tailb66df7.ts.net:8443/'
+  var DEFAULT_SERVER_URL = FALLBACK_DEFAULT_SERVER_URL
   var PROBE_TIMEOUT_MS = 6000
 
   var form = document.getElementById('wp-form')
@@ -73,18 +73,18 @@
   /** 读取已保存的服务端地址；首次打开或读取失败返回 null。 */
   async function readSavedUrl() {
     try {
-      var data = await Neutralino.storage.getData(STORAGE_KEY)
+      var data = await tiny.store.get(STORAGE_KEY)
       if (typeof data === 'string' && data.trim().length > 0) return data.trim()
     } catch {
-      /* 首次打开没有记录，或 storage 不可用 */
+      /* 首次打开没有记录，或 store 不可用 */
     }
     return null
   }
 
-  /** 保存服务端地址到 Neutralino storage（应用数据目录，跨启动保留）。 */
+  /** 保存服务端地址到 tinyjs 应用存储（跨启动保留）。 */
   async function saveUrl(url) {
     try {
-      await Neutralino.storage.setData(STORAGE_KEY, url)
+      await tiny.store.set(STORAGE_KEY, url)
       return true
     } catch (cause) {
       console.warn('[working-plane] 保存服务端地址失败：', cause)
@@ -92,16 +92,13 @@
     }
   }
 
-  /** 使用 Neutralino net.get 探测服务端根地址，避免 502 白屏。 */
+  /** 通过 backend probe 探测服务端根地址，避免 502 白屏。 */
   async function probeServer(url) {
-    var response = await Neutralino.net.get(url, {
-      timeout: PROBE_TIMEOUT_MS,
-      allowRedirects: true,
-    })
-    var status = response && typeof response.status === 'number' ? response.status : 0
-    if (status >= 200 && status <= 399) return response
-    var detail = response && response.statusText ? ' ' + response.statusText : ''
-    throw new Error('服务端返回 HTTP ' + status + detail)
+    try {
+      return await tiny.api.call('probe', { url: url, timeoutMs: PROBE_TIMEOUT_MS })
+    } catch (cause) {
+      throw new Error(formatError(cause))
+    }
   }
 
   function setBusy(busy) {
@@ -180,7 +177,14 @@
   })
 
   async function boot() {
-    Neutralino.init()
+    try {
+      var info = await tiny.api.call('bootstrap')
+      if (info && typeof info.defaultUrl === 'string' && info.defaultUrl.trim().length > 0) {
+        DEFAULT_SERVER_URL = info.defaultUrl.trim()
+      }
+    } catch {
+      /* 保持内置默认地址 */
+    }
     var params = new URLSearchParams(location.search)
     var forceEdit = params.get('edit') === '1'
     var saved = await readSavedUrl()
