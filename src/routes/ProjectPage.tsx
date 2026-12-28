@@ -269,6 +269,13 @@ export function ProjectPage() {
   }
 
   const projectTasks = tasksForProject(tasks, projectId)
+  // 任务状态 / 版本 / 验收结论变化时重新派生 Review 队列（完成或验收后自动更新视图）。
+  const reviewQueueRefreshKey = projectTasks
+    .map(
+      (task) =>
+        `${task.id}:${task.status}:${task.reviewStatus}:${task.version}:${task.updatedAt}`,
+    )
+    .join('|')
   const filteredProjectTasks = hasViewParams ? applyTaskView(projectTasks, viewState) : projectTasks
   // Pending 任务不进入活跃看板 / 列表，只在 Pending 页签呈现；已完成项仍可进入归档与看板。
   const activeTasks = filteredProjectTasks.filter(
@@ -620,7 +627,7 @@ export function ProjectPage() {
             ) : tab === 'documents' ? (
               <DocumentsPanel projectId={projectId} />
             ) : tab === 'review' ? (
-              <ReviewQueuePanel projectId={projectId} onOpenTask={openTask} />
+              <ReviewQueuePanel projectId={projectId} onOpenTask={openTask} refreshKey={reviewQueueRefreshKey} />
             ) : tab === 'attachments' ? (
               <AttachmentsPanel projectId={projectId} />
             ) : tab === 'local' ? (

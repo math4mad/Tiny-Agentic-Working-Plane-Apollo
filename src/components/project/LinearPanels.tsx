@@ -991,9 +991,12 @@ const QUEUE_STATE_META: Record<string, { label: string; tone: 'muted' | 'primary
 export function ReviewQueuePanel({
   projectId,
   onOpenTask,
+  refreshKey,
 }: {
   projectId: string
   onOpenTask: (id: string) => void
+  /** 任务状态 / 版本变化时变化；用于自动重新派生队列，无需手动刷新。 */
+  refreshKey?: string
 }) {
   const { t, tText } = useT()
   const [items, setItems] = useState<ReviewQueueItem[]>([])
@@ -1011,7 +1014,7 @@ export function ReviewQueuePanel({
 
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, refreshKey])
 
   return (
     <PanelShell
