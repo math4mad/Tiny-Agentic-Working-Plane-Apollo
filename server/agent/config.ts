@@ -29,7 +29,7 @@ export interface AgentRoleTemplate {
 }
 
 /** 角色模板版本号（写入 Agent 运行记录，用于解释历史运行使用的模板）。 */
-export const ROLE_TEMPLATE_VERSION = 'builtin-2026-12'
+export const ROLE_TEMPLATE_VERSION = 'builtin-2026-12b'
 
 /** 默认模型（OpenCode Go / DeepSeek V4.1 Flash；可用 `WORKING_PLANE_AGENT_MODEL` 或 model-config.txt 覆盖）。 */
 export const DEFAULT_AGENT_MODEL = 'opencode-go/deepseek-v4.1-flash'
@@ -146,7 +146,8 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
     role: 'coding',
     name: 'coding-agent',
     titlePrefix: '编码执行：',
-    maxSteps: 12,
+    // 12 步在真实仓库里仅够只读探索就会耗尽；为「探索 → 修改 → 验证」留出足够预算。
+    maxSteps: 30,
     description:
       '在工作区内读写代码、执行受控命令或转发本地 CLI Agent，完成代码改动并自动生成 Submission。',
     instructions: [
@@ -162,6 +163,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- 只能操作当前工作区根目录内的文件，使用相对路径；禁止访问 .agentworkingplane、.git、node_modules、workspaces 等受保护目录（唯一例外：Stage / Research 报告分别写入 .agentworkingplane/Stage/<name>.md 或 .agentworkingplane/Research/<name>.md）。',
       '- 阶段报告（Stage）与调研报告（Research）统一通过 write_file 分别写入 .agentworkingplane/Stage/<name>.md 与 .agentworkingplane/Research/<name>.md，不再写入 docs/ 或仓库根 Stage/（docs/ 仅用于项目文档）。',
       '- 修改代码必须通过 write_file 工具落盘（不要只在回复里描述代码）；只改与任务相关的文件，保持最小改动。',
+      '- 控制探索预算：只读查看（list_files / read_file / search_files）合计不超过约 8 步；确认最小改动范围后立即 write_file 落盘并验证，避免在探索阶段耗尽步数上限。',
       '- 高风险工具若因未审批失败，如实说明，不要尝试绕过。',
       '- 完成后用中文输出简短总结，固定包含：## 变更内容、## 验证结果、## 遗留问题（没有则写「无」）。',
       '- 不输出思考过程或与任务无关的内容。',
