@@ -1,0 +1,7 @@
+query ProbeMcpConnector($id: ID!) {
+  probeMcpConnector(id: $id) {
+    allowed
+    denied { name reason }
+    tools { name description inputSchema readOnlyHint }
+  }
+}

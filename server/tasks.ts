@@ -13,6 +13,7 @@ import {
   type Task,
   type TaskDraft,
   type TaskId,
+  type TaskOrigin,
   type TaskPatch,
 } from '../src/domain/task'
 import { validateTeam } from '../src/domain/team'
@@ -23,6 +24,9 @@ import type { Actor } from '../src/domain/activity'
 import { deleteActivityForTask } from './activity'
 import { deleteTaskEngagement } from './taskEngagement'
 import { enqueue, readTasks, writeTasks } from './storage'
+import { evaluateTriageRulesForInput, resolveInitialTriageFields } from './triage'
+import { cleanupTaskRelations } from './taskRelations'
+import { getProjectWorkflowSettings } from './workflowSettings'
 
 /**
  * B/S 模式的任务服务：领域规则与纯 TS 的 `src/domain` 保持一致，
@@ -76,24 +80,74 @@ export function validateTaskParentId(
   return normalized
 }
 
-/** 校验并创建任务（一次写入任务卡、Team 配置与上报人）。 */
+/** 创建任务时的可选来源 / 触发主体（Linear P1-1 Triage）。 */
+export interface CreateTaskOptions {
+  /** 任务来源；省略时按 reporter / draft.origin 推断。 */
+  origin?: TaskOrigin
+  /** 触发主体类型（Agent 创建默认 origin=agent）。 */
+  actorKind?: 'human' | 'agent'
+  /** 命中 Triage 规则后的回调（由 resolver 写审计）。 */
+  onRuleMatch?: (ruleIds: string[]) => void
+}
+
+/** 校验并创建任务（一次写入任务卡、Team 配置与上报人；执行 Triage 规则并决定是否进入分诊队列）。 */
 export async function createTask(
   draft: TaskDraft,
   reporterId: string | null = null,
+  options: CreateTaskOptions = {},
 ): Promise<Task> {
   const validated = validateTaskDraft(draft)
   if (E.isLeft(validated)) throw new Error(validated.left[0].message)
 
+  const origin: TaskOrigin =
+    options.origin ??
+    draft.origin ??
+    (options.actorKind === 'agent' || (options.actorKind === undefined && reporterId === null)
+      ? 'agent'
+      : 'manual')
+  const ruleResult = await evaluateTriageRulesForInput({
+    title: validated.right.title,
+    notes: validated.right.notes,
+    tags: validated.right.tags,
+    origin,
+    priority: validated.right.priority,
+    projectId: validated.right.projectId,
+  })
+  if (ruleResult.matchedRuleIds.length > 0) options.onRuleMatch?.(ruleResult.matchedRuleIds)
+  const rulePatch = ruleResult.taskPatch
+  const finalProjectId =
+    rulePatch.projectId !== undefined ? rulePatch.projectId : validated.right.projectId
+  const triage = await resolveInitialTriageFields(origin, finalProjectId)
+  const mergedDraft: TaskDraft = {
+    ...validated.right,
+    title: validated.right.title,
+    notes: rulePatch.notes ?? validated.right.notes,
+    parentId: validated.right.parentId,
+    milestoneId: validated.right.milestoneId,
+    proposalId: validated.right.proposalId,
+    tags: rulePatch.tags ?? validated.right.tags,
+    priority: rulePatch.priority ?? validated.right.priority,
+    projectId: finalProjectId,
+    assigneeId:
+      rulePatch.assigneeId !== undefined
+        ? rulePatch.assigneeId
+        : (draft.assigneeId ?? validated.right.assigneeId ?? null),
+    delegate: rulePatch.delegate ?? validated.right.delegate,
+    blockedBy: draft.blockedBy ?? [],
+    visibility: validated.right.visibility,
+    visibleUserIds: validated.right.visibleUserIds,
+    origin: triage.origin,
+    triageState: draft.triageState ?? triage.triageState,
+  }
+
   return enqueue(async () => {
     const tasks = await readTasks()
     const id = crypto.randomUUID()
-    const parentId = validateTaskParentId(tasks, id, validated.right.parentId)
+    const parentId = validateTaskParentId(tasks, id, mergedDraft.parentId)
     const task = makeTask(id, {
-      ...validated.right,
+      ...mergedDraft,
       parentId,
       reporterId,
-      assigneeId: draft.assigneeId ?? null,
-      blockedBy: draft.blockedBy ?? [],
     })
     await writeTasks([task, ...tasks])
     return task
@@ -104,7 +158,7 @@ export async function createTask(
 export async function updateTask(
   id: TaskId,
   patch: TaskPatch,
-  options: { expectedVersion?: number } = {},
+  options: { expectedVersion?: number; actor?: Actor } = {},
 ): Promise<Task> {
   const title = patch.title?.trim()
   if (title !== undefined && title.length === 0) throw new Error('任务标题不能为空')
@@ -127,7 +181,46 @@ export async function updateTask(
         ? { ...patch, parentId: validateTaskParentId(tasks, id, patch.parentId) }
         : patch
     const updated = applyTaskPatch(clearExpiredClaim(current), normalizedPatch)
-    await writeTasks(tasks.map((task) => (task.id === id ? updated : task)))
+    let nextTasks = tasks.map((task) => (task.id === id ? updated : task))
+
+    // 父子自动完成规则：仅在项目显式开启对应开关时生效（Linear P1-2b）。
+    if (patch.status === 'completed' && current.status !== 'completed' && updated.projectId !== null) {
+      const settings = await getProjectWorkflowSettings(updated.projectId)
+      if (settings.autoCompleteChildrenOnParentDone) {
+        const now = new Date()
+        const stamp = now.toISOString()
+        nextTasks = nextTasks.map((task) => {
+          if (task.parentId !== id || task.status === 'completed') return task
+          if (task.bucket === 'pending') return task
+          return {
+            ...task,
+            status: 'completed',
+            completedAt: stamp,
+            version: task.version + 1,
+            updatedAt: stamp,
+          }
+        })
+      }
+      if (settings.autoCompleteParentOnAllChildrenDone && updated.parentId !== null) {
+        const parent = nextTasks.find((task) => task.id === updated.parentId)
+        if (parent !== undefined && parent.status !== 'completed') {
+          const children = nextTasks.filter((task) => task.parentId === parent.id)
+          if (children.length > 0 && children.every((child) => child.status === 'completed')) {
+            const stamp = new Date().toISOString()
+            const parentUpdated: Task = {
+              ...parent,
+              status: 'completed',
+              completedAt: stamp,
+              version: parent.version + 1,
+              updatedAt: stamp,
+            }
+            nextTasks = nextTasks.map((task) => (task.id === parent.id ? parentUpdated : task))
+          }
+        }
+      }
+    }
+
+    await writeTasks(nextTasks)
     return updated
   })
 }
@@ -232,4 +325,5 @@ export async function deleteTask(id: TaskId): Promise<void> {
   })
   await deleteActivityForTask(id)
   await deleteTaskEngagement(id)
+  await cleanupTaskRelations(id)
 }

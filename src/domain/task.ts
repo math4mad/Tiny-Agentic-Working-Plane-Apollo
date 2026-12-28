@@ -58,6 +58,32 @@ export const TASK_PRIORITIES = ['high', 'medium', 'low'] as const
 /** 优先级取值。 */
 export type TaskPriority = (typeof TASK_PRIORITIES)[number]
 
+/** 任务来源：手动创建 / Agent 创建 / 表单 / Webhook / 导入。 */
+export const TASK_ORIGINS = ['manual', 'agent', 'form', 'webhook', 'import'] as const
+
+/** 任务来源取值。 */
+export type TaskOrigin = (typeof TASK_ORIGINS)[number]
+
+/** Triage 分诊状态：未进入分诊 / 待分诊 / 已接受 / 已拒绝 / 重复 / 稍后。 */
+export const TRIAGE_STATES = ['none', 'pending', 'accepted', 'declined', 'duplicate', 'snoozed'] as const
+
+/** Triage 分诊状态取值。 */
+export type TriageState = (typeof TRIAGE_STATES)[number]
+
+/** 归一化任务来源（非法值回退 manual）。 */
+export function normalizeTaskOrigin(value: unknown): TaskOrigin {
+  return typeof value === 'string' && (TASK_ORIGINS as readonly string[]).includes(value)
+    ? (value as TaskOrigin)
+    : 'manual'
+}
+
+/** 归一化 Triage 分诊状态（非法值回退 none）。 */
+export function normalizeTriageState(value: unknown): TriageState {
+  return typeof value === 'string' && (TRIAGE_STATES as readonly string[]).includes(value)
+    ? (value as TriageState)
+    : 'none'
+}
+
 /** 任务可见性：工作区成员可见，或仅参与者 / 指定成员可见。 */
 export const TASK_VISIBILITIES = ['workspace', 'private'] as const
 
@@ -166,6 +192,16 @@ export interface Task {
   blockedBy: TaskId[]
   /** 动态计算的阻塞数（GraphQL 字段；不参与持久化）。 */
   blockers?: number
+  /** 任务来源（手动 / Agent / 表单 / Webhook / 导入）。 */
+  origin: TaskOrigin
+  /** Triage 分诊状态（none 表示未进入分诊队列）。 */
+  triageState: TriageState
+  /** Triage 拒绝 / 重复等操作的原因。 */
+  triageReason: string | null
+  /** 重复任务指向的主任务 id（triageState=duplicate 时）。 */
+  duplicateOf: TaskId | null
+  /** Triage 稍后提醒截止时间（ISO；到期后自动回到待分诊）。 */
+  triageSnoozedUntil: string | null
   /** 任务可见性：workspace（工作区成员可见）或 private（仅参与者 / 指定成员可见）。 */
   visibility: TaskVisibility
   /** private 任务额外可见的用户 id 列表。 */
@@ -200,6 +236,11 @@ export interface TaskDraft {
   blockedBy?: TaskId[]
   visibility?: TaskVisibility
   visibleUserIds?: string[]
+  origin?: TaskOrigin
+  triageState?: TriageState
+  triageReason?: string | null
+  duplicateOf?: TaskId | null
+  triageSnoozedUntil?: string | null
 }
 
 /** 局部更新任务的字段集合，未出现的字段保持不变。 */
@@ -225,6 +266,11 @@ export interface TaskPatch {
   blockedBy?: TaskId[]
   visibility?: TaskVisibility
   visibleUserIds?: string[]
+  origin?: TaskOrigin
+  triageState?: TriageState
+  triageReason?: string | null
+  duplicateOf?: TaskId | null
+  triageSnoozedUntil?: string | null
 }
 
 /** 归一化委派对象；缺失或非法返回 null。 */
@@ -297,6 +343,20 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
     visibleUserIds: Array.isArray(draft.visibleUserIds)
       ? [...new Set(draft.visibleUserIds.filter((uid) => typeof uid === 'string' && uid.length > 0))]
       : [],
+    origin: normalizeTaskOrigin(draft.origin),
+    triageState: normalizeTriageState(draft.triageState),
+    triageReason:
+      typeof draft.triageReason === 'string' && draft.triageReason.trim().length > 0
+        ? draft.triageReason.trim()
+        : null,
+    duplicateOf:
+      typeof draft.duplicateOf === 'string' && draft.duplicateOf.length > 0
+        ? draft.duplicateOf
+        : null,
+    triageSnoozedUntil:
+      typeof draft.triageSnoozedUntil === 'string' && draft.triageSnoozedUntil.length > 0
+        ? draft.triageSnoozedUntil
+        : null,
   }
 }
 
@@ -347,6 +407,26 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
   }
   if (patch.visibility !== undefined) {
     next.visibility = patch.visibility === 'private' ? 'private' : 'workspace'
+  }
+  if (patch.origin !== undefined) next.origin = normalizeTaskOrigin(patch.origin)
+  if (patch.triageState !== undefined) next.triageState = normalizeTriageState(patch.triageState)
+  if (patch.triageReason !== undefined) {
+    next.triageReason =
+      typeof patch.triageReason === 'string' && patch.triageReason.trim().length > 0
+        ? patch.triageReason.trim()
+        : null
+  }
+  if (patch.duplicateOf !== undefined) {
+    next.duplicateOf =
+      typeof patch.duplicateOf === 'string' && patch.duplicateOf.length > 0
+        ? patch.duplicateOf
+        : null
+  }
+  if (patch.triageSnoozedUntil !== undefined) {
+    next.triageSnoozedUntil =
+      typeof patch.triageSnoozedUntil === 'string' && patch.triageSnoozedUntil.length > 0
+        ? patch.triageSnoozedUntil
+        : null
   }
   // 移入（或更新后处于）Pending 时强制清空到期日，避免旧日期残留并在移出后复活。
   const normalized: Task = next.bucket === 'pending' ? { ...next, dueDate: null } : next
@@ -471,6 +551,16 @@ export function normalizeTask(task: Task): Task {
     visibleUserIds: Array.isArray(task.visibleUserIds)
       ? [...new Set(task.visibleUserIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
       : [],
+    origin: normalizeTaskOrigin(task.origin),
+    triageState: normalizeTriageState(task.triageState),
+    triageReason:
+      typeof task.triageReason === 'string' && task.triageReason.length > 0 ? task.triageReason : null,
+    duplicateOf:
+      typeof task.duplicateOf === 'string' && task.duplicateOf.length > 0 ? task.duplicateOf : null,
+    triageSnoozedUntil:
+      typeof task.triageSnoozedUntil === 'string' && task.triageSnoozedUntil.length > 0
+        ? task.triageSnoozedUntil
+        : null,
   }
 }
 

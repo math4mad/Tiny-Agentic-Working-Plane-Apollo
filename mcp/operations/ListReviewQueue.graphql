@@ -1,0 +1,12 @@
+query ListReviewQueue($filter: ReviewQueueFilterInput) {
+  reviewQueue(filter: $filter) {
+    state
+    activeRunId
+    reviewCount
+    lastReviewAt
+    lastReviewer { kind name modelId }
+    task { id title status priority reviewStatus projectId updatedAt }
+    latestSubmission { id hash machine note prUrl commitUrl branch createdAt }
+    codeLinks { submissionId prUrl commitUrl branch createdAt }
+  }
+}

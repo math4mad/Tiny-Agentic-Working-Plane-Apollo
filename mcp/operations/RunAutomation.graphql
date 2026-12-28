@@ -1,0 +1,12 @@
+mutation RunAutomation($id: ID!) {
+  runAutomation(id: $id) {
+    runId
+    taskId
+    role
+    model
+    durationMs
+    memo { id title }
+    submission { id hash }
+    review { id rating }
+  }
+}

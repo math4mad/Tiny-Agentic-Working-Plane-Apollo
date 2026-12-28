@@ -20,6 +20,7 @@
 - **项目里程碑与健康更新**：项目 Milestones（任务 `milestoneId` 关联、实时进度）与 Project Updates（健康度 `on_track / at_risk / off_track` + Markdown）；GraphQL/MCP 全覆盖，项目 Overview 与 Timeline 展示。
 - **Inbox 通知中心**：Human 用户级通知（任务分配 / 状态 / 待评审 / 新协作记录 / Agent 运行等待或失败），支持订阅任务、已读/未读、稍后提醒与 `inboxChanged` 实时订阅；`<dataDir>/inbox.json`，用户与 private 任务可见性隔离。
 - **任务级 Agent 委派与会话时间线**：Task `delegate`（工作区 Agent 或专家，与 Human 负责人 `assigneeId` 分离）、`taskAgentSession`、`runDelegatedAgent`（委派专家运行）、任务详情会话面板；可选 `WORKING_PLANE_AGENT_SESSION_WEBHOOK_URLS` 出站 webhook。
+- **Linear P1 吸纳**：轻量 Triage（来源 / 规则 / 接受·拒绝·重复·稍后）、通用任务关系与父子自动完成规则（默认关闭，项目设置显式启用）、Automations（cron / 任务事件 / webhook + AgentRun 运行历史）、⌘K 命令面板与全局搜索、批量更新任务、Agent guidance（工作区 / 项目覆盖 + 版本历史）、MCP connectors 白名单、Insights 度量、Documents 知识库（模板 / 嵌套 / 版本 / 评论 / 分享 token / 反链）、远程 MCP `/mcp` 与 `/readonly/mcp`（scope 过滤 / 只读 Token / 项目范围 Token）、Submission 的 PR / commit / branch 链接与 Review 队列。详见 [docs/linear-p1.md](./docs/linear-p1.md)。
 - **独立审查 / 验收结构**：Task 增加 `reviewStatus`（pending / approved / changes_requested）、`reviewedBy`、`reviewedAt`、`reviewCommit`；独立 `TaskAcceptance` 记录（结论 / 审查意见 / 检查项证据 / commit）与普通评论分离；`submitTaskAcceptance` 提交后自动写入任务时间轴（如「审查通过 · pi-worker · commit 58fe8b5」），任务详情新增「审查 / 验收」区块；GraphQL `taskAcceptances` / MCP `SubmitTaskAcceptance` / `GetTaskAcceptances`。
 - **部署**：单端口托管前端静态文件 + GraphQL HTTP + WebSocket；提供 Dockerfile 与部署文档
 
@@ -122,7 +123,7 @@ Settings → Agent Connection 的「Agent 提示词」也可以直接复制带�
 ## 文档索引
 
 - [llms.txt](./llms.txt)：Agent 入口索引（核心概念、工作流、MCP、站点 Markdown 直链）
-- [项目文档索引](./docs/README.md) · [架构总览](./docs/architecture.md) · [Agent 接入指南](./docs/agent-guide.md) · [专家与助手](./docs/expert-assistants.md) · [长期记忆与规则](./docs/agent-memory.md) · [上下文链接与反链](./docs/context-links.md)
+- [项目文档索引](./docs/README.md) · [架构总览](./docs/architecture.md) · [Agent 接入指南](./docs/agent-guide.md) · [专家与助手](./docs/expert-assistants.md) · [长期记忆与规则](./docs/agent-memory.md) · [上下文链接与反链](./docs/context-links.md) · [Linear P1 吸纳](./docs/linear-p1.md)
 - [工作流图解（站点静态页）](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html)
 - [Step 1：可行性评测报告](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step1-feasibility-report.md)
 - [Step 2：最小实现（Task/Team + Apollo）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step2-minimal-implementation.md)

@@ -32,6 +32,9 @@ const SUBMISSION_FIELDS = gql`
     hash
     machine
     note
+    prUrl
+    commitUrl
+    branch
     createdAt
   }
 `

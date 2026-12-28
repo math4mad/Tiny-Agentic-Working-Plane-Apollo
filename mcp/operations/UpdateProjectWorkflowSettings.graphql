@@ -1,0 +1,11 @@
+mutation UpdateProjectWorkflowSettings($input: UpdateProjectWorkflowSettingsInput!) {
+  updateProjectWorkflowSettings(input: $input) {
+    projectId
+    triageEnabled
+    autoCompleteChildrenOnParentDone
+    autoCompleteParentOnAllChildrenDone
+    statusDisplay { status category label color order }
+    updatedAt
+    version
+  }
+}

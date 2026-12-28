@@ -1,0 +1,11 @@
+query GetProjectWorkflowSettings($projectId: ID!) {
+  projectWorkflowSettings(projectId: $projectId) {
+    projectId
+    triageEnabled
+    autoCompleteChildrenOnParentDone
+    autoCompleteParentOnAllChildrenDone
+    statusDisplay { status category label color order }
+    updatedAt
+    version
+  }
+}

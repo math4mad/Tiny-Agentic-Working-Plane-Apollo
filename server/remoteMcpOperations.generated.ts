@@ -1,0 +1,554 @@
+/**
+ * 自动生成文件：由 scripts/generate-remote-mcp-operations.mjs 从 mcp/operations/*.graphql 生成。
+ * 请勿手动修改；新增操作后重新运行脚本。
+ */
+export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string }> = [
+  {
+    "name": "AcceptTriageTask",
+    "source": "mutation AcceptTriageTask($id: ID!) {\n  acceptTriageTask(id: $id) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "AddDocumentComment",
+    "source": "mutation AddDocumentComment($documentId: ID!, $body: String!) {\n  addDocumentComment(documentId: $documentId, body: $body) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
+  },
+  {
+    "name": "AddExpertFromTemplate",
+    "source": "mutation AddExpertFromTemplate($input: AddExpertFromTemplateInput!) {\n  addExpertFromTemplate(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+  },
+  {
+    "name": "AgentRoles",
+    "source": "query AgentRoles {\n  agentRoles {\n    role\n    name\n    description\n    model\n    tools\n  }\n}"
+  },
+  {
+    "name": "AgentRunTrace",
+    "source": "query AgentRunTrace($runId: ID!, $limit: Int) {\n  agentRunTrace(runId: $runId, limit: $limit) {\n    runId\n    traceId\n    totalSpans\n    truncated\n    limit\n    spans {\n      spanId\n      parentSpanId\n      name\n      spanType\n      startedAt\n      endedAt\n      durationMs\n      model\n      provider\n    }\n  }\n}"
+  },
+  {
+    "name": "AgentRuns",
+    "source": "query AgentRuns($taskId: ID, $limit: Int) {\n  agentRuns(taskId: $taskId, limit: $limit) {\n    runId\n    taskId\n    role\n    actorName\n    model\n    status\n    startedAt\n    endedAt\n    durationMs\n    inputTokens\n    outputTokens\n    totalTokens\n    traceId\n    spanId\n    resourceId\n    threadId\n    changedFiles\n    error\n    memoId\n    submissionId\n    reviewId\n  }\n}"
+  },
+  {
+    "name": "BatchUpdateTasks",
+    "source": "mutation BatchUpdateTasks($input: BatchUpdateTasksInput!) {\n  batchUpdateTasks(input: $input) {\n    updated {\n      id\n      title\n      status\n      priority\n      assigneeId\n      projectId\n      proposalId\n      tags\n      version\n    }\n    failed { id error }\n  }\n}"
+  },
+  {
+    "name": "CancelAgentRun",
+    "source": "mutation CancelAgentRun($runId: ID!) {\n  cancelAgentRun(runId: $runId)\n}"
+  },
+  {
+    "name": "ClaimTask",
+    "source": "mutation ClaimTask($id: ID!) {\n  claimTask(id: $id) {\n    id\n    title\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    claimedBy\n    claimedAt\n    completedAt\n    version\n    updatedAt\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+  },
+  {
+    "name": "CreateArea",
+    "source": "mutation CreateArea($name: String!) {\n  createArea(name: $name) {\n    id\n    name\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "CreateAutomation",
+    "source": "mutation CreateAutomation($input: CreateAutomationInput!) {\n  createAutomation(input: $input) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
+  },
+  {
+    "name": "CreateDocument",
+    "source": "mutation CreateDocument($input: CreateDocumentInput!) {\n  createDocument(input: $input) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
+  },
+  {
+    "name": "CreateExpert",
+    "source": "mutation CreateExpert($input: CreateExpertInput!) {\n  createExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+  },
+  {
+    "name": "CreateMcpConnector",
+    "source": "mutation CreateMcpConnector($input: CreateMcpConnectorInput!) {\n  createMcpConnector(input: $input) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "CreateMemo",
+    "source": "mutation CreateMemo($input: MemoCreateInput!) {\n  createMemo(input: $input) {\n    id\n    taskId\n    title\n    summary\n    actor {\n      kind\n      name\n      modelId\n    }\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "CreateMemory",
+    "source": "mutation CreateMemory($input: CreateMemoryInput!) {\n  createMemory(input: $input) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "CreateMilestone",
+    "source": "mutation CreateMilestone($input: CreateMilestoneInput!) {\n  createMilestone(input: $input) {\n    id\n    projectId\n    title\n    description\n    targetDate\n    order\n    version\n  }\n}"
+  },
+  {
+    "name": "CreateProject",
+    "source": "mutation CreateProject($input: CreateProjectInput!) {\n  createProject(input: $input) {\n    id\n    name\n    areaId\n    description\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "CreateProjectUpdate",
+    "source": "mutation CreateProjectUpdate($input: CreateProjectUpdateInput!) {\n  createProjectUpdate(input: $input) {\n    id\n    projectId\n    health\n    body\n    authorId\n    authorName\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "CreateProposal",
+    "source": "mutation CreateProposal($input: CreateProposalInput!) {\n  createProposal(input: $input) {\n    id\n    projectId\n    title\n    goal\n    status\n    parentId\n    createdAt\n    updatedAt\n    version\n    uri\n  }\n}"
+  },
+  {
+    "name": "CreateReference",
+    "source": "mutation CreateReference($input: CreateReferenceInput!) {\n  createReference(input: $input) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "CreateRetroEntry",
+    "source": "mutation CreateRetroEntry($input: CreateRetroEntryInput!) {\n  createRetroEntry(input: $input) {\n    id\n    projectId\n    title\n    phase\n    kind\n    background\n    cause\n    conclusion\n    links\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "CreateReview",
+    "source": "mutation CreateReview($input: ReviewCreateInput!) {\n  createReview(input: $input) {\n    id\n    taskId\n    actor {\n      kind\n      name\n      modelId\n    }\n    rating\n    kind\n    summary\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "CreateSavedView",
+    "source": "mutation CreateSavedView($input: CreateSavedViewInput!) {\n  createSavedView(input: $input) {\n    id\n    scope\n    projectId\n    name\n    description\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    isShared\n    pinned\n    version\n  }\n}"
+  },
+  {
+    "name": "CreateSubmission",
+    "source": "mutation CreateSubmission($input: SubmissionCreateInput!) {\n  createSubmission(input: $input) {\n    id\n    taskId\n    actor {\n      kind\n      name\n      modelId\n    }\n    hash\n    machine\n    note\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "CreateTask",
+    "source": "mutation CreateTask($input: CreateTaskInput!) {\n  createTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    dueDate\n    tags\n    pinned\n    createdAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+  },
+  {
+    "name": "CreateTaskRelation",
+    "source": "mutation CreateTaskRelation($input: CreateTaskRelationInput!) {\n  createTaskRelation(input: $input) {\n    id\n    taskId\n    relatedTaskId\n    type\n    direction\n    createdBy\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "CreateTriageRule",
+    "source": "mutation CreateTriageRule($input: CreateTriageRuleInput!) {\n  createTriageRule(input: $input) {\n    id\n    name\n    description\n    enabled\n    order\n    version\n    conditions { origins priorities tags keywords projectId }\n    actions { assigneeId addTags priority projectId expertId }\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "DeclineTriageTask",
+    "source": "mutation DeclineTriageTask($id: ID!, $reason: String!) {\n  declineTriageTask(id: $id, reason: $reason) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "DeleteActivity",
+    "source": "mutation DeleteActivity($kind: ActivityKind!, $id: ID!) {\n  deleteActivity(kind: $kind, id: $id)\n}"
+  },
+  {
+    "name": "DeleteAttachment",
+    "source": "mutation DeleteAttachment($id: ID!) {\n  deleteAttachment(id: $id)\n}"
+  },
+  {
+    "name": "DeleteAutomation",
+    "source": "mutation DeleteAutomation($id: ID!) {\n  deleteAutomation(id: $id)\n}"
+  },
+  {
+    "name": "DeleteDocument",
+    "source": "mutation DeleteDocument($id: ID!) {\n  deleteDocument(id: $id)\n}"
+  },
+  {
+    "name": "DeleteExpert",
+    "source": "mutation DeleteExpert($id: ID!) {\n  deleteExpert(id: $id)\n}"
+  },
+  {
+    "name": "DeleteMcpConnector",
+    "source": "mutation DeleteMcpConnector($id: ID!) {\n  deleteMcpConnector(id: $id)\n}"
+  },
+  {
+    "name": "DeleteMemory",
+    "source": "mutation DeleteMemory($id: ID!) {\n  deleteMemory(id: $id)\n}"
+  },
+  {
+    "name": "DeleteMilestone",
+    "source": "mutation DeleteMilestone($id: ID!) {\n  deleteMilestone(id: $id)\n}"
+  },
+  {
+    "name": "DeleteProjectUpdate",
+    "source": "mutation DeleteProjectUpdate($id: ID!) {\n  deleteProjectUpdate(id: $id)\n}"
+  },
+  {
+    "name": "DeleteProposal",
+    "source": "mutation DeleteProposal($id: ID!) {\n  deleteProposal(id: $id)\n}"
+  },
+  {
+    "name": "DeleteReference",
+    "source": "mutation DeleteReference($id: ID!) {\n  deleteReference(id: $id)\n}"
+  },
+  {
+    "name": "DeleteRetroEntry",
+    "source": "mutation DeleteRetroEntry($id: ID!) {\n  deleteRetroEntry(id: $id)\n}"
+  },
+  {
+    "name": "DeleteSavedView",
+    "source": "mutation DeleteSavedView($id: ID!) {\n  deleteSavedView(id: $id)\n}"
+  },
+  {
+    "name": "DeleteTask",
+    "source": "mutation DeleteTask($id: ID!) {\n  deleteTask(id: $id)\n}"
+  },
+  {
+    "name": "DeleteTaskRelation",
+    "source": "mutation DeleteTaskRelation($id: ID!) {\n  deleteTaskRelation(id: $id)\n}"
+  },
+  {
+    "name": "DeleteTriageRule",
+    "source": "mutation DeleteTriageRule($id: ID!) {\n  deleteTriageRule(id: $id)\n}"
+  },
+  {
+    "name": "DocumentTemplates",
+    "source": "query DocumentTemplates {\n  documentTemplates { id name description title body }\n}"
+  },
+  {
+    "name": "ExportUsageCsv",
+    "source": "query ExportUsageCsv($filter: UsageFilterInput) {\n  exportUsageCsv(filter: $filter)\n}"
+  },
+  {
+    "name": "GetActivity",
+    "source": "query GetActivity($taskId: ID!) {\n  activity(taskId: $taskId) {\n    memos {\n      id\n      taskId\n      title\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n      updatedAt\n    }\n    submissions {\n      id\n      taskId\n      actor {\n        kind\n        name\n        modelId\n      }\n      hash\n      machine\n      note\n      createdAt\n    }\n    reviews {\n      id\n      taskId\n      actor {\n        kind\n        name\n        modelId\n      }\n      rating\n      kind\n      summary\n      createdAt\n    }\n  }\n}"
+  },
+  {
+    "name": "GetAgentGuidance",
+    "source": "query GetAgentGuidance($projectId: ID) {\n  agentGuidance(projectId: $projectId) {\n    workspace { scope\n    projectId\n    body\n    version\n    updatedBy\n    updatedAt\n    history { version body updatedBy updatedAt } }\n    project { scope\n    projectId\n    body\n    version\n    updatedBy\n    updatedAt\n    history { version body updatedBy updatedAt } }\n    effective { body source version updatedBy updatedAt }\n  }\n}"
+  },
+  {
+    "name": "GetAgentRun",
+    "source": "query GetAgentRun($runId: ID!) {\n  agentRun(runId: $runId) {\n    runId\n    taskId\n    projectId\n    workspaceId\n    role\n    actorName\n    model\n    status\n    lifecycleState\n    transitions {\n      from\n      to\n      at\n      reason\n      actor\n      detail\n    }\n    startedAt\n    endedAt\n    durationMs\n    inputTokens\n    outputTokens\n    totalTokens\n    traceId\n    spanId\n    resourceId\n    threadId\n    changedFiles\n    error\n    failureCategory\n    errorSummary\n    memoId\n    submissionId\n    reviewId\n    previousRunId\n    retriedBy\n    retryable\n    orphanedAt\n    roleTemplateVersion\n    modelSource\n    policySnapshot\n  }\n}"
+  },
+  {
+    "name": "GetAutomation",
+    "source": "query GetAutomation($id: ID!) {\n  automation(id: $id) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
+  },
+  {
+    "name": "GetDocument",
+    "source": "query GetDocument($id: ID!) {\n  document(id: $id) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
+  },
+  {
+    "name": "GetDocumentByShareToken",
+    "source": "query GetDocumentByShareToken($token: String!) {\n  documentByShareToken(token: $token) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
+  },
+  {
+    "name": "GetEntityBacklinks",
+    "source": "query GetEntityBacklinks($uri: String, $kind: String, $id: ID, $linkType: EntityLinkType) {\n  entityBacklinks(uri: $uri, kind: $kind, id: $id, linkType: $linkType) {\n    id\n    fromUri\n    toUri\n    linkType\n    origin\n    excerpt\n    source {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    }\n    target {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    }\n  }\n}"
+  },
+  {
+    "name": "GetEntityLinks",
+    "source": "query GetEntityLinks($uri: String, $kind: String, $id: ID, $linkType: EntityLinkType) {\n  entityLinks(uri: $uri, kind: $kind, id: $id, linkType: $linkType) {\n    id\n    fromUri\n    toUri\n    linkType\n    origin\n    excerpt\n    source {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    }\n    target {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    }\n  }\n}"
+  },
+  {
+    "name": "GetExpert",
+    "source": "query GetExpert($id: ID!) {\n  expert(id: $id) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+  },
+  {
+    "name": "GetInsights",
+    "source": "query GetInsights($filter: TaskViewFiltersInput) {\n  insights(filter: $filter) {\n    total\n    open\n    inProgress\n    review\n    completed\n    pending\n    blocked\n    overdue\n    completionRate\n    avgLeadTimeHours\n    avgCycleTimeHours\n    avgReviewWaitHours\n    byStatus { status count }\n    byPriority { priority count }\n    byDelegate { key label kind count completed inProgress }\n    byAssignee { key count completed }\n  }\n}"
+  },
+  {
+    "name": "GetMcpConnector",
+    "source": "query GetMcpConnector($id: ID!) {\n  mcpConnector(id: $id) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "GetMemory",
+    "source": "query GetMemory($id: ID!) {\n  memory(id: $id) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n  }\n}"
+  },
+  {
+    "name": "GetProjectWorkflowSettings",
+    "source": "query GetProjectWorkflowSettings($projectId: ID!) {\n  projectWorkflowSettings(projectId: $projectId) {\n    projectId\n    triageEnabled\n    autoCompleteChildrenOnParentDone\n    autoCompleteParentOnAllChildrenDone\n    statusDisplay { status category label color order }\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "GetProposal",
+    "source": "query GetProposal($id: ID!) {\n  proposal(id: $id) {\n    id\n    projectId\n    title\n    goal\n    status\n    parentId\n    createdAt\n    updatedAt\n    version\n    uri\n  }\n}"
+  },
+  {
+    "name": "GetResearch",
+    "source": "query GetResearch($id: ID!) {\n  researchReport(id: $id) {\n    id\n    title\n    summary\n    file\n    createdAt\n    uri\n    bodyUrl\n  }\n}"
+  },
+  {
+    "name": "GetTask",
+    "source": "query GetTask($id: ID!) {\n  task(id: $id) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+  },
+  {
+    "name": "GetTaskAcceptances",
+    "source": "query GetTaskAcceptances($taskId: ID!) {\n  taskAcceptances(taskId: $taskId) {\n    id\n    taskId\n    conclusion\n    comment\n    evidence\n    commit\n    reviewer {\n      kind\n      name\n      modelId\n    }\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "GetTaskAgentSession",
+    "source": "query GetTaskAgentSession($taskId: ID!) {\n  taskAgentSession(taskId: $taskId) {\n    taskId\n    state\n    activeRunId\n    delegate {\n      kind\n      id\n      name\n      modelId\n    }\n    latestRun {\n      runId\n      role\n      model\n      lifecycleState\n      startedAt\n      endedAt\n      errorSummary\n    }\n    runs {\n      runId\n      role\n      model\n      lifecycleState\n      startedAt\n      endedAt\n    }\n  }\n}"
+  },
+  {
+    "name": "GetTriageRules",
+    "source": "query GetTriageRules {\n  triageRules {\n    id\n    name\n    description\n    enabled\n    order\n    version\n    conditions { origins priorities tags keywords projectId }\n    actions { assigneeId addTags priority projectId expertId }\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "GetUsageBreakdown",
+    "source": "query GetUsageBreakdown($filter: UsageFilterInput, $dimension: UsageDimension!) {\n  usageBreakdown(filter: $filter, dimension: $dimension) {\n    key\n    label\n    bucket {\n      calls\n      successCalls\n      failedCalls\n      cancelledCalls\n      durationMs\n      inputTokens\n      outputTokens\n      cacheReadTokens\n      cacheWriteTokens\n      reasoningTokens\n      totalTokens\n      pricedCalls\n      unpricedCalls\n      noUsageCalls\n      estimatedCostUsd\n    }\n  }\n}"
+  },
+  {
+    "name": "GetUsageMeta",
+    "source": "query GetUsageMeta {\n  usageMeta {\n    pricingVersion\n    pricingConfigured\n    currency\n    retentionDays\n    maxRecords\n  }\n}"
+  },
+  {
+    "name": "GetUsageSeries",
+    "source": "query GetUsageSeries($filter: UsageFilterInput) {\n  usageSeries(filter: $filter) {\n    points {\n      date\n      bucket {\n        calls\n        successCalls\n        failedCalls\n        cancelledCalls\n        durationMs\n        inputTokens\n        outputTokens\n        cacheReadTokens\n        cacheWriteTokens\n        reasoningTokens\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n  }\n}"
+  },
+  {
+    "name": "GetUsageSummary",
+    "source": "query GetUsageSummary($filter: UsageFilterInput) {\n  usageSummary(filter: $filter) {\n    totals {\n      calls\n      successCalls\n      failedCalls\n      cancelledCalls\n      durationMs\n      inputTokens\n      outputTokens\n      cacheReadTokens\n      cacheWriteTokens\n      reasoningTokens\n      totalTokens\n      pricedCalls\n      unpricedCalls\n      noUsageCalls\n      estimatedCostUsd\n    }\n    byProject {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n    byTask {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n    byRole {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n    byModel {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n    byProvider {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n  }\n}"
+  },
+  {
+    "name": "Inbox",
+    "source": "query Inbox($filter: InboxFilterInput) {\n  inbox(filter: $filter) {\n    id\n    kind\n    priority\n    title\n    summary\n    taskId\n    activityId\n    runId\n    projectId\n    actorKind\n    actorName\n    createdAt\n    readAt\n    snoozedUntil\n  }\n}"
+  },
+  {
+    "name": "InboxUnreadCount",
+    "source": "query InboxUnreadCount {\n  inboxUnreadCount\n}"
+  },
+  {
+    "name": "ListAgentRuns",
+    "source": "query ListAgentRuns($filter: AgentRunFilterInput, $limit: Int, $offset: Int) {\n  agentRunList(filter: $filter, limit: $limit, offset: $offset) {\n    total\n    limit\n    offset\n    records {\n      runId\n      taskId\n      projectId\n      workspaceId\n      role\n      actorName\n      model\n      status\n      lifecycleState\n      transitions {\n        from\n        to\n        at\n        reason\n        actor\n        detail\n      }\n      startedAt\n      endedAt\n      durationMs\n      inputTokens\n      outputTokens\n      totalTokens\n      traceId\n      spanId\n      changedFiles\n      error\n      failureCategory\n      errorSummary\n      memoId\n      submissionId\n      reviewId\n      previousRunId\n      retriedBy\n      retryable\n      orphanedAt\n    }\n  }\n}"
+  },
+  {
+    "name": "ListAttachments",
+    "source": "query ListAttachments($projectId: ID, $kind: AttachmentKind) {\n  attachments(projectId: $projectId, kind: $kind) {\n    id\n    projectId\n    filename\n    mimeType\n    size\n    kind\n    title\n    summary\n    url\n    downloadUrl\n    researchUri\n    markdown\n    createdAt\n    uploadedBy\n  }\n}"
+  },
+  {
+    "name": "ListAutomationRuns",
+    "source": "query ListAutomationRuns($automationId: ID!) {\n  automationRuns(automationId: $automationId) {\n    runId\n    taskId\n    projectId\n    role\n    status\n    lifecycleState\n    automationId\n    startedAt\n    endedAt\n  }\n}"
+  },
+  {
+    "name": "ListAutomations",
+    "source": "query ListAutomations {\n  automations {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
+  },
+  {
+    "name": "ListDocumentVersions",
+    "source": "query ListDocumentVersions($documentId: ID!) {\n  documentVersions(documentId: $documentId) {\n    documentId\n    version\n    title\n    body\n    updatedBy\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "ListDocuments",
+    "source": "query ListDocuments($projectId: ID, $scope: DocumentScope) {\n  documents(projectId: $projectId, scope: $scope) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
+  },
+  {
+    "name": "ListExpertTemplates",
+    "source": "query ListExpertTemplates {\n  expertTemplates {\n    id\n    name\n    description\n    category\n    icon\n    baseRole\n    job\n    tools\n    model\n    approvalPolicy\n    skills\n    permissions {\n      editRoles\n      useRoles\n    }\n    tags\n  }\n}"
+  },
+  {
+    "name": "ListExperts",
+    "source": "query ListExperts {\n  experts {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+  },
+  {
+    "name": "ListMcpConnectors",
+    "source": "query ListMcpConnectors {\n  mcpConnectors {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "ListMemories",
+    "source": "query ListMemories($filter: MemoryFilterInput) {\n  memories(filter: $filter) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n  }\n}"
+  },
+  {
+    "name": "ListProjectUpdates",
+    "source": "query ListProjectUpdates($projectId: ID!) {\n  projectUpdates(projectId: $projectId) {\n    id\n    projectId\n    health\n    body\n    authorId\n    authorName\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "ListProposals",
+    "source": "query ListProposals($projectId: ID) {\n  proposals(projectId: $projectId) {\n    id\n    projectId\n    title\n    goal\n    status\n    parentId\n    createdAt\n    updatedAt\n    version\n    uri\n  }\n}"
+  },
+  {
+    "name": "ListReferences",
+    "source": "query ListReferences($projectId: ID) {\n  referenceEntries(projectId: $projectId) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "ListResearchReports",
+    "source": "query ListResearchReports {\n  researchReports {\n    id\n    title\n    summary\n    file\n    createdAt\n    uri\n    bodyUrl\n  }\n}"
+  },
+  {
+    "name": "ListRetroEntries",
+    "source": "query ListRetroEntries($projectId: ID) {\n  retroEntries(projectId: $projectId) {\n    id\n    projectId\n    title\n    phase\n    kind\n    background\n    cause\n    conclusion\n    links\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "ListReviewQueue",
+    "source": "query ListReviewQueue($filter: ReviewQueueFilterInput) {\n  reviewQueue(filter: $filter) {\n    state\n    activeRunId\n    reviewCount\n    lastReviewAt\n    lastReviewer { kind name modelId }\n    task { id title status priority reviewStatus projectId updatedAt }\n    latestSubmission { id hash machine note prUrl commitUrl branch createdAt }\n    codeLinks { submissionId prUrl commitUrl branch createdAt }\n  }\n}"
+  },
+  {
+    "name": "ListSavedViews",
+    "source": "query ListSavedViews($projectId: ID) {\n  savedViews(projectId: $projectId) {\n    id\n    scope\n    projectId\n    name\n    description\n    filters {\n      statuses\n      priorities\n      buckets\n      assigneeId\n      projectId\n      proposalId\n      milestoneId\n      tag\n      visibility\n      due\n      blocked\n      query\n    }\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    visibleFields\n    isShared\n    pinned\n    ownerId\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "ListTasks",
+    "source": "query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {\n  tasks(status: $status, bucket: $bucket, view: $view) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+  },
+  {
+    "name": "ListTriageQueue",
+    "source": "query ListTriageQueue($projectId: ID) {\n  triageQueue(projectId: $projectId) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "ListUsageCalls",
+    "source": "query ListUsageCalls($filter: UsageFilterInput, $limit: Int, $offset: Int) {\n  usageCalls(filter: $filter, limit: $limit, offset: $offset) {\n    total\n    limit\n    offset\n    records {\n      id\n      workspaceId\n      projectId\n      taskId\n      runId\n      role\n      actorName\n      provider\n      model\n      status\n      startedAt\n      finishedAt\n      durationMs\n      inputTokens\n      outputTokens\n      cacheReadTokens\n      cacheWriteTokens\n      reasoningTokens\n      totalTokens\n      usageSource\n      pricingStatus\n      estimatedCostUsd\n      currency\n      pricingVersion\n      errorSummary\n      createdAt\n    }\n  }\n}"
+  },
+  {
+    "name": "ListWorkspaceOrg",
+    "source": "query ListWorkspaceOrg {\n  workspaceOrg {\n    workspaceId\n    name\n    areas {\n      id\n      name\n      createdAt\n    }\n    projects {\n      id\n      name\n      areaId\n      description\n      createdAt\n    }\n  }\n}"
+  },
+  {
+    "name": "MarkAllNotificationsRead",
+    "source": "mutation MarkAllNotificationsRead {\n  markAllNotificationsRead\n}"
+  },
+  {
+    "name": "MarkNotificationRead",
+    "source": "mutation MarkNotificationRead($id: ID!, $read: Boolean) {\n  markNotificationRead(id: $id, read: $read) {\n    id\n    readAt\n  }\n}"
+  },
+  {
+    "name": "MarkTriageDuplicate",
+    "source": "mutation MarkTriageDuplicate($id: ID!, $primaryTaskId: ID!) {\n  markTriageDuplicate(id: $id, primaryTaskId: $primaryTaskId) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "MergeDuplicateTasks",
+    "source": "mutation MergeDuplicateTasks($duplicateTaskId: ID!, $primaryTaskId: ID!) {\n  mergeDuplicateTasks(duplicateTaskId: $duplicateTaskId, primaryTaskId: $primaryTaskId) {\n    movedActivity\n    duplicate { id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version }\n    primary { id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version }\n    relation { id\n    taskId\n    relatedTaskId\n    type\n    direction\n    createdBy\n    createdAt }\n  }\n}"
+  },
+  {
+    "name": "ProbeMcpConnector",
+    "source": "query ProbeMcpConnector($id: ID!) {\n  probeMcpConnector(id: $id) {\n    allowed\n    denied { name reason }\n    tools { name description inputSchema readOnlyHint }\n  }\n}"
+  },
+  {
+    "name": "ProjectMilestones",
+    "source": "query ProjectMilestones($projectId: ID!) {\n  projectMilestones(projectId: $projectId) {\n    id\n    projectId\n    title\n    description\n    targetDate\n    order\n    createdAt\n    updatedAt\n    version\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
+  },
+  {
+    "name": "ReadMemoBody",
+    "source": "query ReadMemoBody($id: ID!) {\n  memoBody(id: $id)\n}"
+  },
+  {
+    "name": "ReadReviewBody",
+    "source": "query ReadReviewBody($id: ID!) {\n  reviewBody(id: $id)\n}"
+  },
+  {
+    "name": "ReleaseTask",
+    "source": "mutation ReleaseTask($id: ID!) {\n  releaseTask(id: $id) {\n    id\n    title\n    claimedBy\n    claimedAt\n    version\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "RememberMemory",
+    "source": "mutation RememberMemory($input: RememberMemoryInput!) {\n  rememberMemory(input: $input) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "ResolveEntity",
+    "source": "query ResolveEntity($uri: String!) {\n  resolveEntity(uri: $uri) {\n    uri\n    kind\n    id\n    title\n    summary\n    exists\n    dangling\n    webPath\n  }\n}"
+  },
+  {
+    "name": "RetryAgentRun",
+    "source": "mutation RetryAgentRun($runId: ID!, $extraInstructions: String) {\n  retryAgentRun(runId: $runId, extraInstructions: $extraInstructions) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    inputTokens\n    outputTokens\n    changedFiles\n    previousRunId\n  }\n}"
+  },
+  {
+    "name": "RotateDocumentShareToken",
+    "source": "mutation RotateDocumentShareToken($id: ID!) {\n  rotateDocumentShareToken(id: $id) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
+  },
+  {
+    "name": "RunAgent",
+    "source": "mutation RunAgent($input: RunAgentInput!) {\n  runAgent(input: $input) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    inputTokens\n    outputTokens\n    changedFiles\n    memo {\n      id\n      title\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n    submission {\n      id\n      hash\n      machine\n      note\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n    review {\n      id\n      taskId\n      rating\n      kind\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n  }\n}"
+  },
+  {
+    "name": "RunAutomation",
+    "source": "mutation RunAutomation($id: ID!) {\n  runAutomation(id: $id) {\n    runId\n    taskId\n    role\n    model\n    durationMs\n    memo { id title }\n    submission { id hash }\n    review { id rating }\n  }\n}"
+  },
+  {
+    "name": "RunDelegatedAgent",
+    "source": "mutation RunDelegatedAgent($input: RunDelegatedAgentInput!) {\n  runDelegatedAgent(input: $input) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    memo {\n      id\n      title\n    }\n    submission {\n      id\n      hash\n    }\n    review {\n      id\n      rating\n    }\n  }\n}"
+  },
+  {
+    "name": "RunPlanAgent",
+    "source": "mutation RunPlanAgent($input: RunPlanAgentInput!) {\n  runPlanAgent(input: $input) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    inputTokens\n    outputTokens\n    memo {\n      id\n      title\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n  }\n}"
+  },
+  {
+    "name": "RunTeamPipeline",
+    "source": "mutation RunTeamPipeline($input: RunTeamPipelineInput!) {\n  runTeamPipeline(input: $input) {\n    taskId\n    roles\n    runs {\n      runId\n      taskId\n      role\n      model\n      text\n      durationMs\n      changedFiles\n      memo {\n        id\n        title\n        actor {\n          kind\n          name\n          modelId\n        }\n      }\n      submission {\n        id\n        hash\n        actor {\n          kind\n          name\n          modelId\n        }\n      }\n      review {\n        id\n        rating\n        kind\n        actor {\n          kind\n          name\n          modelId\n        }\n      }\n    }\n  }\n}"
+  },
+  {
+    "name": "SearchWorkspace",
+    "source": "query SearchWorkspace($query: String!, $limit: Int) {\n  search(query: $query, limit: $limit) {\n    kind\n    id\n    title\n    subtitle\n    uri\n    score\n    projectId\n  }\n}"
+  },
+  {
+    "name": "SetMemoryEnabled",
+    "source": "mutation SetMemoryEnabled($id: ID!, $enabled: Boolean!, $expectedVersion: Int) {\n  setMemoryEnabled(id: $id, enabled: $enabled, expectedVersion: $expectedVersion) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "SnoozeNotification",
+    "source": "mutation SnoozeNotification($id: ID!, $until: String!) {\n  snoozeNotification(id: $id, until: $until) {\n    id\n    snoozedUntil\n  }\n}"
+  },
+  {
+    "name": "SnoozeTriageTask",
+    "source": "mutation SnoozeTriageTask($id: ID!, $until: String!) {\n  snoozeTriageTask(id: $id, until: $until) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "SubmitTaskAcceptance",
+    "source": "mutation SubmitTaskAcceptance($input: SubmitTaskAcceptanceInput!) {\n  submitTaskAcceptance(input: $input) {\n    id\n    title\n    status\n    version\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "SubmitTaskForReview",
+    "source": "mutation SubmitTaskForReview($id: ID!, $expectedVersion: Int) {\n  updateTask(input: { id: $id, expectedVersion: $expectedVersion, status: review }) {\n    id\n    title\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    dueDate\n    tags\n    pinned\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    claimedBy\n    claimedAt\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+  },
+  {
+    "name": "SubscribeTask",
+    "source": "mutation SubscribeTask($taskId: ID!) {\n  subscribeTask(taskId: $taskId)\n}"
+  },
+  {
+    "name": "TaskRelations",
+    "source": "query TaskRelations($taskId: ID) {\n  taskRelations(taskId: $taskId) {\n    id\n    taskId\n    relatedTaskId\n    type\n    direction\n    createdBy\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "TaskSubscriptions",
+    "source": "query TaskSubscriptions {\n  taskSubscriptions\n}"
+  },
+  {
+    "name": "UnsubscribeTask",
+    "source": "mutation UnsubscribeTask($taskId: ID!) {\n  unsubscribeTask(taskId: $taskId)\n}"
+  },
+  {
+    "name": "UpdateAgentGuidance",
+    "source": "mutation UpdateAgentGuidance($input: UpdateAgentGuidanceInput!) {\n  updateAgentGuidance(input: $input) {\n    scope\n    projectId\n    body\n    version\n    updatedBy\n    updatedAt\n    history { version body updatedBy updatedAt }\n  }\n}"
+  },
+  {
+    "name": "UpdateAutomation",
+    "source": "mutation UpdateAutomation($input: UpdateAutomationInput!) {\n  updateAutomation(input: $input) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
+  },
+  {
+    "name": "UpdateDocument",
+    "source": "mutation UpdateDocument($input: UpdateDocumentInput!) {\n  updateDocument(input: $input) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
+  },
+  {
+    "name": "UpdateExpert",
+    "source": "mutation UpdateExpert($input: UpdateExpertInput!) {\n  updateExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+  },
+  {
+    "name": "UpdateMcpConnector",
+    "source": "mutation UpdateMcpConnector($input: UpdateMcpConnectorInput!) {\n  updateMcpConnector(input: $input) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "UpdateMemory",
+    "source": "mutation UpdateMemory($input: UpdateMemoryInput!) {\n  updateMemory(input: $input) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "UpdateMilestone",
+    "source": "mutation UpdateMilestone($input: UpdateMilestoneInput!) {\n  updateMilestone(input: $input) {\n    id\n    projectId\n    title\n    description\n    targetDate\n    order\n    version\n  }\n}"
+  },
+  {
+    "name": "UpdateProjectOverview",
+    "source": "mutation UpdateProjectOverview($projectId: ID!, $overview: String!) {\n  updateProjectOverview(projectId: $projectId, overview: $overview) {\n    id\n    name\n    areaId\n    description\n    overview\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "UpdateProjectUpdate",
+    "source": "mutation UpdateProjectUpdate($input: UpdateProjectUpdateInput!) {\n  updateProjectUpdate(input: $input) {\n    id\n    projectId\n    health\n    body\n    authorId\n    authorName\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "UpdateProjectWorkflowSettings",
+    "source": "mutation UpdateProjectWorkflowSettings($input: UpdateProjectWorkflowSettingsInput!) {\n  updateProjectWorkflowSettings(input: $input) {\n    projectId\n    triageEnabled\n    autoCompleteChildrenOnParentDone\n    autoCompleteParentOnAllChildrenDone\n    statusDisplay { status category label color order }\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "UpdateProposal",
+    "source": "mutation UpdateProposal($input: UpdateProposalInput!) {\n  updateProposal(input: $input) {\n    id\n    projectId\n    title\n    goal\n    status\n    parentId\n    createdAt\n    updatedAt\n    version\n    uri\n  }\n}"
+  },
+  {
+    "name": "UpdateReference",
+    "source": "mutation UpdateReference($input: UpdateReferenceInput!) {\n  updateReference(input: $input) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "UpdateRetroEntry",
+    "source": "mutation UpdateRetroEntry($input: UpdateRetroEntryInput!) {\n  updateRetroEntry(input: $input) {\n    id\n    projectId\n    title\n    phase\n    kind\n    background\n    cause\n    conclusion\n    links\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "UpdateSavedView",
+    "source": "mutation UpdateSavedView($input: UpdateSavedViewInput!) {\n  updateSavedView(input: $input) {\n    id\n    scope\n    projectId\n    name\n    description\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    isShared\n    pinned\n    version\n  }\n}"
+  },
+  {
+    "name": "UpdateTask",
+    "source": "mutation UpdateTask($input: UpdateTaskInput!) {\n  updateTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    dueDate\n    tags\n    pinned\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+  },
+  {
+    "name": "UpdateTriageRule",
+    "source": "mutation UpdateTriageRule($input: UpdateTriageRuleInput!) {\n  updateTriageRule(input: $input) {\n    id\n    name\n    description\n    enabled\n    order\n    version\n    conditions { origins priorities tags keywords projectId }\n    actions { assigneeId addTags priority projectId expertId }\n    createdAt\n    updatedAt\n  }\n}"
+  }
+]

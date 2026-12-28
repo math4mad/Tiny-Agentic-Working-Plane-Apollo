@@ -1,0 +1,22 @@
+query ListDocuments($projectId: ID, $scope: DocumentScope) {
+  documents(projectId: $projectId, scope: $scope) {
+    id
+    scope
+    projectId
+    parentId
+    title
+    body
+    tags
+    visibility
+    visibleUserIds
+    templateId
+    version
+    createdAt
+    updatedAt
+    createdBy
+    updatedBy
+    shareToken
+    uri
+    comments { id authorId authorName body createdAt }
+  }
+}

@@ -1,0 +1,444 @@
+/**
+ * Automations 最小平台化服务（Linear P1-3）：
+ * - 存储 `<workspace dataDir>/automations.json` `{ automations: Automation[] }`；
+ * - 执行复用 runAgent / Expert / AgentRun 审计（运行记录写入 automationId）；
+ * - 触发源：schedule（内置单实例定时器）/ task_event（任务创建 / 状态 / 分配）/ webhook（HTTP secret）；
+ * - 禁止自动化绕过 Human 门禁：只写回 Memo / Review / Submission，不会自动 completed 任务。
+ */
+import { join } from 'node:path'
+import {
+  cronMatches,
+  normalizeAutomationCapabilities,
+  normalizeAutomationTrigger,
+  normalizeAutomation,
+  taskEventMatchesAutomation,
+  zonedMinuteKey,
+  type Automation,
+  type AutomationDraft,
+  type AutomationPatch,
+  type AutomationTaskEvent,
+} from '../src/domain/automation'
+import type { AgentRunResult } from './agent/runtime'
+import { getExpertById } from './experts'
+import {
+  enqueue,
+  getDataDir,
+  readJsonOrNull,
+  writeTextAtomic,
+} from './storage'
+import { getWorkspaceOrg } from './workspaceOrg'
+import { isAgentRole, type AgentRole } from './agent/config'
+
+const AUTOMATIONS_FILE = 'automations.json'
+
+interface AutomationsIndex {
+  automations: Automation[]
+}
+
+function indexPath(): string {
+  return join(getDataDir(), AUTOMATIONS_FILE)
+}
+
+async function readIndex(): Promise<AutomationsIndex> {
+  const parsed = (await readJsonOrNull(indexPath())) as Partial<AutomationsIndex> | null
+  if (parsed === null || typeof parsed !== 'object' || !Array.isArray(parsed.automations)) {
+    return { automations: [] }
+  }
+  return {
+    automations: parsed.automations
+      .map(normalizeAutomation)
+      .filter((automation): automation is Automation => automation !== null),
+  }
+}
+
+async function writeIndex(index: AutomationsIndex): Promise<void> {
+  await writeTextAtomic(indexPath(), `${JSON.stringify(index, null, 2)}\n`)
+}
+
+function normalizeName(raw: unknown): string {
+  if (typeof raw !== 'string') throw new Error('自动化名称不能为空')
+  const name = raw.trim()
+  if (name.length === 0) throw new Error('自动化名称不能为空')
+  if (name.length > 80) throw new Error('自动化名称不能超过 80 个字符')
+  return name
+}
+
+function normalizeDescription(raw: unknown): string {
+  if (raw === undefined || raw === null) return ''
+  if (typeof raw !== 'string') throw new Error('自动化说明格式不合法')
+  const text = raw.trim()
+  if (text.length > 300) throw new Error('自动化说明不能超过 300 个字符')
+  return text
+}
+
+function normalizeInstructions(raw: unknown): string {
+  if (typeof raw !== 'string') throw new Error('自动化指令不能为空')
+  const text = raw.trim()
+  if (text.length === 0) throw new Error('自动化指令不能为空')
+  if (text.length > 10_000) throw new Error('自动化指令不能超过 10000 个字符')
+  return text
+}
+
+function normalizeRole(raw: unknown): AgentRole {
+  const role = typeof raw === 'string' ? raw.trim().toLowerCase() : 'research'
+  if (!isAgentRole(role)) throw new Error(`未知 Agent 角色：${role}`)
+  return role
+}
+
+async function validateProjectId(raw: unknown): Promise<string | null> {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'string') throw new Error('项目 id 不合法')
+  const projectId = raw.trim()
+  if (projectId.length === 0) return null
+  const org = await getWorkspaceOrg()
+  if (!org.projects.some((project) => project.id === projectId)) {
+    throw new Error('项目不存在或无权访问')
+  }
+  return projectId
+}
+
+async function validateExpertId(raw: unknown, role: AgentRole): Promise<string | null> {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'string') throw new Error('专家 id 不合法')
+  const expertId = raw.trim()
+  if (expertId.length === 0) return null
+  const expert = await getExpertById(expertId)
+  if (expert === null) throw new Error('专家不存在或已被删除')
+  if (!expert.enabled) throw new Error('专家已停用，无法绑定到自动化')
+  if (expert.baseRole !== role) {
+    throw new Error(`专家「${expert.name}」的基础角色为 ${expert.baseRole}，与自动化角色 ${role} 不一致`)
+  }
+  return expertId
+}
+
+/** 列出全部自动化（按更新时间倒序）。 */
+export async function listAutomations(): Promise<Automation[]> {
+  const index = await readIndex()
+  return [...index.automations].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+/** 读取单个自动化。 */
+export async function getAutomation(id: string): Promise<Automation | null> {
+  const index = await readIndex()
+  return index.automations.find((automation) => automation.id === id) ?? null
+}
+
+/** 创建自动化。 */
+export async function createAutomation(
+  draft: AutomationDraft,
+  createdBy: string,
+): Promise<Automation> {
+  const role = normalizeRole(draft.role)
+  const projectId = await validateProjectId(draft.projectId)
+  const expertId = await validateExpertId(draft.expertId, role)
+  const trigger = normalizeAutomationTrigger(draft.trigger)
+  if (trigger.type === 'task_event' && trigger.filters.projectId !== undefined && trigger.filters.projectId !== null) {
+    await validateProjectId(trigger.filters.projectId)
+  }
+  const now = new Date().toISOString()
+  const automation: Automation = {
+    id: crypto.randomUUID(),
+    name: normalizeName(draft.name),
+    description: normalizeDescription(draft.description),
+    projectId,
+    enabled: draft.enabled === true,
+    trigger,
+    role,
+    expertId,
+    instructions: normalizeInstructions(draft.instructions),
+    capabilities: normalizeAutomationCapabilities(draft.capabilities),
+    version: 1,
+    createdBy,
+    createdAt: now,
+    updatedAt: now,
+    lastRunAt: null,
+    lastRunId: null,
+    lastScheduledFor: null,
+  }
+  return enqueue(async () => {
+    const index = await readIndex()
+    index.automations.push(automation)
+    await writeIndex(index)
+    return automation
+  })
+}
+
+/** 更新自动化（支持 expectedVersion 乐观锁）。 */
+export async function updateAutomation(
+  id: string,
+  patch: AutomationPatch,
+): Promise<Automation> {
+  const existing = await getAutomation(id)
+  if (!existing) throw new Error('自动化不存在')
+  const role = patch.role !== undefined && patch.role !== null ? normalizeRole(patch.role) : (existing.role as AgentRole)
+  const projectId =
+    patch.projectId !== undefined ? await validateProjectId(patch.projectId) : existing.projectId
+  const nextExpertRaw = patch.expertId !== undefined ? patch.expertId : existing.expertId
+  const expertId = await validateExpertId(nextExpertRaw, role)
+  const trigger =
+    patch.trigger !== undefined && patch.trigger !== null
+      ? normalizeAutomationTrigger(patch.trigger)
+      : existing.trigger
+  if (
+    trigger.type === 'task_event' &&
+    trigger.filters.projectId !== undefined &&
+    trigger.filters.projectId !== null
+  ) {
+    await validateProjectId(trigger.filters.projectId)
+  }
+  return enqueue(async () => {
+    const index = await readIndex()
+    const current = index.automations.find((automation) => automation.id === id)
+    if (!current) throw new Error('自动化不存在')
+    if (
+      patch.expectedVersion !== undefined &&
+      patch.expectedVersion !== null &&
+      patch.expectedVersion !== current.version
+    ) {
+      throw new Error(`自动化版本冲突：当前版本为 ${current.version}，请刷新后重试`)
+    }
+    const next: Automation = {
+      ...current,
+      name: patch.name !== undefined && patch.name !== null ? normalizeName(patch.name) : current.name,
+      description:
+        patch.description !== undefined
+          ? normalizeDescription(patch.description)
+          : current.description,
+      projectId,
+      enabled: patch.enabled !== undefined ? patch.enabled === true : current.enabled,
+      trigger,
+      role,
+      expertId,
+      instructions:
+        patch.instructions !== undefined && patch.instructions !== null
+          ? normalizeInstructions(patch.instructions)
+          : current.instructions,
+      capabilities:
+        patch.capabilities !== undefined
+          ? normalizeAutomationCapabilities(patch.capabilities)
+          : current.capabilities,
+      updatedAt: new Date().toISOString(),
+      version: current.version + 1,
+    }
+    index.automations = index.automations.map((automation) =>
+      automation.id === id ? next : automation,
+    )
+    await writeIndex(index)
+    return next
+  })
+}
+
+/** 删除自动化。 */
+export async function deleteAutomation(id: string): Promise<boolean> {
+  return enqueue(async () => {
+    const index = await readIndex()
+    const next = index.automations.filter((automation) => automation.id !== id)
+    if (next.length === index.automations.length) throw new Error('自动化不存在')
+    await writeIndex({ automations: next })
+    return true
+  })
+}
+
+type AutomationRunner = (input: {
+  taskId?: string | null
+  projectId?: string | null
+  role: AgentRole
+  extraInstructions?: string | null
+  expertId?: string | null
+  automationId?: string | null
+  automationApprovalPolicy?: 'inherit' | 'deny_high_risk'
+  automationAllowedTools?: string[]
+  automationAllowedModels?: string[]
+}) => Promise<AgentRunResult>
+
+export interface RunAutomationOptions {
+  taskId?: string | null
+  projectId?: string | null
+  triggeredBy?: string
+  /** 附加到指令后的事件 / webhook 上下文（会截断）。 */
+  context?: string | null
+  /** 测试注入：替换 runAgent。 */
+  runner?: AutomationRunner
+  /** 是否要求自动化处于启用状态（手动 run 可传 false）。 */
+  requireEnabled?: boolean
+}
+
+async function loadDefaultRunner(): Promise<AutomationRunner> {
+  const runtime = await import('./agent/runtime')
+  return runtime.runAgent as unknown as AutomationRunner
+}
+
+function buildAutomationInstructions(
+  automation: Automation,
+  options: RunAutomationOptions,
+): string {
+  const lines = [
+    automation.instructions.trim(),
+    '',
+    `[automation:${automation.id}]`,
+    `trigger=${automation.trigger.type}${options.triggeredBy ? `:${options.triggeredBy}` : ''}`,
+  ]
+  if (options.context !== undefined && options.context !== null && options.context.trim().length > 0) {
+    lines.push('', '事件上下文：', options.context.trim().slice(0, 2000))
+  }
+  if (automation.capabilities.approvalPolicy === 'deny_high_risk') {
+    lines.push('', '能力限制：禁止使用高风险工具（write_file / run_command / dispatch_cli_agent）。')
+  }
+  return lines.join('\n')
+}
+
+/** 执行一次自动化：复用 runAgent，记录 lastRunAt / lastRunId。 */
+export async function runAutomation(
+  id: string,
+  options: RunAutomationOptions = {},
+): Promise<AgentRunResult> {
+  const automation = await getAutomation(id)
+  if (!automation) throw new Error('自动化不存在')
+  if (options.requireEnabled !== false && !automation.enabled) {
+    throw new Error('自动化已停用')
+  }
+  const role = normalizeRole(automation.role)
+  const taskId =
+    options.taskId !== undefined && options.taskId !== null && options.taskId.trim().length > 0
+      ? options.taskId.trim()
+      : null
+  const projectId = taskId === null ? (options.projectId ?? automation.projectId) : null
+  if (taskId === null && projectId === null) {
+    throw new Error('自动化缺少任务或项目目标')
+  }
+  const runner = options.runner ?? (await loadDefaultRunner())
+  const result = await runner({
+    taskId,
+    projectId,
+    role,
+    extraInstructions: buildAutomationInstructions(automation, options),
+    expertId: automation.expertId,
+    automationId: automation.id,
+    automationApprovalPolicy: automation.capabilities.approvalPolicy,
+    automationAllowedTools: automation.capabilities.allowedTools,
+    automationAllowedModels: automation.capabilities.allowedModels,
+  })
+  const finishedAt = new Date().toISOString()
+  await enqueue(async () => {
+    const index = await readIndex()
+    index.automations = index.automations.map((item) =>
+      item.id === id ? { ...item, lastRunAt: finishedAt, lastRunId: result.runId } : item,
+    )
+    await writeIndex(index)
+  })
+  return result
+}
+
+/**
+ * 扫描并触发到期 schedule 自动化（同一分钟只触发一次；失败不影响其他自动化）。
+ * 返回本次触发的 automation id 列表与错误摘要。
+ */
+export async function tickAutomations(
+  now: Date = new Date(),
+  options: { runner?: AutomationRunner } = {},
+): Promise<{ triggered: string[]; errors: Array<{ id: string; error: string }> }> {
+  const automations = await listAutomations()
+  const triggered: string[] = []
+  const errors: Array<{ id: string; error: string }> = []
+  for (const automation of automations) {
+    if (!automation.enabled || automation.trigger.type !== 'schedule') continue
+    const trigger = automation.trigger
+    if (!cronMatches(trigger.cron, now, trigger.timezone)) continue
+    const minuteKey = zonedMinuteKey(now, trigger.timezone)
+    if (automation.lastScheduledFor === minuteKey) continue
+    // 先占位，避免并发 tick 重复触发。
+    const claimed = await enqueue(async () => {
+      const index = await readIndex()
+      const current = index.automations.find((item) => item.id === automation.id)
+      if (!current) return false
+      if (current.lastScheduledFor === minuteKey) return false
+      current.lastScheduledFor = minuteKey
+      await writeIndex(index)
+      return true
+    })
+    if (!claimed) continue
+    try {
+      await runAutomation(automation.id, {
+        triggeredBy: `schedule:${minuteKey}`,
+        runner: options.runner,
+      })
+      triggered.push(automation.id)
+    } catch (cause) {
+      errors.push({
+        id: automation.id,
+        error: cause instanceof Error ? cause.message : String(cause),
+      })
+    }
+  }
+  return { triggered, errors }
+}
+
+/** 任务事件触发：找出启用的匹配自动化并依次执行（best-effort）。 */
+export async function triggerTaskEventAutomations(
+  event: AutomationTaskEvent,
+  options: { runner?: AutomationRunner } = {},
+): Promise<{ triggered: string[]; errors: Array<{ id: string; error: string }> }> {
+  const automations = await listAutomations()
+  const matched = automations.filter((automation) =>
+    taskEventMatchesAutomation(automation, event),
+  )
+  const triggered: string[] = []
+  const errors: Array<{ id: string; error: string }> = []
+  for (const automation of matched) {
+    try {
+      await runAutomation(automation.id, {
+        taskId: event.task.id,
+        triggeredBy: `task_event:${event.type}`,
+        context: `任务「${event.task.title}」id=${event.task.id} status=${event.task.status}${event.fromStatus ? ` from=${event.fromStatus}` : ''}`,
+        runner: options.runner,
+      })
+      triggered.push(automation.id)
+    } catch (cause) {
+      errors.push({
+        id: automation.id,
+        error: cause instanceof Error ? cause.message : String(cause),
+      })
+    }
+  }
+  return { triggered, errors }
+}
+
+/** 入站 webhook 触发：校验 secret 后执行。 */
+export async function triggerWebhookAutomation(
+  id: string,
+  secret: string,
+  payload?: unknown,
+  options: { runner?: AutomationRunner } = {},
+): Promise<AgentRunResult> {
+  const automation = await getAutomation(id)
+  if (!automation) throw new Error('自动化不存在')
+  if (!automation.enabled) throw new Error('自动化已停用')
+  if (automation.trigger.type !== 'webhook') throw new Error('该自动化不是 webhook 触发器')
+  if (typeof secret !== 'string' || secret !== automation.trigger.secret) {
+    throw new Error('webhook secret 不匹配')
+  }
+  const context =
+    payload === undefined || payload === null
+      ? null
+      : typeof payload === 'string'
+        ? payload.slice(0, 2000)
+        : JSON.stringify(payload).slice(0, 2000)
+  return runAutomation(id, {
+    triggeredBy: 'webhook',
+    context,
+    runner: options.runner,
+  })
+}
+
+/** 读取某自动化的运行历史（来自 AgentRunRecord.automationId，最多 100 条）。 */
+export async function listAutomationRuns(
+  automationId: string,
+): Promise<Awaited<ReturnType<typeof listRuns>>> {
+  return listRuns(automationId)
+}
+
+async function listRuns(automationId: string) {
+  const { listAgentRunRecords } = await import('./agent/runs')
+  const runs = await listAgentRunRecords(null, 100)
+  return runs.filter((run) => run.automationId === automationId)
+}

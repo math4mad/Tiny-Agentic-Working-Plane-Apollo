@@ -1,0 +1,11 @@
+query SearchWorkspace($query: String!, $limit: Int) {
+  search(query: $query, limit: $limit) {
+    kind
+    id
+    title
+    subtitle
+    uri
+    score
+    projectId
+  }
+}

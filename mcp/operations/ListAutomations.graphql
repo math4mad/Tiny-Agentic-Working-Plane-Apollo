@@ -1,0 +1,21 @@
+query ListAutomations {
+  automations {
+    id
+    name
+    description
+    projectId
+    enabled
+    role
+    expertId
+    instructions
+    version
+    createdBy
+    createdAt
+    updatedAt
+    lastRunAt
+    lastRunId
+    lastScheduledFor
+    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }
+    capabilities { allowedTools approvalPolicy allowedModels }
+  }
+}

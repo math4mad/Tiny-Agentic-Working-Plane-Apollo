@@ -1,0 +1,40 @@
+mutation MergeDuplicateTasks($duplicateTaskId: ID!, $primaryTaskId: ID!) {
+  mergeDuplicateTasks(duplicateTaskId: $duplicateTaskId, primaryTaskId: $primaryTaskId) {
+    movedActivity
+    duplicate { id
+    title
+    status
+    priority
+    projectId
+    origin
+    triageState
+    triageReason
+    duplicateOf
+    triageSnoozedUntil
+    tags
+    assigneeId
+    updatedAt
+    version }
+    primary { id
+    title
+    status
+    priority
+    projectId
+    origin
+    triageState
+    triageReason
+    duplicateOf
+    triageSnoozedUntil
+    tags
+    assigneeId
+    updatedAt
+    version }
+    relation { id
+    taskId
+    relatedTaskId
+    type
+    direction
+    createdBy
+    createdAt }
+  }
+}

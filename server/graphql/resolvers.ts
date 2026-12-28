@@ -1,8 +1,10 @@
 import { GraphQLError } from 'graphql'
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore graphql-upload 18 仅带 JSDoc 类型；部分 TS 组合不会采用 vendor.d.ts 的 ambient 声明
 import GraphQLUpload from 'graphql-upload/GraphQLUpload.mjs'
 import { emptyTaskEngagement, type Task, type TaskEngagement } from '../../src/domain/task'
 import { isReviewConclusion } from '../../src/domain/task'
-import type { TaskDraft } from '../../src/domain/task'
+import type { TaskDraft, TaskPatch } from '../../src/domain/task'
 import {
   findUserByUsername,
   forceLogoutUser,
@@ -307,6 +309,129 @@ import {
   type TaskEngagementDelta,
   type TaskEngagementEvent,
 } from '../taskEngagement'
+import {
+  acceptTriageTask,
+  createTriageRule,
+  declineTriageTask,
+  deleteTriageRule,
+  listTriageQueue,
+  listTriageRules,
+  markTriageDuplicate,
+  snoozeTriageTask,
+  updateTriageRule,
+} from '../triage'
+import {
+  createTaskRelation,
+  deleteTaskRelation,
+  listTaskRelations,
+  mergeDuplicateTasks,
+} from '../taskRelations'
+import {
+  getProjectWorkflowSettings,
+  updateProjectWorkflowSettings,
+} from '../workflowSettings'
+import {
+  orderedTaskStatuses,
+  type ProjectWorkflowSettingsPatch,
+} from '../../src/domain/workflowSettings'
+import { getTaskInsights } from '../insights'
+import { listReviewQueue } from '../reviewQueue'
+import { searchWorkspace } from '../search'
+import {
+  addDocumentComment,
+  createDocument,
+  deleteDocument,
+  getDocument,
+  getDocumentByShareToken,
+  listDocuments,
+  listDocumentVersions,
+  rotateDocumentShareToken,
+  updateDocument,
+} from '../documents'
+import {
+  canViewDocument,
+  DOCUMENT_TEMPLATES,
+  type DocumentAccessContext,
+} from '../../src/domain/document'
+import {
+  getEffectiveAgentGuidance,
+  getProjectGuidance,
+  getWorkspaceGuidance,
+  updateAgentGuidance,
+} from '../agentGuidance'
+import {
+  createMcpConnector,
+  deleteMcpConnector,
+  getMcpConnector,
+  listMcpConnectors,
+  probeMcpConnector,
+  updateMcpConnector,
+} from '../mcpConnectors'
+import {
+  createAutomation,
+  deleteAutomation,
+  getAutomation,
+  listAutomationRuns,
+  listAutomations,
+  runAutomation,
+  triggerTaskEventAutomations,
+  updateAutomation,
+} from '../automations'
+import { documentEntityUri } from '../../src/domain/workingPlaneUri'
+
+/** 由当前 GraphQL 上下文派生审计主体（Human 优先，其次 Agent）。 */
+function auditActorFromContext(context: GraphQLContext) {
+  if (context.user !== null) return auditActorFromUser(context.user)
+  if (context.agent !== null) {
+    return { id: context.agent.id, name: context.agent.name, kind: 'agent' as const }
+  }
+  return { id: null, name: context.actor.name || 'anonymous', kind: context.actor.kind }
+}
+
+/** 文档可见性上下文：Agent Token 可读非 private 文档。 */
+function documentAccessFromContext(context: GraphQLContext): DocumentAccessContext {
+  return {
+    userId: context.user?.id ?? null,
+    isWorkspaceMember: context.user !== null || context.agent !== null,
+  }
+}
+
+/** 工作区 / 项目设置写操作仅限 Human 工作区所有者 / 管理员。 */
+async function requireWorkspaceManagerAudit(
+  context: GraphQLContext,
+): Promise<{ account: NonNullable<GraphQLContext['user']>; audit: ReturnType<typeof auditActorFromUser> }> {
+  const account = await requireWorkspaceManager(context)
+  return { account, audit: auditActorFromUser(account) }
+}
+
+/** best-effort 触发任务事件 Automations（不阻断主流程）。 */
+function triggerTaskEventAutomationsSafe(event: Parameters<typeof triggerTaskEventAutomations>[0]): void {
+  void triggerTaskEventAutomations(event).catch((cause) => {
+    console.warn(
+      '[automation] 任务事件触发失败:',
+      cause instanceof Error ? cause.message : String(cause),
+    )
+  })
+}
+
+/** 把 ProjectWorkflowSettings 转为 GraphQL 输出。 */
+function toGraphQLWorkflowSettings(settings: Awaited<ReturnType<typeof getProjectWorkflowSettings>>) {
+  return {
+    projectId: settings.projectId,
+    triageEnabled: settings.triageEnabled,
+    autoCompleteChildrenOnParentDone: settings.autoCompleteChildrenOnParentDone,
+    autoCompleteParentOnAllChildrenDone: settings.autoCompleteParentOnAllChildrenDone,
+    statusDisplay: orderedTaskStatuses(settings).map((item) => ({
+      status: item.status,
+      category: item.category,
+      label: item.display.label,
+      color: item.display.color,
+      order: item.display.order,
+    })),
+    updatedAt: settings.updatedAt,
+    version: settings.version,
+  }
+}
 
 /** 把内部工作区记录映射为 GraphQL WorkspaceSummary。 */
 function toWorkspaceSummary(record: WorkspaceRecord) {
@@ -524,6 +649,8 @@ function clampRunListOffset(raw: number | null | undefined): number {
 async function isAgentRunVisible(taskId: string, context: GraphQLContext): Promise<boolean> {
   if (taskId.startsWith('project:')) {
     const projectId = taskId.slice('project:'.length)
+    const allowed = context.agent?.allowedProjectIds ?? []
+    if (context.agent !== null && allowed.length > 0 && !allowed.includes(projectId)) return false
     const org = await getWorkspaceOrg()
     return org.projects.some((project) => project.id === projectId)
   }
@@ -1172,6 +1299,16 @@ export const resolvers = {
   },
   Agent: {
     ownerless: (agent: { ownerless?: boolean }) => agent.ownerless === true,
+    allowedProjectIds: (agent: { allowedProjectIds?: string[] }) => agent.allowedProjectIds ?? [],
+    readOnly: (agent: { readOnly?: boolean }) => agent.readOnly === true,
+  },
+  Document: {
+    uri: (document: { id: string }, _args: unknown, context: GraphQLContext) =>
+      documentEntityUri(context.workspaceId, document.id),
+    comments: (document: { comments?: unknown[] }) => document.comments ?? [],
+  },
+  TaskRelation: {
+    direction: (relation: { direction?: string }) => relation.direction ?? 'outgoing',
   },
   AgentRunRecord: {
     policySnapshot: (record: { policySnapshot?: Record<string, unknown> | null }) =>
@@ -1215,6 +1352,7 @@ export const resolvers = {
       typeof task.blockers === 'number' ? task.blockers : blockersForTask(task),
     engagement: (task: Task & { engagement?: TaskEngagement }) =>
       task.engagement ?? getTaskEngagement(task.id),
+    relations: (task: Task) => listTaskRelations(task.id),
     uri: (task: Task, _args: unknown, context: GraphQLContext) =>
       taskEntityUri(context.workspaceId, task.id),
   },
@@ -1317,7 +1455,12 @@ export const resolvers = {
     },
     workspaceOrg: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
-      return getWorkspaceOrg()
+      const org = await getWorkspaceOrg()
+      const allowed = context.agent?.allowedProjectIds ?? []
+      if (context.agent !== null && allowed.length > 0) {
+        return { ...org, projects: org.projects.filter((project) => allowed.includes(project.id)) }
+      }
+      return org
     },
     tasks: async (_parent: unknown, args: TasksArgs, context: GraphQLContext) => {
       requirePrincipal(context, 'TASKS_READ')
@@ -1445,7 +1588,12 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
-      return listAttachments(args.projectId ?? null, args.kind ?? null)
+      const items = await listAttachments(args.projectId ?? null, args.kind ?? null)
+      const allowed = context.agent?.allowedProjectIds ?? []
+      if (context.agent !== null && allowed.length > 0) {
+        return items.filter((item) => allowed.includes(item.projectId))
+      }
+      return items
     },
     referenceEntries: async (
       _parent: unknown,
@@ -1453,7 +1601,12 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
-      return listReferences(args.projectId ?? null)
+      const items = await listReferences(args.projectId ?? null)
+      const allowed = context.agent?.allowedProjectIds ?? []
+      if (context.agent !== null && allowed.length > 0) {
+        return items.filter((item) => allowed.includes(item.projectId))
+      }
+      return items
     },
     retroEntries: async (
       _parent: unknown,
@@ -1461,7 +1614,12 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
-      return listRetroEntries(args.projectId ?? null)
+      const items = await listRetroEntries(args.projectId ?? null)
+      const allowed = context.agent?.allowedProjectIds ?? []
+      if (context.agent !== null && allowed.length > 0) {
+        return items.filter((item) => allowed.includes(item.projectId))
+      }
+      return items
     },
     proposals: async (
       _parent: unknown,
@@ -1469,7 +1627,12 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
-      return listProposals(args.projectId ?? null)
+      const items = await listProposals(args.projectId ?? null)
+      const allowed = context.agent?.allowedProjectIds ?? []
+      if (context.agent !== null && allowed.length > 0) {
+        return items.filter((proposal) => allowed.includes(proposal.projectId))
+      }
+      return items
     },
     proposal: async (
       _parent: unknown,
@@ -1477,7 +1640,17 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
-      return getProposal(args.id)
+      const proposal = await getProposal(args.id)
+      const allowed = context.agent?.allowedProjectIds ?? []
+      if (
+        proposal !== null &&
+        context.agent !== null &&
+        allowed.length > 0 &&
+        !allowed.includes(proposal.projectId)
+      ) {
+        return null
+      }
+      return proposal
     },
 
     savedViews: async (
@@ -1506,7 +1679,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
-      await requireVisibleProject(args.projectId)
+      await requireVisibleProject(args.projectId, context)
       return listMilestones(args.projectId)
     },
     projectUpdates: async (
@@ -1515,7 +1688,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
-      await requireVisibleProject(args.projectId)
+      await requireVisibleProject(args.projectId, context)
       return listProjectUpdates(args.projectId)
     },
     agentRoles: (
@@ -1995,6 +2168,234 @@ export const resolvers = {
         throw toGraphQLError(cause, 'INTERNAL_SERVER_ERROR')
       }
     },
+    // —— Linear P1：搜索 / 洞察 / Review 队列 / Triage / 关系与工作流 / Automations / Guidance / Connectors / Documents ——
+    search: async (
+      _parent: unknown,
+      args: { query: string; limit?: number | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return searchWorkspace(context, args.query, args.limit ?? null)
+    },
+    insights: async (
+      _parent: unknown,
+      args: { filter?: Record<string, unknown> | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return getTaskInsights(context, (args.filter ?? {}) as never)
+    },
+    reviewQueue: async (
+      _parent: unknown,
+      args: { filter?: { state?: string | null; projectId?: string | null } | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      if (args.filter?.projectId !== undefined && args.filter?.projectId !== null) {
+        await requireVisibleProject(args.filter.projectId, context)
+      }
+      return listReviewQueue(context, {
+        state: (args.filter?.state ?? null) as never,
+        projectId: args.filter?.projectId ?? null,
+      })
+    },
+    triageQueue: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      if (args.projectId !== undefined && args.projectId !== null) {
+        await requireVisibleProject(args.projectId, context)
+      }
+      const tasks = await listTriageQueue({ projectId: args.projectId ?? null })
+      return tasks.filter((task) => canViewTask(task, context))
+    },
+    triageRules: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listTriageRules()
+    },
+    taskRelations: async (
+      _parent: unknown,
+      args: { taskId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      if (args.taskId !== undefined && args.taskId !== null) {
+        await requireVisibleTask(args.taskId, context)
+      }
+      const relations = await listTaskRelations(args.taskId ?? null)
+      const tasks = await listTasks()
+      const visibleIds = new Set(
+        tasks.filter((task) => canViewTask(task, context)).map((task) => task.id),
+      )
+      return relations.filter(
+        (relation) => visibleIds.has(relation.taskId) && visibleIds.has(relation.relatedTaskId),
+      )
+    },
+    projectWorkflowSettings: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      return toGraphQLWorkflowSettings(await getProjectWorkflowSettings(args.projectId))
+    },
+    automations: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listAutomations()
+    },
+    automation: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return getAutomation(args.id)
+    },
+    automationRuns: async (
+      _parent: unknown,
+      args: { automationId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const runs = await listAutomationRuns(args.automationId)
+      const result = []
+      for (const run of runs) {
+        if (await isAgentRunVisible(run.taskId, context)) result.push(run)
+      }
+      return result
+    },
+    agentGuidance: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      if (args.projectId !== undefined && args.projectId !== null) {
+        await requireVisibleProject(args.projectId, context)
+      }
+      const [workspace, project, effective] = await Promise.all([
+        getWorkspaceGuidance(),
+        args.projectId !== undefined && args.projectId !== null
+          ? getProjectGuidance(args.projectId)
+          : Promise.resolve(null),
+        getEffectiveAgentGuidance(args.projectId ?? null),
+      ])
+      return {
+        workspace,
+        project,
+        effective: {
+          body: effective.body,
+          source: effective.source,
+          version: effective.version,
+          updatedBy: effective.updatedBy,
+          updatedAt: effective.updatedAt,
+        },
+      }
+    },
+    mcpConnectors: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listMcpConnectors()
+    },
+    mcpConnector: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return getMcpConnector(args.id)
+    },
+    probeMcpConnector: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      const connector = await getMcpConnector(args.id)
+      if (connector === null) throw new GraphQLError('MCP connector 不存在', { extensions: { code: 'BAD_USER_INPUT' } })
+      try {
+        const result = await probeMcpConnector(connector)
+        return {
+          tools: result.tools.map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            inputSchema: JSON.stringify(tool.inputSchema),
+            readOnlyHint: tool.annotations?.readOnlyHint ?? null,
+          })),
+          allowed: result.allowed,
+          denied: result.denied,
+        }
+      } catch (cause) {
+        throw new GraphQLError(cause instanceof Error ? cause.message : '探测 MCP connector 失败', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+    },
+    documents: async (
+      _parent: unknown,
+      args: { projectId?: string | null; scope?: 'workspace' | 'project' | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const access = documentAccessFromContext(context)
+      const docs = await listDocuments()
+      const allowedProjects = context.agent?.allowedProjectIds ?? []
+      return docs
+        .filter((doc) => canViewDocument(doc, access))
+        .filter((doc) => {
+          if (context.agent === null || allowedProjects.length === 0) return true
+          return doc.projectId === null || allowedProjects.includes(doc.projectId)
+        })
+        .filter((doc) => (args.scope ? doc.scope === args.scope : true))
+        .filter((doc) =>
+          args.projectId !== undefined && args.projectId !== null
+            ? doc.projectId === args.projectId
+            : true,
+        )
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    },
+    document: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const doc = await getDocument(args.id)
+      if (doc === null || !canViewDocument(doc, documentAccessFromContext(context))) return null
+      const allowed = context.agent?.allowedProjectIds ?? []
+      if (context.agent !== null && allowed.length > 0 && doc.projectId !== null && !allowed.includes(doc.projectId)) {
+        return null
+      }
+      return doc
+    },
+    documentByShareToken: async (
+      _parent: unknown,
+      args: { token: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const doc = await getDocumentByShareToken(args.token)
+      if (doc === null || !canViewDocument(doc, documentAccessFromContext(context))) return null
+      return doc
+    },
+    documentVersions: async (
+      _parent: unknown,
+      args: { documentId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const doc = await getDocument(args.documentId)
+      if (doc === null || !canViewDocument(doc, documentAccessFromContext(context))) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      return listDocumentVersions(args.documentId)
+    },
+    documentTemplates: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return DOCUMENT_TEMPLATES
+    },
   },
   Mutation: {
     register: async (
@@ -2038,6 +2439,8 @@ export const resolvers = {
           modelId?: string | null
           description?: string | null
           scopes?: string[] | null
+          allowedProjectIds?: string[] | null
+          readOnly?: boolean | null
         }
       },
       context: GraphQLContext,
@@ -2049,6 +2452,16 @@ export const resolvers = {
           extensions: { code: 'FORBIDDEN' },
         })
       }
+      if (Array.isArray(args.input.allowedProjectIds) && args.input.allowedProjectIds.length > 0) {
+        const org = await getWorkspaceOrg()
+        const known = new Set(org.projects.map((project) => project.id))
+        const unknown = args.input.allowedProjectIds.filter((id) => !known.has(id))
+        if (unknown.length > 0) {
+          throw new GraphQLError(`项目不存在或无权访问：${unknown.join(', ')}`, {
+            extensions: { code: 'BAD_USER_INPUT' },
+          })
+        }
+      }
       const payload = await createAgentToken(args.input, account.id)
       await appendAuditEvent({
         actor: auditActorFromUser(account),
@@ -2056,7 +2469,7 @@ export const resolvers = {
         targetType: 'agent_token',
         targetId: payload.agent.id,
         workspaceId: context.workspaceId,
-        detail: `name=${payload.agent.name}; scopes=${payload.agent.scopes.join(',')}`,
+        detail: `name=${payload.agent.name}; scopes=${payload.agent.scopes.join(',')}; readOnly=${payload.agent.readOnly === true}; projects=${(payload.agent.allowedProjectIds ?? []).join(',') || '*'}`,
       })
       return { ...payload, agent: { ...payload.agent, ownerless: false } }
     },
@@ -2095,7 +2508,16 @@ export const resolvers = {
       },
       context: GraphQLContext,
     ) => {
-      requirePrincipal(context, 'TASKS_WRITE')
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const allowedProjects = context.agent?.allowedProjectIds ?? []
+      if (context.agent !== null && allowedProjects.length > 0) {
+        const targetProject = args.input.projectId ?? null
+        if (targetProject === null || !allowedProjects.includes(targetProject)) {
+          throw new GraphQLError('Agent Token 无权在该项目下创建任务', {
+            extensions: { code: 'FORBIDDEN' },
+          })
+        }
+      }
       await assertTaskTeamValid(args.input.team)
       if (
         typeof args.input.milestoneId === 'string' &&
@@ -2109,6 +2531,7 @@ export const resolvers = {
       }
       const { delegate: rawDelegate, ...draftInput } = args.input
       const delegate = await resolveTaskDelegateInput(context, rawDelegate)
+      let matchedRuleIds: string[] = []
       const task = await createTask(
         {
           ...draftInput,
@@ -2117,7 +2540,27 @@ export const resolvers = {
           visibility: draftInput.visibility ?? 'workspace',
         },
         context.user?.id ?? null,
+        {
+          origin: draftInput.origin ?? undefined,
+          actorKind: principal.kind,
+          onRuleMatch: (ids) => {
+            matchedRuleIds = ids
+          },
+        },
       )
+      if (matchedRuleIds.length > 0) {
+        await appendAuditEvent({
+          actor:
+            context.user !== null
+              ? auditActorFromUser(context.user)
+              : { id: principal.id, name: context.actor.name || principal.id, kind: 'agent' },
+          action: 'triage.rules_applied',
+          targetType: 'task',
+          targetId: task.id,
+          workspaceId: context.workspaceId,
+          detail: `rules=${matchedRuleIds.join(',')}`,
+        })
+      }
       if (task.delegate !== null) {
         void emitAgentSessionWebhook({
           event: 'agent:session',
@@ -2143,6 +2586,10 @@ export const resolvers = {
       }
       await refreshLinksIndexSafe()
       await publishTaskChange('CREATED', task)
+      triggerTaskEventAutomationsSafe({ type: 'created', task })
+      if (task.assigneeId !== null) {
+        triggerTaskEventAutomationsSafe({ type: 'assigned', task })
+      }
       return task
     },
     updateTask: async (
@@ -2155,6 +2602,16 @@ export const resolvers = {
       await assertTaskTeamValid(patch.team)
       const previous = await requireVisibleTask(id, context)
       const nextProjectId = patch.projectId !== undefined ? patch.projectId : previous.projectId
+      const allowedAgentProjects = context.agent?.allowedProjectIds ?? []
+      if (
+        context.agent !== null &&
+        allowedAgentProjects.length > 0 &&
+        (nextProjectId === null || !allowedAgentProjects.includes(nextProjectId))
+      ) {
+        throw new GraphQLError('Agent Token 无权将任务移动到该项目', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
       if (patch.delegate !== undefined) {
         patch.delegate = await resolveTaskDelegateInput(
           context,
@@ -2179,7 +2636,10 @@ export const resolvers = {
       ) {
         patch.milestoneId = null
       }
-      const task = await updateTask(id, patch, { expectedVersion: expectedVersion ?? undefined })
+      const task = await updateTask(id, patch, {
+        expectedVersion: expectedVersion ?? undefined,
+        actor: context.actor,
+      })
       if (previous.status !== task.status) {
         await emitTaskStatusChange({
           task,
@@ -2255,6 +2715,17 @@ export const resolvers = {
       }
       await refreshLinksIndexSafe()
       await publishTaskChange('UPDATED', task)
+      if (previous.status !== task.status) {
+        triggerTaskEventAutomationsSafe({
+          type: 'status_changed',
+          task,
+          fromStatus: previous.status,
+          toStatus: task.status,
+        })
+      }
+      if (previous.assigneeId !== task.assigneeId && task.assigneeId !== null) {
+        triggerTaskEventAutomationsSafe({ type: 'assigned', task })
+      }
       return task
     },
     claimTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
@@ -2381,12 +2852,27 @@ export const resolvers = {
     },
     createSubmission: async (
       _parent: unknown,
-      args: { input: { taskId: string; hash: string; machine: string; note: string } },
+      args: {
+        input: {
+          taskId: string
+          hash: string
+          machine: string
+          note: string
+          prUrl?: string | null
+          commitUrl?: string | null
+          branch?: string | null
+        }
+      },
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'ACTIVITY_WRITE')
       const task = await requireVisibleTask(args.input.taskId, context)
-      const submission = await createSubmission({ ...args.input, actor: context.actor })
+      let submission
+      try {
+        submission = await createSubmission({ ...args.input, actor: context.actor })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
       await notifyTaskEventSafe({
         task,
         kind: 'activity_created',
@@ -3340,7 +3826,7 @@ export const resolvers = {
     ) => {
       const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
       try {
-        await requireVisibleProject(args.input.projectId)
+        await requireVisibleProject(args.input.projectId, context)
         const milestone = await createMilestone(args.input)
         await appendAuditEvent({
           actor: auditActorForPrincipal(context, principal),
@@ -3415,7 +3901,7 @@ export const resolvers = {
     ) => {
       const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
       try {
-        await requireVisibleProject(args.input.projectId)
+        await requireVisibleProject(args.input.projectId, context)
         const update = await createProjectUpdate(args.input, {
           id: principal.id,
           name: context.actor.name || principal.id,
@@ -3629,7 +4115,7 @@ export const resolvers = {
         })
       }
       const task = taskId !== null ? await requireVisibleTask(taskId, context) : null
-      if (task === null && projectId !== null) await requireVisibleProject(projectId)
+      if (task === null && projectId !== null) await requireVisibleProject(projectId, context)
       const role = args.input.role.trim().toLowerCase()
       if (!isAgentRole(role)) {
         throw new GraphQLError(`未知 Agent 角色：${role}（可用：plan / coding / test / reviewer / research）`, {
@@ -3685,7 +4171,7 @@ export const resolvers = {
         })
       }
       const task = taskId !== null ? await requireVisibleTask(taskId, context) : null
-      if (task === null && projectId !== null) await requireVisibleProject(projectId)
+      if (task === null && projectId !== null) await requireVisibleProject(projectId, context)
       let roles: AgentRole[] | undefined
       if (args.input.roles !== undefined && args.input.roles !== null && args.input.roles.length > 0) {
         const parsed: AgentRole[] = []
@@ -3829,6 +4315,757 @@ export const resolvers = {
         if (result.review !== null) await publishActivityChange('REVIEW_CREATED', taskId)
       }
       return result
+    },
+    // —— Linear P1：Triage ——
+    createTriageRule: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createTriageRule>[0] },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let rule
+      try {
+        rule = await createTriageRule(args.input)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'triage_rule.created',
+        targetType: 'triage_rule',
+        targetId: rule.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${rule.name}`,
+      })
+      return rule
+    },
+    updateTriageRule: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof updateTriageRule>[1] & { id: string } },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const { id, ...patch } = args.input
+      let rule
+      try {
+        rule = await updateTriageRule(id, patch)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'triage_rule.updated',
+        targetType: 'triage_rule',
+        targetId: rule.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${rule.name}; version=${rule.version}`,
+      })
+      return rule
+    },
+    deleteTriageRule: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let deleted: boolean
+      try {
+        deleted = await deleteTriageRule(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'triage_rule.deleted',
+        targetType: 'triage_rule',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
+    },
+    acceptTriageTask: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      await requireVisibleTask(args.id, context)
+      let task
+      try {
+        task = await acceptTriageTask(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await publishTaskChange('UPDATED', task)
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'triage.accepted',
+        targetType: 'task',
+        targetId: task.id,
+        workspaceId: context.workspaceId,
+      })
+      return task
+    },
+    declineTriageTask: async (
+      _parent: unknown,
+      args: { id: string; reason: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      await requireVisibleTask(args.id, context)
+      let task
+      try {
+        task = await declineTriageTask(args.id, args.reason)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await publishTaskChange('UPDATED', task)
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'triage.declined',
+        targetType: 'task',
+        targetId: task.id,
+        workspaceId: context.workspaceId,
+        detail: task.triageReason,
+      })
+      return task
+    },
+    markTriageDuplicate: async (
+      _parent: unknown,
+      args: { id: string; primaryTaskId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      await requireVisibleTask(args.id, context)
+      await requireVisibleTask(args.primaryTaskId, context)
+      let task
+      try {
+        task = await markTriageDuplicate(args.id, args.primaryTaskId)
+        await createTaskRelation(
+          { taskId: args.id, relatedTaskId: args.primaryTaskId, type: 'duplicate' },
+          context.user?.id ?? context.agent?.id ?? null,
+        ).catch(() => undefined)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await publishTaskChange('UPDATED', task)
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'triage.marked_duplicate',
+        targetType: 'task',
+        targetId: task.id,
+        workspaceId: context.workspaceId,
+        detail: `primary=${args.primaryTaskId}`,
+      })
+      return task
+    },
+    snoozeTriageTask: async (
+      _parent: unknown,
+      args: { id: string; until: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      await requireVisibleTask(args.id, context)
+      let task
+      try {
+        task = await snoozeTriageTask(args.id, args.until)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await publishTaskChange('UPDATED', task)
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'triage.snoozed',
+        targetType: 'task',
+        targetId: task.id,
+        workspaceId: context.workspaceId,
+        detail: `until=${task.triageSnoozedUntil ?? ''}`,
+      })
+      return task
+    },
+    // —— Linear P1：任务关系 / 父子自动规则 ——
+    createTaskRelation: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createTaskRelation>[0] },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      await requireVisibleTask(args.input.taskId, context)
+      await requireVisibleTask(args.input.relatedTaskId, context)
+      let relation
+      try {
+        relation = await createTaskRelation(args.input, context.user?.id ?? context.agent?.id ?? null)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'task_relation.created',
+        targetType: 'task_relation',
+        targetId: relation.id,
+        workspaceId: context.workspaceId,
+        detail: `${relation.taskId} ${relation.type} ${relation.relatedTaskId}`,
+      })
+      return relation
+    },
+    deleteTaskRelation: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      let deleted: boolean
+      try {
+        deleted = await deleteTaskRelation(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'task_relation.deleted',
+        targetType: 'task_relation',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
+    },
+    mergeDuplicateTasks: async (
+      _parent: unknown,
+      args: { duplicateTaskId: string; primaryTaskId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      await requireVisibleTask(args.duplicateTaskId, context)
+      await requireVisibleTask(args.primaryTaskId, context)
+      let result
+      try {
+        result = await mergeDuplicateTasks(
+          args.duplicateTaskId,
+          args.primaryTaskId,
+          context.user?.id ?? context.agent?.id ?? null,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await publishTaskChange('UPDATED', result.duplicate)
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'task.duplicate_merged',
+        targetType: 'task',
+        targetId: result.duplicate.id,
+        workspaceId: context.workspaceId,
+        detail: `primary=${result.primary.id}; movedActivity=${result.movedActivity}`,
+      })
+      return result
+    },
+    updateProjectWorkflowSettings: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          triageEnabled?: boolean | null
+          autoCompleteChildrenOnParentDone?: boolean | null
+          autoCompleteParentOnAllChildrenDone?: boolean | null
+          statusDisplay?: Array<{
+            status: 'open' | 'in_progress' | 'review' | 'completed'
+            label?: string | null
+            color?: string | null
+            order?: number | null
+          }> | null
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      await requireVisibleProject(args.input.projectId, context)
+      const patch: ProjectWorkflowSettingsPatch = {}
+      if (args.input.triageEnabled !== undefined && args.input.triageEnabled !== null) {
+        patch.triageEnabled = args.input.triageEnabled
+      }
+      if (
+        args.input.autoCompleteChildrenOnParentDone !== undefined &&
+        args.input.autoCompleteChildrenOnParentDone !== null
+      ) {
+        patch.autoCompleteChildrenOnParentDone = args.input.autoCompleteChildrenOnParentDone
+      }
+      if (
+        args.input.autoCompleteParentOnAllChildrenDone !== undefined &&
+        args.input.autoCompleteParentOnAllChildrenDone !== null
+      ) {
+        patch.autoCompleteParentOnAllChildrenDone = args.input.autoCompleteParentOnAllChildrenDone
+      }
+      if (Array.isArray(args.input.statusDisplay)) {
+        const statusDisplay: NonNullable<ProjectWorkflowSettingsPatch['statusDisplay']> = {}
+        for (const item of args.input.statusDisplay) {
+          statusDisplay[item.status] = {
+            ...(item.label !== undefined && item.label !== null ? { label: item.label } : {}),
+            ...(item.color !== undefined && item.color !== null ? { color: item.color } : {}),
+            ...(item.order !== undefined && item.order !== null ? { order: item.order } : {}),
+          }
+        }
+        patch.statusDisplay = statusDisplay
+      }
+      let settings
+      try {
+        settings = await updateProjectWorkflowSettings(args.input.projectId, patch, {
+          expectedVersion: args.input.expectedVersion ?? undefined,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'project_workflow.updated',
+        targetType: 'project',
+        targetId: args.input.projectId,
+        workspaceId: context.workspaceId,
+        detail: JSON.stringify({
+          triageEnabled: settings.triageEnabled,
+          autoCompleteChildrenOnParentDone: settings.autoCompleteChildrenOnParentDone,
+          autoCompleteParentOnAllChildrenDone: settings.autoCompleteParentOnAllChildrenDone,
+          version: settings.version,
+        }),
+      })
+      return toGraphQLWorkflowSettings(settings)
+    },
+    // —— Linear P1：Automations ——
+    createAutomation: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createAutomation>[0] },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      let automation
+      try {
+        automation = await createAutomation(args.input, account.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'automation.created',
+        targetType: 'automation',
+        targetId: automation.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${automation.name}; trigger=${automation.trigger.type}; role=${automation.role}`,
+      })
+      return automation
+    },
+    updateAutomation: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof updateAutomation>[1] & { id: string } },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const { id, ...patch } = args.input
+      let automation
+      try {
+        automation = await updateAutomation(id, patch)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'automation.updated',
+        targetType: 'automation',
+        targetId: automation.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${automation.name}; enabled=${automation.enabled}; version=${automation.version}`,
+      })
+      return automation
+    },
+    deleteAutomation: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let deleted: boolean
+      try {
+        deleted = await deleteAutomation(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'automation.deleted',
+        targetType: 'automation',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
+    },
+    runAutomation: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      try {
+        const result = await runAutomation(args.id, { triggeredBy: 'manual', requireEnabled: false })
+        await appendAuditEvent({
+          actor: audit,
+          action: 'automation.run',
+          targetType: 'automation',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+          detail: `runId=${result.runId}; role=${result.role}`,
+        })
+        if (!result.taskId.startsWith('project:')) {
+          if (result.memo !== null) await publishActivityChange('MEMO_CREATED', result.taskId)
+          if (result.submission !== null) {
+            await publishActivityChange('SUBMISSION_CREATED', result.taskId)
+          }
+          if (result.review !== null) await publishActivityChange('REVIEW_CREATED', result.taskId)
+        }
+        return result
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    // —— Linear P1：批量更新任务 ——
+    batchUpdateTasks: async (
+      _parent: unknown,
+      args: {
+        input: {
+          ids: string[]
+          patch: {
+            status?: string | null
+            priority?: string | null
+            assigneeId?: string | null
+            projectId?: string | null
+            proposalId?: string | null
+            bucket?: string | null
+            tags?: string[] | null
+            addTags?: string[] | null
+            removeTags?: string[] | null
+          }
+          expectedVersions?: Array<{ id: string; version: number }> | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const batchPrincipal = requirePrincipal(context, 'TASKS_WRITE')
+      const ids = [...new Set(args.input.ids.map((id) => id.trim()).filter((id) => id.length > 0))]
+      if (ids.length === 0) throw new GraphQLError('至少选择一个任务', { extensions: { code: 'BAD_USER_INPUT' } })
+      if (ids.length > 100) throw new GraphQLError('单次批量操作最多 100 个任务', { extensions: { code: 'BAD_USER_INPUT' } })
+      const expected = new Map(
+        (args.input.expectedVersions ?? []).map((item) => [item.id, item.version]),
+      )
+      const updated: Task[] = []
+      const failed: Array<{ id: string; error: string }> = []
+      for (const id of ids) {
+        try {
+          const previous = await requireVisibleTask(id, context)
+          const patch: TaskPatch = {}
+          const inputPatch = args.input.patch
+          if (inputPatch.status !== undefined && inputPatch.status !== null) {
+            patch.status = inputPatch.status as Task['status']
+          }
+          if (inputPatch.priority !== undefined && inputPatch.priority !== null) {
+            patch.priority = inputPatch.priority as Task['priority']
+          }
+          if (inputPatch.assigneeId !== undefined) patch.assigneeId = inputPatch.assigneeId
+          if (inputPatch.projectId !== undefined && inputPatch.projectId !== null) {
+            patch.projectId = inputPatch.projectId
+          }
+          if (inputPatch.proposalId !== undefined) patch.proposalId = inputPatch.proposalId
+          if (inputPatch.bucket !== undefined && inputPatch.bucket !== null) {
+            patch.bucket = inputPatch.bucket as Task['bucket']
+          }
+          if (inputPatch.tags !== undefined && inputPatch.tags !== null) {
+            patch.tags = inputPatch.tags
+          } else if (
+            (inputPatch.addTags !== undefined && inputPatch.addTags !== null) ||
+            (inputPatch.removeTags !== undefined && inputPatch.removeTags !== null)
+          ) {
+            const removeSet = new Set(
+              (inputPatch.removeTags ?? []).map((tag) => tag.trim().toLowerCase()),
+            )
+            const nextTags = previous.tags.filter((tag) => !removeSet.has(tag.toLowerCase()))
+            for (const rawTag of inputPatch.addTags ?? []) {
+              const tag = rawTag.trim()
+              if (tag.length === 0) continue
+              if (!nextTags.some((item) => item.toLowerCase() === tag.toLowerCase())) nextTags.push(tag)
+            }
+            patch.tags = nextTags
+          }
+          const task = await updateTask(id, patch, {
+            expectedVersion: expected.get(id),
+            actor: context.actor,
+          })
+          updated.push(task)
+          await appendAuditEvent({
+            actor: auditActorFromContext(context),
+            action: 'task.batch_update',
+            targetType: 'task',
+            targetId: task.id,
+            workspaceId: context.workspaceId,
+            detail: `fields=${Object.keys(patch).join(',')}`,
+          })
+          if (previous.status !== task.status) {
+            await emitTaskStatusChange({
+              task,
+              from: previous.status,
+              to: task.status,
+              reason: 'update',
+              actor: {
+                id: batchPrincipal.id,
+                kind: context.actor.kind,
+                name: context.actor.name || batchPrincipal.id,
+              },
+            }).catch(() => undefined)
+            triggerTaskEventAutomationsSafe({
+              type: 'status_changed',
+              task,
+              fromStatus: previous.status,
+              toStatus: task.status,
+            })
+          }
+          if (previous.assigneeId !== task.assigneeId && task.assigneeId !== null) {
+            triggerTaskEventAutomationsSafe({ type: 'assigned', task })
+          }
+          await publishTaskChange('UPDATED', task)
+        } catch (cause) {
+          failed.push({ id, error: cause instanceof Error ? cause.message : String(cause) })
+        }
+      }
+      await refreshLinksIndexSafe()
+      return { updated, failed }
+    },
+    // —— Linear P1：Agent guidance / MCP connectors ——
+    updateAgentGuidance: async (
+      _parent: unknown,
+      args: {
+        input: {
+          scope?: 'workspace' | 'project' | null
+          projectId?: string | null
+          body: string
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      if (args.input.scope === 'project' || (args.input.projectId !== undefined && args.input.projectId !== null)) {
+        if (args.input.projectId === undefined || args.input.projectId === null) {
+          throw new GraphQLError('项目级 Agent guidance 需要 projectId', { extensions: { code: 'BAD_USER_INPUT' } })
+        }
+        await requireVisibleProject(args.input.projectId, context)
+      }
+      let entry
+      try {
+        entry = await updateAgentGuidance({
+          scope: args.input.scope ?? 'workspace',
+          projectId: args.input.projectId ?? null,
+          body: args.input.body,
+          updatedBy: account.name || account.username,
+          expectedVersion: args.input.expectedVersion ?? undefined,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'agent_guidance.updated',
+        targetType: 'agent_guidance',
+        targetId: entry.projectId ?? 'workspace',
+        workspaceId: context.workspaceId,
+        detail: `scope=${entry.scope}; version=${entry.version}; chars=${entry.body.length}`,
+      })
+      return entry
+    },
+    createMcpConnector: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createMcpConnector>[0] },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      let connector
+      try {
+        connector = await createMcpConnector(args.input, account.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'mcp_connector.created',
+        targetType: 'mcp_connector',
+        targetId: connector.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${connector.name}; url=${connector.url}; enabled=${connector.enabled}`,
+      })
+      return connector
+    },
+    updateMcpConnector: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof updateMcpConnector>[1] & { id: string } },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const { id, ...patch } = args.input
+      let connector
+      try {
+        connector = await updateMcpConnector(id, patch)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'mcp_connector.updated',
+        targetType: 'mcp_connector',
+        targetId: connector.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${connector.name}; enabled=${connector.enabled}; version=${connector.version}`,
+      })
+      return connector
+    },
+    deleteMcpConnector: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let deleted: boolean
+      try {
+        deleted = await deleteMcpConnector(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'mcp_connector.deleted',
+        targetType: 'mcp_connector',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
+    },
+    // —— Linear P1：Documents ——
+    createDocument: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createDocument>[0] },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      let doc
+      try {
+        doc = await createDocument(args.input, principal.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'document.created',
+        targetType: 'document',
+        targetId: doc.id,
+        workspaceId: context.workspaceId,
+        detail: `scope=${doc.scope}; title=${doc.title}`,
+      })
+      return doc
+    },
+    updateDocument: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof updateDocument>[1] & { id: string } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, ...patch } = args.input
+      const existing = await getDocument(id)
+      if (existing === null || !canViewDocument(existing, documentAccessFromContext(context))) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      let doc
+      try {
+        doc = await updateDocument(id, patch, principal.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'document.updated',
+        targetType: 'document',
+        targetId: doc.id,
+        workspaceId: context.workspaceId,
+        detail: `version=${doc.version}`,
+      })
+      return doc
+    },
+    deleteDocument: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      const existing = await getDocument(args.id)
+      if (existing === null || !canViewDocument(existing, documentAccessFromContext(context))) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      const deleted = await deleteDocument(args.id)
+      await refreshLinksIndexSafe()
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'document.deleted',
+        targetType: 'document',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
+    },
+    addDocumentComment: async (
+      _parent: unknown,
+      args: { documentId: string; body: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const existing = await getDocument(args.documentId)
+      if (existing === null || !canViewDocument(existing, documentAccessFromContext(context))) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      let doc
+      try {
+        doc = await addDocumentComment(args.documentId, {
+          authorId: principal.id,
+          authorName: context.user?.name ?? context.actor.name,
+          body: args.body,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'document.commented',
+        targetType: 'document',
+        targetId: doc.id,
+        workspaceId: context.workspaceId,
+      })
+      return doc
+    },
+    rotateDocumentShareToken: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const existing = await getDocument(args.id)
+      if (existing === null || !canViewDocument(existing, documentAccessFromContext(context))) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      const doc = await rotateDocumentShareToken(args.id, principal.id)
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'document.share_token_rotated',
+        targetType: 'document',
+        targetId: doc.id,
+        workspaceId: context.workspaceId,
+      })
+      return doc
     },
   },
   Subscription: {

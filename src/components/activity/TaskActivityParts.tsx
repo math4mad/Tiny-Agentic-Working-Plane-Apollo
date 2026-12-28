@@ -129,6 +129,35 @@ export function SubmissionRow({
           <span className="min-w-0 truncate">{t('说明：{{value}}', { value: submission.note })}</span>
         )}
       </div>
+      {(Boolean(submission.prUrl) || Boolean(submission.commitUrl) || Boolean(submission.branch)) && (
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+          {Boolean(submission.prUrl) && (
+            <a
+              href={submission.prUrl ?? undefined}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary hover:underline"
+            >
+              PR
+            </a>
+          )}
+          {Boolean(submission.commitUrl) && (
+            <a
+              href={submission.commitUrl ?? undefined}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground hover:underline"
+            >
+              commit
+            </a>
+          )}
+          {Boolean(submission.branch) && (
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">
+              {submission.branch}
+            </code>
+          )}
+        </div>
+      )}
     </div>
   )
 }

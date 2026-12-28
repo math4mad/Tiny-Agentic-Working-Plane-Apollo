@@ -1,0 +1,11 @@
+query TaskRelations($taskId: ID) {
+  taskRelations(taskId: $taskId) {
+    id
+    taskId
+    relatedTaskId
+    type
+    direction
+    createdBy
+    createdAt
+  }
+}

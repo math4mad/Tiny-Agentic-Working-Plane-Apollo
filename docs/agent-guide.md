@@ -158,3 +158,15 @@ roles:
 - [`llms.txt`](./../llms.txt)：Agent 入口索引（站点直链）
 - [config.example.yml](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/config.example.yml)：多模型配置完整示例
 - [架构总览](./architecture.md) · [工作流图解](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html) · [TypeDoc API](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html)
+
+## 9. Linear P1 新增能力（Agent 视角）
+
+- **Triage 分诊**：Agent 创建的任务在开启项目 Triage 后可进入 `triageState=pending`；规则会按来源 / 标签 / 关键词自动设置优先级、负责人、标签、项目或委派专家。`ListTriageQueue` / `GetTriageRules` 读取；分诊动作（accept / decline / mark duplicate / snooze）会写审计。
+- **任务关系**：`TaskRelations`、`CreateTaskRelation`、`DeleteTaskRelation`、`MergeDuplicateTasks`；`blocking / blocked_by` 自动同步 `blockedBy`；`MergeDuplicateTasks` 迁移 Memo / Submission / Review / Acceptance。
+- **Automations**：管理员配置 `ListAutomations` / `CreateAutomation`（需要工作区所有者 / 管理员 Human）；Agent 可在运行记录看到 `automationId`；Automation 只写回 Memo / Review / Submission，不能把任务置为 `completed`。
+- **搜索与批量**：`SearchWorkspace` 全局搜索（遵守 private 与 Token 项目范围）；`BatchUpdateTasks` 批量更新（逐条权限 / 版本校验，部分失败返回 `failed`）。
+- **Guidance 与 MCP connectors**：运行时自动注入工作区 / 项目 Agent guidance（项目覆盖工作区），运行记录带 `guidanceSource / guidanceVersion`；管理员配置的外部 MCP connector 工具按只读 / 白名单 / 审批策略暴露并写审计。
+- **Insights / Review 队列 / Documents**：`GetInsights` 只读度量；`ListReviewQueue` 返回待人工评审 / Agent 审阅中 / 已通过 / 需修改；`CreateDocument / UpdateDocument / ListDocuments` 支持模板、嵌套、版本、评论与分享 token，文档正文 URI 进入 Context Links。
+- **远程 MCP**：`POST /mcp` 与 `POST /readonly/mcp`（Streamable HTTP 无状态 JSON-RPC，Bearer Agent Token）。`readOnly: true` Token 只暴露读取工具并拒绝写操作；`allowedProjectIds` 限制可访问项目；工具列表按 scope 过滤。
+- **Submission 代码关联**：`CreateSubmission` 支持可选 `prUrl / commitUrl / branch`（仅 http/https URL）；Review 队列返回 `codeLinks` 与最新提交。
+

@@ -1,0 +1,18 @@
+mutation DeclineTriageTask($id: ID!, $reason: String!) {
+  declineTriageTask(id: $id, reason: $reason) {
+    id
+    title
+    status
+    priority
+    projectId
+    origin
+    triageState
+    triageReason
+    duplicateOf
+    triageSnoozedUntil
+    tags
+    assigneeId
+    updatedAt
+    version
+  }
+}

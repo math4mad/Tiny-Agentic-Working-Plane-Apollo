@@ -1,0 +1,10 @@
+query ListDocumentVersions($documentId: ID!) {
+  documentVersions(documentId: $documentId) {
+    documentId
+    version
+    title
+    body
+    updatedBy
+    updatedAt
+  }
+}

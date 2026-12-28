@@ -1,0 +1,18 @@
+mutation MarkTriageDuplicate($id: ID!, $primaryTaskId: ID!) {
+  markTriageDuplicate(id: $id, primaryTaskId: $primaryTaskId) {
+    id
+    title
+    status
+    priority
+    projectId
+    origin
+    triageState
+    triageReason
+    duplicateOf
+    triageSnoozedUntil
+    tags
+    assigneeId
+    updatedAt
+    version
+  }
+}

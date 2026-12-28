@@ -21,6 +21,9 @@ import type { Task } from '../../src/domain/task'
 import type { Project } from '../../src/domain/workspace'
 import { createMemo, createReview, createSubmission } from '../activity'
 import { collectMemoryEntriesForRun } from '../agentMemory'
+import { getEffectiveAgentGuidance } from '../agentGuidance'
+import { buildAgentGuidancePromptSection } from '../../src/domain/agentGuidance'
+import { createMcpConnectorTools } from '../mcpConnectors'
 import { getExpertById } from '../experts'
 import { getDataDir, readTasks, workspaceInfo } from '../storage'
 import {
@@ -70,6 +73,12 @@ export interface RunAgentInput {
   previousRunId?: string | null
   /** 可选：使用工作区专家配置运行（角色需与专家 baseRole 一致）。 */
   expertId?: string | null
+  /** 可选：自动化触发来源 id（写入运行记录）。 */
+  automationId?: string | null
+  /** 可选：自动化能力限制（仅收窄，不放宽工作区策略）。 */
+  automationApprovalPolicy?: 'inherit' | 'deny_high_risk' | null
+  automationAllowedTools?: string[] | null
+  automationAllowedModels?: string[] | null
 }
 
 export interface RunPlanAgentInput {
@@ -268,8 +277,22 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     matched: matchedMemoryEntries,
     budgetChars: resolveMemoryBudgetChars(process.env.WORKING_PLANE_AGENT_MEMORY_MAX_CHARS),
   })
-  const effectiveInstructions =
-    memorySection.text.length > 0 ? `${role.instructions}\n\n${memorySection.text}` : role.instructions
+  // Agent guidance（P1-5）：项目覆盖工作区；注入顺序 基础角色（含 Expert Job）→ guidance → memory。
+  const effectiveGuidance = await getEffectiveAgentGuidance(task?.projectId ?? project?.id ?? null)
+  const guidanceSection = buildAgentGuidancePromptSection(effectiveGuidance)
+  // Automation 能力限制（P1-3）：allowedModels 仅收窄。
+  if (
+    input.automationAllowedModels !== undefined &&
+    input.automationAllowedModels !== null &&
+    input.automationAllowedModels.length > 0 &&
+    !input.automationAllowedModels.includes(role.model)
+  ) {
+    throw new Error(`自动化能力限制：模型 ${role.model} 不在 allowedModels 白名单中`)
+  }
+  const instructionParts = [role.instructions]
+  if (guidanceSection.length > 0) instructionParts.push(guidanceSection)
+  if (memorySection.text.length > 0) instructionParts.push(memorySection.text)
+  const effectiveInstructions = instructionParts.join('\n\n')
   const { resourceId, threadId } = agentMemoryKeys(workspaceId, contextTaskId, role.role)
   const runId = randomUUID()
   const startedAtMs = Date.now()
@@ -376,6 +399,10 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     roleTemplateVersion: effectiveConfig.roleTemplateVersion,
     modelSource: effectiveConfig.modelSource,
     policySnapshot: effectiveConfig.policySnapshot as unknown as Record<string, unknown>,
+    automationId: input.automationId ?? null,
+    guidanceSource: effectiveGuidance.source,
+    guidanceVersion: effectiveGuidance.version,
+    mcpConnectorIds: null,
   })
 
   await emitAgentRunEvent({
@@ -414,10 +441,33 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     const selectedTools: Record<string, (typeof allTools)[keyof typeof allTools]> = {}
     // 无任务卡的直接对话不启用会写回任务协作记录 / 审批的工具，避免产生无归属数据。
     if (task !== null) {
+      const toolAllowlist =
+        input.automationAllowedTools !== undefined &&
+        input.automationAllowedTools !== null &&
+        input.automationAllowedTools.length > 0
+          ? new Set(input.automationAllowedTools)
+          : null
+      const denyHighRisk = input.automationApprovalPolicy === 'deny_high_risk'
       for (const name of role.tools) {
+        if (toolAllowlist !== null && !toolAllowlist.has(name)) continue
+        if (denyHighRisk && APPROVAL_REQUIRED_TOOLS.has(name)) {
+          continue
+        }
         const tool = allTools[name as keyof typeof allTools]
         if (tool !== undefined) selectedTools[name] = tool
       }
+    }
+    // 外部 MCP connectors（P1-5）：管理员白名单 + 只读 / 审批策略过滤；失败不阻断主运行。
+    const connectorRuntime = await createMcpConnectorTools({
+      role: role.role,
+      actorName: role.actorName,
+    }).catch((cause) => ({
+      tools: {} as Record<string, unknown>,
+      connectorIds: [] as string[],
+      errors: [{ connectorId: '*', error: cause instanceof Error ? cause.message : String(cause) }],
+    }))
+    for (const [name, tool] of Object.entries(connectorRuntime.tools)) {
+      ;(selectedTools as Record<string, unknown>)[name] = tool
     }
 
     const instrumentedTools = instrumentToolsWithEvents(
@@ -604,6 +654,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
         memoId: memo?.id ?? null,
         submissionId: submission?.id ?? null,
         reviewId: review?.id ?? null,
+        mcpConnectorIds: connectorRuntime.connectorIds,
       },
       { reason: 'completed' },
     )

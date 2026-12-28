@@ -138,6 +138,16 @@ pnpm site:dev        # site dev server: http://localhost:5180
 - Do not edit `.agentworkingplane/tasks.json` / `proposals.json` directly while the server runs; use GraphQL / MCP or server modules via scripts. Runtime data under `.agentworkingplane/` (except tracked `Stage/` and `Research/` reports) is gitignored.
 - Model keys (`config.yml`, `config.yaml`, legacy `model-config.txt`, `OPENCODE_API_KEY`, `DEEPSEEK_API_KEY`, etc.) are server-side only and must never enter the repository, browser bundle or Agent outputs. `config.yml` / `config.yaml` / `config.local.*` / `model-config*.txt` are gitignored; `config.example.yml` is the safe tracked template with placeholders only.
 
+## Linear P1 capabilities
+
+- Triage queue & rules (`origin / triageState`, accept / decline / duplicate / snooze, rules -> priority / assignee / tags / project / expert).
+- Task relations (`blocking / blocked_by / related / duplicate`) + duplicate merge; project workflow settings (triageEnabled, parent/child auto-complete rules, status display categories).
+- Automations (cron / task_event / webhook -> AgentRun; run history by `automationId`; capabilities whitelist; admin-only).
+- Command palette (`Cmd/Ctrl+K`) + `SearchWorkspace`; `BatchUpdateTasks`.
+- Agent guidance (workspace/project override + version history) and external MCP connectors (admin allowlist/readOnly/approval/audit).
+- `GetInsights`, `ListReviewQueue`; Documents (templates/nesting/versions/comments/share token/context links); Submission `prUrl / commitUrl / branch`.
+- Remote MCP: `POST /mcp` and `POST /readonly/mcp` with Agent Token scope filtering, `readOnly` tokens and `allowedProjectIds` scope. Details: docs/linear-p1.md.
+
 ## Repository layout
 
 ```text

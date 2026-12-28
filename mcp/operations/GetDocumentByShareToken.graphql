@@ -1,0 +1,22 @@
+query GetDocumentByShareToken($token: String!) {
+  documentByShareToken(token: $token) {
+    id
+    scope
+    projectId
+    parentId
+    title
+    body
+    tags
+    visibility
+    visibleUserIds
+    templateId
+    version
+    createdAt
+    updatedAt
+    createdBy
+    updatedBy
+    shareToken
+    uri
+    comments { id authorId authorName body createdAt }
+  }
+}

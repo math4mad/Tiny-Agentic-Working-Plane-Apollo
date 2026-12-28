@@ -1,0 +1,11 @@
+mutation UpdateAgentGuidance($input: UpdateAgentGuidanceInput!) {
+  updateAgentGuidance(input: $input) {
+    scope
+    projectId
+    body
+    version
+    updatedBy
+    updatedAt
+    history { version body updatedBy updatedAt }
+  }
+}

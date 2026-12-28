@@ -32,6 +32,7 @@ export type EntityUriKind =
   | 'expert'
   | 'run'
   | 'memory'
+  | 'document'
 
 export type ActivityUriKind = 'memo' | 'submission' | 'review'
 export const ACTIVITY_URI_KINDS: readonly ActivityUriKind[] = ['memo', 'submission', 'review']
@@ -112,6 +113,11 @@ export function memoryEntityUri(workspaceId: string, id: string): string {
   return `${workspaceUri(workspaceId)}/memory/${enc(id)}`
 }
 
+/** 知识库文档稳定 URI：workingplane://workspace/<workspaceId>/document/<documentId>。 */
+export function documentEntityUri(workspaceId: string, id: string): string {
+  return `${workspaceUri(workspaceId)}/document/${enc(id)}`
+}
+
 /** 由解析结果或参数重建规范 URI（用于规范化）。 */
 export function formatEntityUri(parsed: ParsedEntityUri): string {
   if (parsed.kind === 'workspace') return workspaceUri(parsed.workspaceId)
@@ -144,6 +150,8 @@ export function formatEntityUri(parsed: ParsedEntityUri): string {
       return agentRunEntityUri(parsed.workspaceId, parsed.id)
     case 'memory':
       return memoryEntityUri(parsed.workspaceId, parsed.id)
+    case 'document':
+      return documentEntityUri(parsed.workspaceId, parsed.id)
   }
 }
 
@@ -180,6 +188,7 @@ export function parseWorkingPlaneUri(raw: string): ParsedEntityUri | null {
       'expert',
       'run',
       'memory',
+      'document',
     ]
     if (!(allowed as readonly string[]).includes(kind)) return null
     return { workspaceId, kind: kind as EntityUriKind, id: parts[3] }
@@ -266,6 +275,10 @@ export function toWebPath(raw: string, context: WebPathContext = {}): string | n
     case 'run': {
       if (!projectId) return null
       return projectPath(`?tab=runs&run=${encodeURIComponent(parsed.id)}`)
+    }
+    case 'document': {
+      if (!projectId) return null
+      return projectPath(`?tab=documents&document=${encodeURIComponent(parsed.id)}`)
     }
     case 'expert':
     case 'memory':

@@ -25,6 +25,7 @@ import {
   activityEntityUri,
   areaUri,
   attachmentEntityUri,
+  documentEntityUri,
   expertEntityUri,
   memoryEntityUri,
   normalizeWorkingPlaneUri,
@@ -38,6 +39,7 @@ import {
 import { activitySnapshot, readMemoBody, readReviewBody } from './activity'
 import { readAllMemoryEntries } from './agentMemory'
 import { getAttachmentFile, listAttachments } from './attachments'
+import { listDocuments } from './documents'
 import { readAllExperts } from './experts'
 import { listProposals } from './proposals'
 import { listResearch, readResearchBody } from './research'
@@ -121,7 +123,7 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
     if (link !== null) links.push(link)
   }
 
-  const [tasks, activity, proposals, org, oldResearch, attachments, stages, experts, memories] =
+  const [tasks, activity, proposals, org, oldResearch, attachments, stages, experts, memories, documents] =
     await Promise.all([
       readTasks(),
       activitySnapshot(),
@@ -132,6 +134,7 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
       listStage(),
       readAllExperts(),
       readAllMemoryEntries(),
+      listDocuments(),
     ])
 
   // 1) Tasks：notes 正文引用 + 字段（project / proposal / blockedBy）
@@ -251,6 +254,18 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
       }
     } else if (entry.provenance.sourceTaskId !== null) {
       addField(source, taskEntityUri(workspaceId, entry.provenance.sourceTaskId), 'source')
+    }
+  }
+
+  // 10) 知识库 Documents：正文引用 + 项目字段
+  for (const document of documents) {
+    const source = documentEntityUri(workspaceId, document.id)
+    addContent(source, document.body)
+    if (document.projectId !== null) {
+      addField(source, projectUri(workspaceId, document.projectId), 'attached_to')
+    }
+    if (document.parentId !== null) {
+      addField(source, documentEntityUri(workspaceId, document.parentId), 'attached_to')
     }
   }
 
