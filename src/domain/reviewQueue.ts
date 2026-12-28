@@ -48,6 +48,16 @@ export function isReviewQueueState(value: unknown): value is ReviewQueueState {
   return typeof value === 'string' && (REVIEW_QUEUE_STATES as readonly string[]).includes(value)
 }
 
+/** Review 队列状态筛选的本地持久化 key（按项目隔离，刷新 / 切换页签后保留选择）。 */
+export function reviewQueueFilterStorageKey(projectId: string): string {
+  return `working-plane.review-queue.state-filter.v1:${projectId}`
+}
+
+/** 归一化持久化的状态筛选值：空值或非法值回退为全部（空字符串）。 */
+export function normalizeReviewQueueStateFilter(value: unknown): ReviewQueueState | '' {
+  return isReviewQueueState(value) ? value : ''
+}
+
 /** 从提交记录中提取最新代码关联（prUrl / commitUrl / branch 任一非空）。 */
 export function latestCodeLinks(submissions: readonly Submission[]): ReviewCodeLinks | null {
   const ordered = [...submissions].sort((a, b) => b.createdAt.localeCompare(a.createdAt))

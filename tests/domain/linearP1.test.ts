@@ -26,7 +26,12 @@ import {
   normalizeDocument,
   type Document,
 } from '../../src/domain/document'
-import { deriveReviewQueueItem, latestCodeLinks } from '../../src/domain/reviewQueue'
+import {
+  deriveReviewQueueItem,
+  latestCodeLinks,
+  normalizeReviewQueueStateFilter,
+  reviewQueueFilterStorageKey,
+} from '../../src/domain/reviewQueue'
 import {
   buildAgentGuidancePromptSection,
   resolveEffectiveAgentGuidance,
@@ -339,5 +344,24 @@ describe('Linear P1 domain models', () => {
     expect(connectorToolDenial(connector, 'plan', 'delete_doc')).toBe('connector_read_only')
     expect(connectorToolDenial(connector, 'coding', 'list_docs')).toBe('role_not_allowed')
     expect(connectorToolDenial(connector, 'plan', 'other')).toBe('tool_not_in_allowlist')
+  })
+})
+
+describe('review queue filter persistence helpers', () => {
+  it('normalizes persisted state filters and rejects invalid values', () => {
+    expect(normalizeReviewQueueStateFilter('pending_human')).toBe('pending_human')
+    expect(normalizeReviewQueueStateFilter('approved')).toBe('approved')
+    expect(normalizeReviewQueueStateFilter('')).toBe('')
+    expect(normalizeReviewQueueStateFilter(null)).toBe('')
+    expect(normalizeReviewQueueStateFilter('bogus')).toBe('')
+  })
+
+  it('builds a per-project localStorage key', () => {
+    expect(reviewQueueFilterStorageKey('project-a')).toBe(
+      'working-plane.review-queue.state-filter.v1:project-a',
+    )
+    expect(reviewQueueFilterStorageKey('project-b')).not.toBe(
+      reviewQueueFilterStorageKey('project-a'),
+    )
   })
 })

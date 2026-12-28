@@ -6,6 +6,11 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MarkdownView } from '@/components/MarkdownView'
+import {
+  normalizeReviewQueueStateFilter,
+  reviewQueueFilterStorageKey,
+  type ReviewQueueState,
+} from '@/domain/reviewQueue'
 import { useT } from '@/i18n'
 import { copyToClipboard } from '@/lib/taskLink'
 import {
@@ -988,6 +993,17 @@ const QUEUE_STATE_META: Record<string, { label: string; tone: 'muted' | 'primary
   changes_requested: { label: '需修改', tone: 'danger' },
 }
 
+/** 读取某个项目上次选择的 Review 队列状态筛选。 */
+function readReviewStateFilter(projectId: string): ReviewQueueState | '' {
+  try {
+    return normalizeReviewQueueStateFilter(
+      localStorage.getItem(reviewQueueFilterStorageKey(projectId)),
+    )
+  } catch {
+    return ''
+  }
+}
+
 export function ReviewQueuePanel({
   projectId,
   onOpenTask,
@@ -1000,8 +1016,25 @@ export function ReviewQueuePanel({
 }) {
   const { t, tText } = useT()
   const [items, setItems] = useState<ReviewQueueItem[]>([])
-  const [stateFilter, setStateFilter] = useState<string>('')
+  const [stateFilter, setStateFilter] = useState<ReviewQueueState | ''>(() =>
+    readReviewStateFilter(projectId),
+  )
   const [error, setError] = useState<string | null>(null)
+
+  // 切换项目时读取该项目持久化的筛选；选择变化时写入 localStorage，刷新不丢失。
+  useEffect(() => {
+    setStateFilter(readReviewStateFilter(projectId))
+  }, [projectId])
+
+  const changeStateFilter = (value: string): void => {
+    const next = normalizeReviewQueueStateFilter(value)
+    setStateFilter(next)
+    try {
+      localStorage.setItem(reviewQueueFilterStorageKey(projectId), next)
+    } catch {
+      // 本地存储不可用时仅当前会话生效。
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -1024,7 +1057,7 @@ export function ReviewQueuePanel({
         <div className="flex items-center gap-1.5">
           <select
             value={stateFilter}
-            onChange={(e) => setStateFilter(e.target.value)}
+            onChange={(e) => changeStateFilter(e.target.value)}
             className="h-7 rounded-md border border-border bg-background px-2 text-[11.5px]"
           >
             <option value="">{t('全部状态')}</option>

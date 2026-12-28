@@ -98,7 +98,7 @@
 
 - **Submission 字段**（兼容旧数据，缺省为 null）：`prUrl` / `commitUrl`（仅允许 http/https，≤500 字符）、`branch`（≤120，`[A-Za-z0-9._/-]`）；GraphQL 入参 / 输出、MCP `CreateSubmission` 同步；任务协作区展示 PR / commit / branch 链接与标签；`SubmissionDialog` 支持填写。
 - **Review 队列**：`reviewQueue(filter: { state, projectId })` / MCP `ListReviewQueue`；派生状态 `pending_human` / `agent_reviewing` / `approved` / `changes_requested`（复用 `status=review`、`reviewStatus`、Activity 与运行中的 reviewer run）；返回最新提交、代码关联、评论数、最近评论与活跃 run；按当前主体可见性过滤。
-- **UI**：项目页签 `+ → Review 队列`（状态筛选、打开任务、PR / commit / branch 链接）。
+- **UI**：项目页签 `+ → Review 队列`（状态筛选、打开任务并在右侧展示任务详情、PR / commit / branch 链接；筛选值按项目持久化到 localStorage，刷新不丢失；任务状态 / 验收结果变化时队列自动刷新）。
 
 ## 10. 验证
 
