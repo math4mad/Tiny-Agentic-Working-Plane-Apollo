@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { MarkdownView } from '@/components/MarkdownView'
 import { useT } from '@/i18n'
 import { copyToClipboard } from '@/lib/taskLink'
 import {
@@ -647,6 +648,29 @@ export function InsightsPanel({ projectId }: { projectId: string }) {
 
 /* ------------------------------- Documents ------------------------------- */
 
+type DocumentViewMode = 'edit' | 'render' | 'split'
+
+const DOCUMENT_VIEW_MODE_KEY = 'working-plane.documents.view-mode.v1'
+
+/** 读取上次保存的文档视图模式（默认编辑）。 */
+function readDocumentViewMode(): DocumentViewMode {
+  try {
+    const raw = localStorage.getItem(DOCUMENT_VIEW_MODE_KEY)
+    return raw === 'render' || raw === 'split' ? raw : 'edit'
+  } catch {
+    return 'edit'
+  }
+}
+
+/** 文档视图模式切换按钮样式。 */
+function documentViewTabClass(active: boolean): string {
+  return `rounded px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+    active
+      ? 'bg-background text-foreground shadow-sm'
+      : 'text-muted-foreground hover:text-foreground'
+  }`
+}
+
 export function DocumentsPanel({ projectId }: { projectId: string }) {
   const { t } = useT()
   const [documents, setDocuments] = useState<DocumentItem[]>([])
@@ -662,6 +686,16 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [showVersions, setShowVersions] = useState(false)
+  /** 文档正文视图：编辑原文 / Markdown 渲染 / 编辑+渲染分屏。 */
+  const [viewMode, setViewMode] = useState<DocumentViewMode>(readDocumentViewMode)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DOCUMENT_VIEW_MODE_KEY, viewMode)
+    } catch {
+      // 本地存储不可用时仅在当前会话生效。
+    }
+  }, [viewMode])
 
   const load = useCallback(async () => {
     try {
@@ -825,12 +859,74 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
                 </Button>
               </div>
               <Input value={tagsText} onChange={(e) => setTagsText(e.target.value)} placeholder={t('标签（逗号分隔）')} className="h-8 text-[12px]" />
-              <textarea
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                rows={14}
-                className="w-full rounded-lg border border-border bg-background p-3 font-mono text-[12px] leading-relaxed"
-              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-muted-foreground">
+                  {viewMode === 'edit'
+                    ? t('原文')
+                    : viewMode === 'render'
+                      ? t('渲染')
+                      : t('分屏')}
+                </span>
+                <div
+                  role="group"
+                  aria-label={t('文档视图')}
+                  className="flex items-center gap-0.5 rounded-md border border-border/70 bg-muted/40 p-0.5"
+                >
+                  <button
+                    type="button"
+                    title={t('编辑')}
+                    aria-pressed={viewMode === 'edit'}
+                    onClick={() => setViewMode('edit')}
+                    className={documentViewTabClass(viewMode === 'edit')}
+                  >
+                    {t('编辑')}
+                  </button>
+                  <button
+                    type="button"
+                    title={t('渲染')}
+                    aria-pressed={viewMode === 'render'}
+                    onClick={() => setViewMode('render')}
+                    className={documentViewTabClass(viewMode === 'render')}
+                  >
+                    {t('渲染')}
+                  </button>
+                  <button
+                    type="button"
+                    title={t('分屏')}
+                    aria-pressed={viewMode === 'split'}
+                    onClick={() => setViewMode('split')}
+                    className={documentViewTabClass(viewMode === 'split')}
+                  >
+                    {t('分屏')}
+                  </button>
+                </div>
+              </div>
+              {viewMode === 'edit' ? (
+                <textarea
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  rows={14}
+                  aria-label={t('文档正文')}
+                  className="w-full rounded-lg border border-border bg-background p-3 font-mono text-[12px] leading-relaxed"
+                />
+              ) : viewMode === 'render' ? (
+                <div className="min-h-[360px] rounded-lg border border-border bg-background p-4">
+                  <MarkdownView markdown={body} />
+                </div>
+              ) : (
+                <div className="grid gap-2 lg:grid-cols-2">
+                  <textarea
+                    value={body}
+                    onChange={(e) => setBody(e.target.value)}
+                    rows={14}
+                    aria-label={t('文档正文')}
+                    className="min-h-[360px] w-full rounded-lg border border-border bg-background p-3 font-mono text-[12px] leading-relaxed"
+                  />
+                  <div className="min-h-[360px] overflow-auto rounded-lg border border-border bg-background p-4">
+                    <MarkdownView markdown={body} />
+                  </div>
+                </div>
+              )}
               {showVersions && (
                 <div className="rounded-lg border border-border/60 bg-muted/20 p-2 text-[11.5px]">
                   <p className="mb-1 font-medium">{t('版本历史')}</p>
