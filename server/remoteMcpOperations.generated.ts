@@ -400,6 +400,18 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ProjectMilestones($projectId: ID!) {\n  projectMilestones(projectId: $projectId) {\n    id\n    projectId\n    title\n    description\n    targetDate\n    order\n    createdAt\n    updatedAt\n    version\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
   },
   {
+    "name": "RagSearch",
+    "source": "query RagSearch($query: String!, $mode: String, $limit: Int) {\n  ragSearch(query: $query, mode: $mode, limit: $limit) {\n    query\n    answer\n    mode\n    usedLightRag\n    fallbackReason\n    responseTimeMs\n    citations {\n      referenceId\n      uri\n      kind\n      id\n      title\n      snippet\n      projectId\n    }\n  }\n}"
+  },
+  {
+    "name": "RagStatus",
+    "source": "query RagStatus {\n  ragStatus {\n    enabled\n    available\n    reason\n    baseUrl\n    lastSyncAt\n    total\n    indexed\n    pending\n    failed\n    entries {\n      sourceUri\n      kind\n      sourceId\n      projectId\n      title\n      fileSource\n      status\n      error\n      lightragDocId\n      trackId\n      indexedAt\n      updatedAt\n    }\n  }\n}"
+  },
+  {
+    "name": "RagSync",
+    "source": "mutation RagSync($force: Boolean) {\n  ragSync(force: $force) {\n    total\n    indexed\n    queued\n    failed\n    removed\n    unchanged\n    lastSyncAt\n  }\n}"
+  },
+  {
     "name": "ReadMemoBody",
     "source": "query ReadMemoBody($id: ID!) {\n  memoBody(id: $id)\n}"
   },

@@ -148,6 +148,7 @@ import {
   listReferences,
   updateReference,
 } from '../references'
+import { getRagStatus, searchRag, syncRagIndex } from '../rag'
 import {
   createRetroEntry,
   deleteRetroEntry,
@@ -2395,6 +2396,31 @@ export const resolvers = {
     documentTemplates: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
       return DOCUMENT_TEMPLATES
+    },
+    // —— RAG 知识检索（LightRAG）——
+    ragStatus: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      try {
+        return await getRagStatus()
+      } catch (cause) {
+        throw toGraphQLError(cause, 'INTERNAL_SERVER_ERROR')
+      }
+    },
+    ragSearch: async (
+      _parent: unknown,
+      args: { query: string; mode?: string | null; limit?: number | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      try {
+        return await searchRag(args.query, {
+          mode: args.mode ?? null,
+          limit: args.limit ?? null,
+          allowedProjectIds: context.agent?.allowedProjectIds ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
   },
   Mutation: {
@@ -5066,6 +5092,33 @@ export const resolvers = {
         workspaceId: context.workspaceId,
       })
       return doc
+    },
+    // —— RAG 知识检索（LightRAG）——
+    ragSync: async (
+      _parent: unknown,
+      args: { force?: boolean | null },
+      context: GraphQLContext,
+    ) => {
+      // Human 仅工作区所有者 / 管理员可触发（会调用外部 LLM 产生成本）；Agent Token 需 WORKSPACE_WRITE。
+      if (context.user !== null) {
+        await requireWorkspaceManager(context)
+      } else {
+        requirePrincipal(context, 'WORKSPACE_WRITE')
+      }
+      try {
+        const result = await syncRagIndex({ force: args.force === true })
+        await appendAuditEvent({
+          actor: auditActorFromContext(context),
+          action: 'rag.synced',
+          targetType: 'rag',
+          targetId: context.workspaceId,
+          workspaceId: context.workspaceId,
+          detail: `total=${result.total}; queued=${result.queued}; removed=${result.removed}; force=${args.force === true}`,
+        })
+        return result
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
   },
   Subscription: {

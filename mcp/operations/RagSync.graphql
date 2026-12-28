@@ -1,0 +1,11 @@
+mutation RagSync($force: Boolean) {
+  ragSync(force: $force) {
+    total
+    indexed
+    queued
+    failed
+    removed
+    unchanged
+    lastSyncAt
+  }
+}

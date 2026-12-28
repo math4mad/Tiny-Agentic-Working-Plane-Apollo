@@ -89,6 +89,9 @@ const InsightsPanel = lazy(() =>
 const DocumentsPanel = lazy(() =>
   import('@/components/project/LinearPanels').then((module) => ({ default: module.DocumentsPanel })),
 )
+const RagPanel = lazy(() =>
+  import('@/components/project/RagPanel').then((module) => ({ default: module.RagPanel })),
+)
 const ReviewQueuePanel = lazy(() =>
   import('@/components/project/LinearPanels').then((module) => ({ default: module.ReviewQueuePanel })),
 )
@@ -626,6 +629,8 @@ export function ProjectPage() {
               <InsightsPanel projectId={projectId} />
             ) : tab === 'documents' ? (
               <DocumentsPanel projectId={projectId} />
+            ) : tab === 'rag' ? (
+              <RagPanel projectId={projectId} />
             ) : tab === 'review' ? (
               <ReviewQueuePanel projectId={projectId} onOpenTask={openTask} refreshKey={reviewQueueRefreshKey} />
             ) : tab === 'attachments' ? (

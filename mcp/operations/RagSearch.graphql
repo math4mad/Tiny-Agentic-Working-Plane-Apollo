@@ -1,0 +1,19 @@
+query RagSearch($query: String!, $mode: String, $limit: Int) {
+  ragSearch(query: $query, mode: $mode, limit: $limit) {
+    query
+    answer
+    mode
+    usedLightRag
+    fallbackReason
+    responseTimeMs
+    citations {
+      referenceId
+      uri
+      kind
+      id
+      title
+      snippet
+      projectId
+    }
+  }
+}

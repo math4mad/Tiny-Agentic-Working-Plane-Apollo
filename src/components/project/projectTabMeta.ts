@@ -12,6 +12,7 @@ import {
   FileText,
   FolderOpen,
   Inbox,
+  BrainCircuit,
   Workflow,
   GitCommitHorizontal,
   Layers,
@@ -167,6 +168,12 @@ export const PROJECT_TAB_DEFS: ReadonlyArray<ProjectTabDef> = [
     label: '文档',
     hint: '项目知识库：模板、嵌套、版本历史、评论与分享链接',
     icon: FileText,
+  },
+  {
+    id: 'rag',
+    label: '知识检索',
+    hint: 'RAG（LightRAG）：同步工作区共享知识，语义检索并溯源引用',
+    icon: BrainCircuit,
   },
   {
     id: 'review',

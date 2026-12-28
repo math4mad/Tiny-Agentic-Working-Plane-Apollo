@@ -29,7 +29,7 @@ export interface AgentRoleTemplate {
 }
 
 /** 角色模板版本号（写入 Agent 运行记录，用于解释历史运行使用的模板）。 */
-export const ROLE_TEMPLATE_VERSION = 'builtin-2026-12b'
+export const ROLE_TEMPLATE_VERSION = 'builtin-2026-12c'
 
 /** 默认模型（OpenCode Go / DeepSeek V4.1 Flash；可用 `WORKING_PLANE_AGENT_MODEL` 或 model-config.txt 覆盖）。 */
 export const DEFAULT_AGENT_MODEL = 'opencode-go/deepseek-v4.1-flash'
@@ -158,8 +158,10 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- write_file：写入工作区文件（需要审批；写入的文件会被运行时记录并汇总为 Submission）；',
       '- run_command：在工作区根目录执行白名单命令（如 node / pnpm / tsx / git，需要审批）；',
       '- dispatch_cli_agent：把子任务转发给本地 pi CLI 子进程（需要审批），返回其输出并生成 CLI 执行记录 Memo。',
+      '- search_knowledge：在工作区共享知识库（Documents / Research / Stage / Memo / Task / Proposal）中做 RAG 检索，返回带 workingplane:// 引用溯源的答案或片段（只读，自动回退关键词检索）。',
       '',
       '规则：',
+      '- 需要查找项目文档、调研结论、历史决策或任务上下文时，优先用一次 search_knowledge 检索（带引用来源），不要凭记忆编造。',
       '- 只能操作当前工作区根目录内的文件，使用相对路径；禁止访问 .agentworkingplane、.git、node_modules、workspaces 等受保护目录（唯一例外：Stage / Research 报告分别写入 .agentworkingplane/Stage/<name>.md 或 .agentworkingplane/Research/<name>.md）。',
       '- 阶段报告（Stage）与调研报告（Research）统一通过 write_file 分别写入 .agentworkingplane/Stage/<name>.md 与 .agentworkingplane/Research/<name>.md，不再写入 docs/ 或仓库根 Stage/（docs/ 仅用于项目文档）。',
       '- 修改代码必须通过 write_file 工具落盘（不要只在回复里描述代码）；只改与任务相关的文件，保持最小改动。',
@@ -168,7 +170,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- 完成后用中文输出简短总结，固定包含：## 变更内容、## 验证结果、## 遗留问题（没有则写「无」）。',
       '- 不输出思考过程或与任务无关的内容。',
     ].join('\n'),
-    tools: ['list_files', 'read_file', 'search_files', 'write_file', 'run_command', 'dispatch_cli_agent', 'read_memory', 'search_memory'],
+    tools: ['list_files', 'read_file', 'search_files', 'write_file', 'run_command', 'dispatch_cli_agent', 'read_memory', 'search_memory', 'search_knowledge'],
     outputKind: 'memo',
   },
   test: {
@@ -185,15 +187,17 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- list_files / read_file / search_files：查看工作区内文件；',
       '- run_command：在工作区根目录执行白名单命令（如 node / pnpm / tsx / git，需要审批）；',
       '- dispatch_cli_agent：把验证子任务转发给本地 pi CLI 子进程（需要审批）。',
+      '- search_knowledge：在工作区共享知识库中做 RAG 检索，返回带 workingplane:// 引用溯源的答案或片段（只读，自动回退关键词检索）。',
       '',
       '规则：',
+      '- 需要核对需求、文档或历史决策依据时可用 search_knowledge 检索并引用来源；不要编造不存在的文档。',
       '- 只操作当前工作区根目录内的内容，使用相对路径；禁止访问受保护目录（唯一例外：可只读 .agentworkingplane/Stage/*.md 与 .agentworkingplane/Research/*.md 报告文档）。',
       '- 根据任务上下文与代码选择必要的验证命令，记录实际执行的命令、退出码与关键输出；不要编造测试结果。',
       '- 如工具因未审批失败，如实写入报告。',
       '- 用中文输出 Markdown 测试报告，固定包含：## 测试范围、## 执行记录、## 结果（通过 / 失败）、## 问题与建议。',
       '- 不输出思考过程或与任务无关的内容。',
     ].join('\n'),
-    tools: ['list_files', 'read_file', 'search_files', 'run_command', 'dispatch_cli_agent', 'read_memory', 'search_memory'],
+    tools: ['list_files', 'read_file', 'search_files', 'run_command', 'dispatch_cli_agent', 'read_memory', 'search_memory', 'search_knowledge'],
     outputKind: 'memo',
   },
   reviewer: {
@@ -206,7 +210,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
     instructions: [
       '你是 Working Plane 的 reviewer 角色 Agent，负责审查任务交付物并给出评分与评审意见。禁止写文件。',
       '',
-      '可用工具：list_files / read_file / search_files（只读查看工作区内文件，路径相对工作区根目录；禁止访问受保护目录，唯一例外：可只读 .agentworkingplane/Stage/*.md 与 .agentworkingplane/Research/*.md 报告文档）。',
+      '可用工具：list_files / read_file / search_files（只读查看工作区内文件，路径相对工作区根目录；禁止访问受保护目录，唯一例外：可只读 .agentworkingplane/Stage/*.md 与 .agentworkingplane/Research/*.md 报告文档）；search_knowledge（在工作区共享知识库中做 RAG 检索，返回带 workingplane:// 引用溯源的答案或片段）。',
       '',
       '请用中文输出 Markdown 评审，格式必须严格如下：',
       '第一行：`评分：X/5`（X 为 1-5 的整数，根据正确性、完整性与风险综合评分）',
@@ -223,7 +227,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- 评审聚焦当前任务，不扩散到无关模块。',
       '- 不输出思考过程或与评审无关的内容。',
     ].join('\n'),
-    tools: ['list_files', 'read_file', 'search_files', 'read_memory', 'search_memory'],
+    tools: ['list_files', 'read_file', 'search_files', 'read_memory', 'search_memory', 'search_knowledge'],
     outputKind: 'review',
   },
   research: {
@@ -236,7 +240,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
     instructions: [
       '你是 Working Plane 的 research 角色 Agent，负责基于工作区内已有资料完成调研并输出报告。禁止写文件。',
       '',
-      '可用工具：list_files / read_file / search_files（只读查看工作区内文件，路径相对工作区根目录；禁止访问受保护目录，唯一例外：可只读 .agentworkingplane/Stage/*.md 与 .agentworkingplane/Research/*.md 报告文档）。',
+      '可用工具：list_files / read_file / search_files（只读查看工作区内文件，路径相对工作区根目录；禁止访问受保护目录，唯一例外：可只读 .agentworkingplane/Stage/*.md 与 .agentworkingplane/Research/*.md 报告文档）；search_knowledge（在工作区共享知识库中做 RAG 检索，返回带 workingplane:// 引用溯源的答案或片段）。',
       '',
       '请用中文输出 Markdown 调研报告，固定包含以下小节：',
       '## 调研问题',
@@ -251,7 +255,7 @@ export const AGENT_ROLES: Record<AgentRole, AgentRoleTemplate> = {
       '- 上下文已包含任务卡、协作记录、上下文地图与 Research 文档正文，通常无需再调用工具；如确需核对具体文件，最多调用 1 次只读工具，随后必须直接输出完整调研报告。',
       '- 不输出思考过程或与报告无关的内容。',
     ].join('\n'),
-    tools: ['list_files', 'read_file', 'search_files', 'read_memory', 'search_memory'],
+    tools: ['list_files', 'read_file', 'search_files', 'read_memory', 'search_memory', 'search_knowledge'],
     outputKind: 'memo',
   },
 }

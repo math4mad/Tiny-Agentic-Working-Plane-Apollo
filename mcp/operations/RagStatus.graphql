@@ -1,0 +1,27 @@
+query RagStatus {
+  ragStatus {
+    enabled
+    available
+    reason
+    baseUrl
+    lastSyncAt
+    total
+    indexed
+    pending
+    failed
+    entries {
+      sourceUri
+      kind
+      sourceId
+      projectId
+      title
+      fileSource
+      status
+      error
+      lightragDocId
+      trackId
+      indexedAt
+      updatedAt
+    }
+  }
+}

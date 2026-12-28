@@ -2575,6 +2575,69 @@ export const typeDefs = /* GraphQL */ `
     expectedVersion: Int
   }
 
+  # —— RAG 知识检索（LightRAG）——
+
+  """RAG 引用：回答依据 + 可追溯的 workingplane:// 来源 URI。"""
+  type RagCitation {
+    referenceId: String!
+    uri: String!
+    kind: String!
+    id: String!
+    title: String!
+    snippet: String
+    projectId: ID
+  }
+
+  type RagSearchResult {
+    query: String!
+    answer: String!
+    citations: [RagCitation!]!
+    mode: String!
+    """是否实际使用了 LightRAG；false 表示回退到本地关键词检索。"""
+    usedLightRag: Boolean!
+    fallbackReason: String
+    responseTimeMs: Int
+  }
+
+  """RAG 索引登记项（工作区共享知识源 → LightRAG 文件映射）。"""
+  type RagIndexEntry {
+    sourceUri: String!
+    kind: String!
+    sourceId: String!
+    projectId: ID
+    title: String!
+    fileSource: String!
+    status: String!
+    error: String
+    lightragDocId: ID
+    trackId: String
+    indexedAt: String
+    updatedAt: String!
+  }
+
+  type RagStatus {
+    enabled: Boolean!
+    available: Boolean!
+    reason: String
+    baseUrl: String
+    lastSyncAt: String
+    total: Int!
+    indexed: Int!
+    pending: Int!
+    failed: Int!
+    entries: [RagIndexEntry!]!
+  }
+
+  type RagSyncResult {
+    total: Int!
+    indexed: Int!
+    queued: Int!
+    failed: Int!
+    removed: Int!
+    unchanged: Int!
+    lastSyncAt: String!
+  }
+
   # —— Linear P1：Review 队列 ——
 
   enum ReviewQueueState {
@@ -2795,6 +2858,10 @@ export const typeDefs = /* GraphQL */ `
     documentVersions(documentId: ID!): [DocumentVersion!]!
     """内置文档模板。"""
     documentTemplates: [DocumentTemplate!]!
+    """RAG 知识检索状态与索引构成（LightRAG 健康检查 + 工作区共享知识源索引统计；需 TASKS_READ）。"""
+    ragStatus: RagStatus!
+    """RAG 知识检索：优先 LightRAG（默认 mix 模式），不可用时回退本地关键词检索；引用映射回 workingplane:// URI（需 TASKS_READ）。"""
+    ragSearch(query: String!, mode: String, limit: Int): RagSearchResult!
   }
 
   type Mutation {
@@ -3004,5 +3071,7 @@ export const typeDefs = /* GraphQL */ `
     addDocumentComment(documentId: ID!, body: String!): Document!
     """轮换文档分享 token（旧分享链接立即失效）。"""
     rotateDocumentShareToken(id: ID!): Document!
+    """同步工作区共享知识源到 LightRAG 索引（增量；force=true 时重建；仅工作区所有者/管理员或 WORKSPACE_WRITE Agent Token）。"""
+    ragSync(force: Boolean = false): RagSyncResult!
   }
 `

@@ -27,6 +27,7 @@ export const PROJECT_TAB_IDS = [
   'automations',
   'insights',
   'documents',
+  'rag',
   'review',
 ] as const
 

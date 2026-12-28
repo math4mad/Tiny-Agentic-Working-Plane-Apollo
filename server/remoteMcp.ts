@@ -79,6 +79,8 @@ const TASK_READ_TOOLS = new Set([
   'ListReviewQueue',
   'ListTriageQueue',
   'TaskRelations',
+  'RagStatus',
+  'RagSearch',
 ])
 const ACTIVITY_READ_TOOLS = new Set([
   'GetActivity',
@@ -183,6 +185,7 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'DeleteDocument',
   'AddDocumentComment',
   'RotateDocumentShareToken',
+  'RagSync',
 ])
 
 /** 返回某操作需要的 scope 列表（基于 resolver 权限约定）。 */

@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { createTool } from '@mastra/core/tools'
 import { z } from 'zod'
 import { createMemo } from '../activity'
+import { formatRagSearchForTool, searchRag } from '../rag'
 import {
   filterMemoryEntries,
   searchMemoryEntries,
@@ -165,6 +166,24 @@ export function createAgentTools(ctx: AgentToolContext) {
     },
   })
 
+  const searchKnowledge = createTool({
+    id: 'search_knowledge',
+    description:
+      '在工作区共享知识库（Documents / Research / Stage / Memo / Task / Proposal）中做 RAG 检索，返回回答与可追溯的 workingplane:// 引用。优先使用 LightRAG（默认 mix 模式），服务不可用时自动回退本地关键词检索。',
+    inputSchema: z.object({
+      query: z.string().min(1).describe('检索问题或关键词（中文 / 英文）'),
+      mode: z
+        .enum(['mix', 'local', 'global', 'hybrid', 'naive'])
+        .optional()
+        .describe('LightRAG 检索模式，默认 mix（知识图谱 + 向量）'),
+      limit: z.number().int().min(1).max(20).optional().describe('最多返回的引用数量，默认 6'),
+    }),
+    execute: async ({ query, mode, limit }) => {
+      const result = await searchRag(query, { mode: mode ?? null, limit: limit ?? 6 })
+      return formatRagSearchForTool(result)
+    },
+  })
+
   const writeFile = createTool({
     id: 'write_file',
     description:
@@ -302,6 +321,7 @@ export function createAgentTools(ctx: AgentToolContext) {
     search_files: searchFiles,
     read_memory: readMemory,
     search_memory: searchMemory,
+    search_knowledge: searchKnowledge,
     write_file: writeFile,
     run_command: runCommand,
     dispatch_cli_agent: dispatchCliAgent,
