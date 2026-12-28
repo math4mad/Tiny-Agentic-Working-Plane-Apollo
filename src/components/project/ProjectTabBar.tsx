@@ -300,9 +300,10 @@ export function ProjectTabBar({
           <div
             role="dialog"
             aria-label={t('添加视图')}
+            style={{ maxHeight: 'min(30rem, calc(100vh - 10rem))' }}
             className="absolute top-full right-0 z-40 mt-1 flex w-[min(32rem,calc(100vw-3rem))] overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl"
           >
-            <div className="w-44 shrink-0 border-r border-border/70 bg-muted/20 p-2">
+            <div className="min-h-0 w-44 shrink-0 overflow-y-auto border-r border-border/70 bg-muted/20 p-2">
               <p className="px-2 pt-1 pb-1.5 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground/75 uppercase">
                 {t('视图')}
               </p>
@@ -338,7 +339,7 @@ export function ProjectTabBar({
               )}
             </div>
 
-            <div className="flex min-w-0 flex-1 flex-col p-4">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-4">
               {selected !== null ? (
                 <>
                   <div className="flex items-center gap-2">
