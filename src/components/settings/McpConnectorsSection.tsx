@@ -36,9 +36,9 @@ export function McpConnectorsSection() {
       setConnectors(await fetchMcpConnectors())
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '加载失败')
+      setError(cause instanceof Error ? cause.message : t('加载失败'))
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     void load()
@@ -64,7 +64,7 @@ export function McpConnectorsSection() {
       setAllowedRoles('')
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '创建失败')
+      setError(cause instanceof Error ? cause.message : t('创建失败'))
     } finally {
       setBusy(false)
     }
@@ -80,7 +80,7 @@ export function McpConnectorsSection() {
       })
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '更新失败')
+      setError(cause instanceof Error ? cause.message : t('更新失败'))
     } finally {
       setBusy(false)
     }
@@ -93,7 +93,7 @@ export function McpConnectorsSection() {
       setProbe({ id: connector.id, result })
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '探测失败')
+      setError(cause instanceof Error ? cause.message : t('探测失败'))
     } finally {
       setBusy(false)
     }

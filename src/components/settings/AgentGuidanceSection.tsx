@@ -31,9 +31,9 @@ export function AgentGuidanceSection() {
       setBody((scope === 'project' ? next.project?.body : next.workspace?.body) ?? '')
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '加载失败')
+      setError(cause instanceof Error ? cause.message : t('加载失败'))
     }
-  }, [projectId, scope])
+  }, [projectId, scope, t])
 
   useEffect(() => {
     if (scope === 'project' && projectId.length === 0) return
@@ -55,7 +55,7 @@ export function AgentGuidanceSection() {
       setStatus(t('已保存'))
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '保存失败')
+      setError(cause instanceof Error ? cause.message : t('保存失败'))
     } finally {
       setBusy(false)
     }

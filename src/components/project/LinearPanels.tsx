@@ -118,9 +118,9 @@ export function TriagePanel({ projectId }: { projectId: string }) {
       setSettings(s)
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '加载失败')
+      setError(cause instanceof Error ? cause.message : t('加载失败'))
     }
-  }, [projectId])
+  }, [projectId, t])
 
   useEffect(() => {
     void load()
@@ -132,7 +132,7 @@ export function TriagePanel({ projectId }: { projectId: string }) {
       await fn()
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '操作失败')
+      setError(cause instanceof Error ? cause.message : t('操作失败'))
     } finally {
       setBusy(false)
     }
@@ -256,7 +256,7 @@ export function TriagePanel({ projectId }: { projectId: string }) {
         <div className="mb-3 flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
             {t('规则名称')}
-            <Input value={ruleName} onChange={(e) => setRuleName(e.target.value)} placeholder="例如：Bug 高优" className="h-8 w-44 text-[12px]" />
+            <Input value={ruleName} onChange={(e) => setRuleName(e.target.value)} placeholder={t('例如：Bug 高优')} className="h-8 w-44 text-[12px]" />
           </label>
           <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
             {t('关键词（可选）')}
@@ -334,9 +334,9 @@ export function AutomationsPanel({ projectId }: { projectId: string }) {
       setItems(await fetchAutomations())
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '加载失败')
+      setError(cause instanceof Error ? cause.message : t('加载失败'))
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     void load()
@@ -372,7 +372,7 @@ export function AutomationsPanel({ projectId }: { projectId: string }) {
       setSecret('')
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '创建失败')
+      setError(cause instanceof Error ? cause.message : t('创建失败'))
     } finally {
       setBusy(false)
     }
@@ -384,7 +384,7 @@ export function AutomationsPanel({ projectId }: { projectId: string }) {
       await updateAutomation({ id: item.id, enabled: !item.enabled, expectedVersion: item.version })
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '更新失败')
+      setError(cause instanceof Error ? cause.message : t('更新失败'))
     } finally {
       setBusy(false)
     }
@@ -397,7 +397,7 @@ export function AutomationsPanel({ projectId }: { projectId: string }) {
       setSelectedId(item.id)
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '运行失败')
+      setError(cause instanceof Error ? cause.message : t('运行失败'))
     } finally {
       setBusy(false)
     }
@@ -560,9 +560,9 @@ export function InsightsPanel({ projectId }: { projectId: string }) {
       setData(await fetchInsights(projectId))
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '加载失败')
+      setError(cause instanceof Error ? cause.message : t('加载失败'))
     }
-  }, [projectId])
+  }, [projectId, t])
 
   useEffect(() => {
     void load()
@@ -630,7 +630,7 @@ export function InsightsPanel({ projectId }: { projectId: string }) {
                   {data.byDelegate.map((item) => (
                     <li key={item.key} className="flex items-center gap-2">
                       <Badge tone={item.kind === 'unassigned' ? 'muted' : 'primary'}>{item.kind}</Badge>
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{tText(item.label)}</span>
                       <span className="ml-auto text-muted-foreground tabular-nums">
                         {item.completed}/{item.count} · in progress {item.inProgress}
                       </span>
@@ -672,7 +672,7 @@ function documentViewTabClass(active: boolean): string {
 }
 
 export function DocumentsPanel({ projectId }: { projectId: string }) {
-  const { t } = useT()
+  const { t, tText } = useT()
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [templates, setTemplates] = useState<DocumentTemplate[]>([])
   const [versions, setVersions] = useState<DocumentVersion[]>([])
@@ -703,9 +703,9 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
       setDocuments(docs)
       setTemplates(tpls)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '加载失败')
+      setError(cause instanceof Error ? cause.message : t('加载失败'))
     }
-  }, [projectId])
+  }, [projectId, t])
 
   useEffect(() => {
     void load()
@@ -734,7 +734,7 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
       await load()
       selectDoc(doc)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '创建失败')
+      setError(cause instanceof Error ? cause.message : t('创建失败'))
     } finally {
       setBusy(false)
     }
@@ -754,7 +754,7 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
       setSelected(updated)
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '保存失败')
+      setError(cause instanceof Error ? cause.message : t('保存失败'))
     } finally {
       setBusy(false)
     }
@@ -775,7 +775,7 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
               <Input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder={t('文档标题')} className="h-8 text-[12px]" />
               <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} className="h-8 rounded-md border border-border bg-background px-2 text-[12px]">
                 {templates.map((tpl) => (
-                  <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
+                  <option key={tpl.id} value={tpl.id}>{tText(tpl.name)}</option>
                 ))}
               </select>
               <Button size="xs" disabled={busy || newTitle.trim().length === 0} onClick={() => void create()}>{t('创建')}</Button>
@@ -1005,9 +1005,9 @@ export function ReviewQueuePanel({
       setItems(await fetchReviewQueue({ projectId, state: stateFilter || null }))
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '加载失败')
+      setError(cause instanceof Error ? cause.message : t('加载失败'))
     }
-  }, [projectId, stateFilter])
+  }, [projectId, stateFilter, t])
 
   useEffect(() => {
     void load()
