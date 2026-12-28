@@ -127,13 +127,22 @@ export function TaskViewBar({
 
   useEffect(() => {
     refreshSavedViews()
+    const onChange = (): void => refreshSavedViews()
+    window.addEventListener('working-plane:saved-views-changed', onChange)
+    return () => window.removeEventListener('working-plane:saved-views-changed', onChange)
   }, [refreshSavedViews])
 
+  const clearSelected = (): void => {
+    if (selectedViewId.length > 0) setSelectedViewId('')
+  }
+
   const update = (patch: Partial<TaskViewQueryState>): void => {
+    clearSelected()
     onChange(normalizeTaskViewState({ ...state, ...patch }))
   }
 
   const updateFilters = (patch: Partial<TaskViewQueryState['filters']>): void => {
+    clearSelected()
     onChange(normalizeTaskViewState({ ...state, filters: { ...state.filters, ...patch } }))
   }
 
@@ -173,6 +182,7 @@ export function TaskViewBar({
       setSaveName('')
       setSaveShared(false)
       setShowSave(false)
+      window.dispatchEvent(new Event('working-plane:saved-views-changed'))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tText('保存视图失败'))
     } finally {
@@ -188,6 +198,7 @@ export function TaskViewBar({
       await deleteSavedView(selectedViewId)
       setSavedViews((current) => current.filter((view) => view.id !== selectedViewId))
       setSelectedViewId('')
+      window.dispatchEvent(new Event('working-plane:saved-views-changed'))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tText('删除视图失败'))
     } finally {
@@ -264,15 +275,19 @@ export function TaskViewBar({
         >
           {state.sortDirection === 'asc' ? tText('升序 ↑') : tText('降序 ↓')}
         </button>
-        <button
-          type="button"
-          onClick={() => update({ layout: (state.layout === 'list' ? 'board' : 'list') as SavedViewLayout })}
-          className={SELECT_CLASS}
-          title={tText('布局')}
-          aria-label={tText('布局')}
-        >
-          {state.layout === 'board' ? tText('看板') : tText('列表')}
-        </button>
+        {projectId !== undefined && projectId !== null && projectId.length > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              update({ layout: (state.layout === 'list' ? 'board' : 'list') as SavedViewLayout })
+            }
+            className={SELECT_CLASS}
+            title={tText('布局')}
+            aria-label={tText('布局')}
+          >
+            {state.layout === 'board' ? tText('看板') : tText('列表')}
+          </button>
+        )}
 
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <select

@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { InboxNavLink } from '@/components/InboxNavLink'
+import { SavedViewsNav } from '@/components/SavedViewsNav'
 import { UserMenu } from '@/components/UserMenu'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { WorkspaceDialog, type WorkspaceDialogMode } from '@/components/WorkspaceDialog'
@@ -320,6 +321,8 @@ export function Sidebar() {
             />
           ))}
         </nav>
+
+        <SavedViewsNav collapsed={collapsed} />
 
         <div
           className={cn(
