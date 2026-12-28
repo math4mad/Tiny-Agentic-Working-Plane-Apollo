@@ -20,6 +20,7 @@
 - **项目里程碑与健康更新**：项目 Milestones（任务 `milestoneId` 关联、实时进度）与 Project Updates（健康度 `on_track / at_risk / off_track` + Markdown）；GraphQL/MCP 全覆盖，项目 Overview 与 Timeline 展示。
 - **Inbox 通知中心**：Human 用户级通知（任务分配 / 状态 / 待评审 / 新协作记录 / Agent 运行等待或失败），支持订阅任务、已读/未读、稍后提醒与 `inboxChanged` 实时订阅；`<dataDir>/inbox.json`，用户与 private 任务可见性隔离。
 - **任务级 Agent 委派与会话时间线**：Task `delegate`（工作区 Agent 或专家，与 Human 负责人 `assigneeId` 分离）、`taskAgentSession`、`runDelegatedAgent`（委派专家运行）、任务详情会话面板；可选 `WORKING_PLANE_AGENT_SESSION_WEBHOOK_URLS` 出站 webhook。
+- **独立审查 / 验收结构**：Task 增加 `reviewStatus`（pending / approved / changes_requested）、`reviewedBy`、`reviewedAt`、`reviewCommit`；独立 `TaskAcceptance` 记录（结论 / 审查意见 / 检查项证据 / commit）与普通评论分离；`submitTaskAcceptance` 提交后自动写入任务时间轴（如「审查通过 · pi-worker · commit 58fe8b5」），任务详情新增「审查 / 验收」区块；GraphQL `taskAcceptances` / MCP `SubmitTaskAcceptance` / `GetTaskAcceptances`。
 - **部署**：单端口托管前端静态文件 + GraphQL HTTP + WebSocket；提供 Dockerfile 与部署文档
 
 ## 快速开始（开发）

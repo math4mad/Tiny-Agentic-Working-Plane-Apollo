@@ -20,8 +20,8 @@
 | --- | --- |
 | `TASKS_READ` | `ListTasks` / `GetTask`、`taskChanged` 订阅、保存视图读取（`savedViews` / `savedView`）、`taskAgentSession` |
 | `TASKS_WRITE` | `CreateTask` / `UpdateTask` / `ClaimTask` / `ReleaseTask` / `DeleteTask`；保存视图 CRUD（`createSavedView` / `updateSavedView` / `deleteSavedView`）；运行 Agent 角色（配合 `ACTIVITY_WRITE`） |
-| `ACTIVITY_READ` | `GetActivity` / `ReadMemoBody` / `ReadReviewBody`、`activityChanged` 订阅 |
-| `ACTIVITY_WRITE` | `CreateMemo` / `CreateSubmission` / `CreateReview` / `DeleteActivity` |
+| `ACTIVITY_READ` | `GetActivity` / `ReadMemoBody` / `ReadReviewBody` / `GetTaskAcceptances`、`activityChanged` 订阅（含 `acceptances`） |
+| `ACTIVITY_WRITE` | `CreateMemo` / `CreateSubmission` / `CreateReview` / `DeleteActivity`；`SubmitTaskAcceptance`（另需 `TASKS_WRITE`） |
 | `WORKSPACE_READ` | `workspace` / `contextMap` / `researchReports` / `researchReport` / `researchBody` / `users`、`projectMilestones` / `projectUpdates` |
 | `WORKSPACE_WRITE` | `createResearch`、里程碑 / 项目更新 CRUD（`createMilestone` / `updateMilestone` / `deleteMilestone` / `createProjectUpdate` / `updateProjectUpdate` / `deleteProjectUpdate`）等写操作（以实际 schema 与 `mcp/README.md` 为准） |
 | `REPO_READ` | `stages` / `stageBody` / `gitTree` / `readme` |
@@ -41,7 +41,7 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 ```
 
 - 配置：`mcp/apollo-mcp.yaml`（endpoint `http://127.0.0.1:4000/graphql`、本地 `mcp/schema.graphql`、操作目录 `mcp/operations/`、`mutation_mode: explicit`）。
-- 工具来自 `mcp/operations/*.graphql`，一个文件一个操作；工具名即文件名（如 `ListTasks`、`CreateTask`、`ClaimTask`、`SubmitTaskForReview`、`CreateMemo`、`CreateSubmission`、`CreateReview`、`UpdateProjectOverview`、`ListProposals`、`GetProposal`、`CreateProposal`、`UpdateProposal`、`DeleteProposal`、`ListSavedViews`、`CreateSavedView`、`UpdateSavedView`、`DeleteSavedView`、`ProjectMilestones`、`CreateMilestone`、`UpdateMilestone`、`DeleteMilestone`、`ListProjectUpdates`、`CreateProjectUpdate`、`UpdateProjectUpdate`、`DeleteProjectUpdate`、`GetTaskAgentSession`、`RunDelegatedAgent`、`Inbox`、`InboxUnreadCount`、`MarkNotificationRead`、`MarkAllNotificationsRead`、`SnoozeNotification`、`SubscribeTask`、`UnsubscribeTask`、`ListAttachments`、`ListResearchReports`、`GetResearch`、`RunAgent`、`RunTeamPipeline` 等，完整列表见 `mcp/README.md` 与 `mcp/operations/`）。
+- 工具来自 `mcp/operations/*.graphql`，一个文件一个操作；工具名即文件名（如 `ListTasks`、`CreateTask`、`ClaimTask`、`SubmitTaskForReview`、`CreateMemo`、`CreateSubmission`、`CreateReview`、`UpdateProjectOverview`、`ListProposals`、`GetProposal`、`CreateProposal`、`UpdateProposal`、`DeleteProposal`、`SubmitTaskAcceptance`、`GetTaskAcceptances`、`ListSavedViews`、`CreateSavedView`、`UpdateSavedView`、`DeleteSavedView`、`ProjectMilestones`、`CreateMilestone`、`UpdateMilestone`、`DeleteMilestone`、`ListProjectUpdates`、`CreateProjectUpdate`、`UpdateProjectUpdate`、`DeleteProjectUpdate`、`GetTaskAgentSession`、`RunDelegatedAgent`、`Inbox`、`InboxUnreadCount`、`MarkNotificationRead`、`MarkAllNotificationsRead`、`SnoozeNotification`、`SubscribeTask`、`UnsubscribeTask`、`ListAttachments`、`ListResearchReports`、`GetResearch`、`RunAgent`、`RunTeamPipeline` 等，完整列表见 `mcp/README.md` 与 `mcp/operations/`）。
 - 每个工具对应一次 GraphQL 查询 / 变更；Agent Token 的 Scope 校验在 GraphQL 服务端执行。
 
 ### 通道 A' · 直接 GraphQL

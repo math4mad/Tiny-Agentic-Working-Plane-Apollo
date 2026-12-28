@@ -9,6 +9,14 @@ query GetTask($id: ID!) {
     projectId
     proposalId
     parentId
+    reviewStatus
+    reviewedBy {
+      kind
+      name
+      modelId
+    }
+    reviewedAt
+    reviewCommit
     dueDate
     tags
     pinned

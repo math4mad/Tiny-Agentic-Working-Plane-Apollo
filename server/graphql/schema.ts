@@ -120,6 +120,14 @@ export const typeDefs = /* GraphQL */ `
     milestoneId: ID
     """被委派的 Agent / 专家（与 Human 负责人 assigneeId 分离）；未委派为 null。"""
     delegate: TaskDelegate
+    """独立验收/审查状态：待验收 / 通过 / 需修改（与任务 status 分离）。"""
+    reviewStatus: ReviewStatus!
+    """最近一次验收的审查者（Human / Agent）；无验收记录为 null。"""
+    reviewedBy: Actor
+    """最近一次验收时间（ISO）；无验收记录为 null。"""
+    reviewedAt: String
+    """最近一次验收关联 commit（如 58fe8b5）；可为 null。"""
+    reviewCommit: String
     dueDate: String
     tags: [String!]!
     pinned: Boolean!
@@ -337,11 +345,37 @@ export const typeDefs = /* GraphQL */ `
     createdAt: String!
   }
 
+  """验收/审查状态：待验收、通过或需修改。"""
+  enum ReviewStatus {
+    pending
+    approved
+    changes_requested
+  }
+
+  """验收结论：通过或需修改。"""
+  enum ReviewConclusion {
+    approved
+    changes_requested
+  }
+
+  """独立审查/验收记录（与普通评论 Review 分离，用于审计证据）。"""
+  type TaskAcceptance {
+    id: ID!
+    taskId: ID!
+    conclusion: ReviewConclusion!
+    comment: String!
+    evidence: String!
+    commit: String
+    reviewer: Actor!
+    createdAt: String!
+  }
+
   """某个任务的全部协作记录。"""
   type TaskActivity {
     memos: [Memo!]!
     submissions: [Submission!]!
     reviews: [Review!]!
+    acceptances: [TaskAcceptance!]!
   }
 
   enum ActivityKind {
@@ -374,6 +408,18 @@ export const typeDefs = /* GraphQL */ `
     body: String!
     kind: ReviewKind!
     rating: Int!
+  }
+
+  """提交任务验收/审查记录的入参。"""
+  input SubmitTaskAcceptanceInput {
+    taskId: ID!
+    conclusion: ReviewConclusion!
+    """审查意见（可选短文本，≤2000 字符）。"""
+    comment: String
+    """检查项 / 证据（测试结果、diff 链接等，≤5000 字符）。"""
+    evidence: String
+    """关联 commit / 提交标识（如 58fe8b5，≤120 字符）。"""
+    commit: String
   }
 
   # —— 工作区 / 上下文地图 / 研究报告 ——
@@ -782,6 +828,7 @@ export const typeDefs = /* GraphQL */ `
     MEMO_UPDATED
     SUBMISSION_CREATED
     REVIEW_CREATED
+    ACCEPTANCE_CREATED
     ACTIVITY_DELETED
   }
 
@@ -1972,6 +2019,8 @@ export const typeDefs = /* GraphQL */ `
     task(id: ID!): Task
     """读取某个任务的全部协作记录。"""
     activity(taskId: ID!): TaskActivity!
+    """读取某个任务的审查/验收记录（独立于普通评论；需 ACTIVITY_READ + 任务可见）。"""
+    taskAcceptances(taskId: ID!): [TaskAcceptance!]!
     """读取备忘录正文。"""
     memoBody(id: ID!): String!
     """读取评论正文。"""
@@ -2117,6 +2166,8 @@ export const typeDefs = /* GraphQL */ `
     createSubmission(input: SubmissionCreateInput!): Submission!
     """新增评论；actor 取自 GraphQL context。"""
     createReview(input: ReviewCreateInput!): Review!
+    """提交任务验收/审查记录（通过/驳回 + 意见 + 证据 + commit）；更新任务验收字段并写入时间轴。"""
+    submitTaskAcceptance(input: SubmitTaskAcceptanceInput!): Task!
     """删除一条协作记录并清理正文文件。"""
     deleteActivity(kind: ActivityKind!, id: ID!): Boolean!
     """新建独立工作区（创建者成为所有者与成员；数据目录由服务端自动分配并隔离）。"""

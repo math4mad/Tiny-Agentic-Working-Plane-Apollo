@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql'
 import GraphQLUpload from 'graphql-upload/GraphQLUpload.mjs'
 import { emptyTaskEngagement, type Task, type TaskEngagement } from '../../src/domain/task'
+import { isReviewConclusion } from '../../src/domain/task'
 import type { TaskDraft } from '../../src/domain/task'
 import {
   findUserByUsername,
@@ -126,6 +127,7 @@ import {
   createMemo,
   createReview,
   createSubmission,
+  createTaskAcceptance,
   deleteActivity,
   listActivity,
   readMemoBody,
@@ -222,6 +224,7 @@ import {
   deleteTask,
   getTask,
   listTasks,
+  recordTaskAcceptanceResult,
   releaseTask,
   updateTask,
 } from '../tasks'
@@ -1353,6 +1356,16 @@ export const resolvers = {
       }
       return listActivity(args.taskId)
     },
+    taskAcceptances: async (
+      _parent: unknown,
+      args: { taskId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'ACTIVITY_READ')
+      await requireVisibleTask(args.taskId, context)
+      const activity = await listActivity(args.taskId)
+      return activity.acceptances
+    },
     memoBody: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       const principal = requirePrincipal(context, 'ACTIVITY_READ')
       const taskId = await activityTaskId('memo', args.id)
@@ -2413,6 +2426,82 @@ export const resolvers = {
       await refreshLinksIndexSafe()
       await publishActivityChange('REVIEW_CREATED', review.taskId)
       return review
+    },
+    submitTaskAcceptance: async (
+      _parent: unknown,
+      args: {
+        input: {
+          taskId: string
+          conclusion: string
+          comment?: string | null
+          evidence?: string | null
+          commit?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      requirePrincipal(context, 'ACTIVITY_WRITE')
+      const task = await requireVisibleTask(args.input.taskId, context)
+      if (task.status !== 'review') {
+        throw new GraphQLError('只有待评审（review）状态的任务可以提交验收', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      if (!isReviewConclusion(args.input.conclusion)) {
+        throw new GraphQLError('验收结论不合法（可用：approved / changes_requested）', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      let acceptance
+      try {
+        acceptance = await createTaskAcceptance({
+          taskId: task.id,
+          conclusion: args.input.conclusion,
+          comment: args.input.comment ?? '',
+          evidence: args.input.evidence ?? '',
+          commit: args.input.commit ?? null,
+          reviewer: context.actor,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      let updated: Task
+      try {
+        updated = await recordTaskAcceptanceResult(task.id, {
+          conclusion: acceptance.conclusion,
+          reviewer: acceptance.reviewer,
+          commit: acceptance.commit,
+          at: acceptance.createdAt,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await notifyTaskEventSafe({
+        task: updated,
+        kind: 'activity_created',
+        title: `${acceptance.conclusion === 'approved' ? '审查通过' : '审查驳回'}：${updated.title}`,
+        summary:
+          acceptance.comment ||
+          acceptance.evidence ||
+          (acceptance.commit !== null ? `commit ${acceptance.commit}` : '验收结果已记录'),
+        actorKind: context.actor.kind,
+        actorName: context.actor.name,
+        excludeUserId: context.user?.id ?? null,
+        activityId: acceptance.id,
+        dedupeKey: `acceptance:${acceptance.id}`,
+      })
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task.acceptance_submitted',
+        targetType: 'task',
+        targetId: task.id,
+        workspaceId: context.workspaceId,
+        detail: `conclusion=${acceptance.conclusion}; commit=${acceptance.commit ?? '-'}`,
+      })
+      await publishActivityChange('ACCEPTANCE_CREATED', task.id)
+      await publishTaskChange('UPDATED', updated)
+      return updated
     },
     deleteActivity: async (
       _parent: unknown,

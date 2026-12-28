@@ -7,7 +7,7 @@
  * - 每个环节都能生成 `workingplane://…` URI，便于在文档与 Agent 之间引用。
  */
 import type { Lang } from '../i18n/translations'
-import type { Task } from './task'
+import type { ReviewConclusion, Task } from './task'
 
 /** 参与者类型：Agent 或 Human。 */
 export type ActorKind = 'agent' | 'human'
@@ -55,11 +55,27 @@ export interface Review {
   createdAt: string
 }
 
+/** 一条独立的审查/验收记录（与普通评论 Review 分离，用于审计证据）。 */
+export interface TaskAcceptance {
+  id: string
+  taskId: string
+  conclusion: ReviewConclusion
+  /** 审查意见（可选短文本）。 */
+  comment: string
+  /** 检查项 / 证据（测试结果、commit、diff 链接等，可选）。 */
+  evidence: string
+  /** 关联提交 / commit（如 58fe8b5）；可为 null。 */
+  commit: string | null
+  reviewer: Actor
+  createdAt: string
+}
+
 /** 某个任务的全部协作记录。 */
 export interface TaskActivity {
   memos: Memo[]
   submissions: Submission[]
   reviews: Review[]
+  acceptances: TaskAcceptance[]
 }
 
 /** 可生成 URI 的环节类型。 */
@@ -69,11 +85,11 @@ export const ACTIVITY_KINDS = ['memo', 'submission', 'review'] as const
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number]
 
 /** 空记录集合；只读复用，避免每次渲染新建对象。 */
-export const EMPTY_ACTIVITY: TaskActivity = { memos: [], submissions: [], reviews: [] }
+export const EMPTY_ACTIVITY: TaskActivity = { memos: [], submissions: [], reviews: [], acceptances: [] }
 
 /** 生成空记录集合（写入前需要新数组时使用）。 */
 export function emptyActivity(): TaskActivity {
-  return { memos: [], submissions: [], reviews: [] }
+  return { memos: [], submissions: [], reviews: [], acceptances: [] }
 }
 
 /** 默认的 Agent 参与者。 */
@@ -121,7 +137,7 @@ export function summarizeMarkdown(markdown: string, limit = 80): string {
 }
 
 /** 时间轴事件类型。 */
-export type TimelineKind = 'created' | 'memo' | 'submission' | 'review' | 'completed'
+export type TimelineKind = 'created' | 'memo' | 'submission' | 'review' | 'acceptance' | 'completed'
 
 /** 时间轴上的一项。 */
 export interface TimelineEvent {
@@ -191,6 +207,28 @@ export function timelineFor(
         : `${actorEmoji(review.actor)} 评论 · ${review.rating} 分`,
       detail: review.summary,
       uri: activityUri(workspaceId, task.id, 'review', review.id),
+    })
+  }
+
+  for (const acceptance of activity.acceptances ?? []) {
+    const approved = acceptance.conclusion === 'approved'
+    const commitPart = acceptance.commit !== null ? `commit ${acceptance.commit}` : null
+    const commentPart = acceptance.comment.trim().length > 0 ? acceptance.comment.trim() : null
+    events.push({
+      id: acceptance.id,
+      at: acceptance.createdAt,
+      kind: 'acceptance',
+      title: en
+        ? approved
+          ? 'Review approved'
+          : 'Changes requested'
+        : approved
+          ? '审查通过'
+          : '审查驳回',
+      detail: [actorLabel(acceptance.reviewer), commitPart, commentPart]
+        .filter((part): part is string => part !== null && part.length > 0)
+        .join(' · '),
+      uri: null,
     })
   }
 

@@ -42,6 +42,7 @@ import { TaskPriorityField } from '@/components/task-detail/TaskPriorityField'
 import { TaskTagsField } from '@/components/task-detail/TaskTagsField'
 import { TaskTeamField } from '@/components/task-detail/TaskTeamField'
 import { TaskAgentPanel } from '@/components/task-detail/TaskAgentPanel'
+import { TaskAcceptancePanel } from '@/components/task-detail/TaskAcceptancePanel'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -766,6 +767,8 @@ export function TaskDetail({
 
 
           <TaskNotesField value={notes} onChange={setNotes} onBlur={commitNotes} />
+
+          <TaskAcceptancePanel task={task} />
 
           <EntityLinksPanel
             uri={taskEntityUri(workspaceId, task.id)}

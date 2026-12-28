@@ -139,5 +139,6 @@ export const TIMELINE_DOT: Record<string, string> = {
   memo: 'bg-primary/60',
   submission: 'bg-sky-500',
   review: 'bg-amber-500',
+  acceptance: 'bg-teal-500',
   completed: 'bg-emerald-500',
 }

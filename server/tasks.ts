@@ -4,10 +4,12 @@ import { todayIso } from '../src/domain/date'
 import {
   activeClaim,
   applyTaskPatch,
+  applyTaskReviewResult,
   blockerCount,
   clearExpiredClaim,
   makeTask,
   sortTasks,
+  type ReviewConclusion,
   type Task,
   type TaskDraft,
   type TaskId,
@@ -17,6 +19,7 @@ import { validateTeam } from '../src/domain/team'
 import { validateTaskDraft } from '../src/domain/validation'
 import { tasksForView } from '../src/domain/views'
 import type { TaskListQuery } from '../src/shared/taskApi'
+import type { Actor } from '../src/domain/activity'
 import { deleteActivityForTask } from './activity'
 import { deleteTaskEngagement } from './taskEngagement'
 import { enqueue, readTasks, writeTasks } from './storage'
@@ -182,6 +185,26 @@ export async function releaseTask(id: TaskId, userId: string): Promise<Task> {
       version: current.version + 1,
       updatedAt: now.toISOString(),
     }
+    await writeTasks(tasks.map((task) => (task.id === id ? updated : task)))
+    return updated
+  })
+}
+
+/** 记录一次任务验收结果：更新 reviewStatus / reviewedBy / reviewedAt / reviewCommit 并递增版本。 */
+export async function recordTaskAcceptanceResult(
+  id: TaskId,
+  input: {
+    conclusion: ReviewConclusion
+    reviewer: Actor
+    commit?: string | null
+    at?: string
+  },
+): Promise<Task> {
+  return enqueue(async () => {
+    const tasks = await readTasks()
+    const current = tasks.find((task) => task.id === id)
+    if (!current) throw new Error('任务不存在或已被删除')
+    const updated = applyTaskReviewResult(clearExpiredClaim(current), input)
     await writeTasks(tasks.map((task) => (task.id === id ? updated : task)))
     return updated
   })

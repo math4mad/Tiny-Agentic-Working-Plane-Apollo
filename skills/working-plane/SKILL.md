@@ -32,8 +32,8 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - Scopes (missing scope yields `FORBIDDEN` with `extensions.requiredScope`):
   - `TASKS_READ` — list/get tasks, `taskChanged` subscription, saved views read, `taskAgentSession`
   - `TASKS_WRITE` — create/update/claim/release/delete tasks, saved views CRUD
-  - `ACTIVITY_READ` — read memos/submissions/reviews and their bodies
-  - `ACTIVITY_WRITE` — create/update memo, submission, review, delete activity
+  - `ACTIVITY_READ` — read memos/submissions/reviews/acceptances and their bodies
+  - `ACTIVITY_WRITE` — create/update memo, submission, review, submit task acceptance, delete activity
   - `WORKSPACE_READ` — workspace organization, context map, research, users, project milestones/updates
   - `WORKSPACE_WRITE` — create Area / Project, research reports, milestone/project update CRUD
   - `REPO_READ` — read-only Stage (`.agentworkingplane/Stage/*.md`) / README / Git information
@@ -54,6 +54,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - **Dependencies**: `blockedBy: [taskId]` is stored; `blockers` is computed dynamically (number of unfinished prerequisites). Complete prerequisites with `UpdateTask` status `completed`.
 - **Saved Views（自定义视图）**: 保存筛选/分组/排序/展示配置；`ListSavedViews(projectId?)` + `CreateSavedView` / `UpdateSavedView` / `DeleteSavedView`；`scope: workspace | project`，`isShared` 共享视图对所有成员可见，否则仅 owner；筛选支持 statuses/priorities/buckets/assigneeId/projectId/proposalId/milestoneId/tag/visibility/due/blocked/query；流程排序由服务端领域函数统一计算，前端 URL `f/g/s/layout` 同步。
 - **Milestones & Project Updates（里程碑与项目健康）**: `Task.milestoneId` 关联同项目里程碑；`ProjectMilestones(projectId)` 返回每个里程碑实时进度（total/todo/inProgress/review/done/percent）；`CreateMilestone` / `UpdateMilestone`（`expectedVersion`）/ `DeleteMilestone`；`ListProjectUpdates(projectId)` / `CreateProjectUpdate`（`health: on_track | at_risk | off_track` + Markdown `body`）/ `UpdateProjectUpdate` / `DeleteProjectUpdate`。需 `WORKSPACE_READ / WORKSPACE_WRITE`（里程碑、更新写操作）。
+- **Task acceptance（独立审查 / 验收）**: Task 字段 `reviewStatus`（`pending | approved | changes_requested`）、`reviewedBy`（Actor）、`reviewedAt`、`reviewCommit` 与任务生命周期 `status` 分离；独立记录 `TaskAcceptance`（`conclusion`、`comment`、`evidence`、`commit`、`reviewer`、`createdAt`）存于 `task-activity.json` 的 `acceptances[]`，不会混入普通评论。仅 `status=review` 的任务可提交：`SubmitTaskAcceptance(input: { taskId, conclusion: "approved" | "changes_requested", comment?, evidence?, commit? })`（需 `TASKS_WRITE + ACTIVITY_WRITE`），提交后更新任务验收字段并自动写入底部时间轴（如「审查通过 · pi-worker · commit 58fe8b5」）。读取用 `GetTaskAcceptances(taskId)` 或 `GetActivity` 的 `acceptances`。普通评论仍用 `CreateReview`。
 - **Task delegate & Agent session（任务委派与会话）**: 通过 `CreateTask` / `UpdateTask` 传入 `delegate: { kind: "agent" | "expert", id }`（传 null 取消）；`GetTaskAgentSession(taskId)` 返回 delegate、`state`（idle / active / waiting_input / completed / failed / cancelled）、最近运行列表；`RunDelegatedAgent(taskId, extraInstructions?)` 仅直接运行已委派的专家（需 `TASKS_WRITE + ACTIVITY_WRITE`）；外部 Agent 由订阅方通过服务端环境变量 `WORKING_PLANE_AGENT_SESSION_WEBHOOK_URLS` 接收 `delegate_changed` / `run_state_changed` 出站事件后经 MCP/GraphQL 认领处理。人类负责人 `assigneeId` 与 Agent 委派分离。
 - **Inbox 通知（仅 Human 登录用户）**: `Inbox(filter?: { unreadOnly, priority, includeSnoozed })`、`InboxUnreadCount`、`MarkNotificationRead(id, read?)`、`MarkAllNotificationsRead`、`SnoozeNotification(id, until)`、`TaskSubscriptions`、`SubscribeTask(taskId)`、`UnsubscribeTask(taskId)`；`inboxChanged` 订阅实时推送；任务分配、待评审/完成、Memo/Submission/Review、Agent 运行等待审批/输入/失败/完成会触发通知；Agent Token 不操作个人 Inbox。
 - **Proposal（提案）**: 把多个任务聚合成一张总卡片（`id`, `projectId`, `title`, `goal`, `status`: `backlog | drafting | active | done | archived`, `version`, `uri`）；任务通过 `proposalId` 归属提案，完成度由名下任务实时推导。读取用 `ListProposals(projectId?)` / `GetProposal(id)`，维护用 `CreateProposal` / `UpdateProposal` / `DeleteProposal`。
@@ -86,6 +87,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `CreateMemo(input: { taskId, title, body })`
 - `CreateSubmission(input: { taskId, hash, machine, note })`
 - `CreateReview(input: { taskId, body, kind: "short" | "detail", rating: 1..5 })`
+- `SubmitTaskAcceptance(input: { taskId, conclusion: "approved" | "changes_requested", comment?, evidence?, commit? })` / `GetTaskAcceptances(taskId)` — 独立验收记录、任务验收字段与时间轴事件
 - `DeleteActivity(kind: "memo" | "submission" | "review", id)`
 - `CreateArea(name)` / `CreateProject(input: { name, areaId?, description? })`
 - `ListSavedViews(projectId?)` / `CreateSavedView` / `UpdateSavedView` / `DeleteSavedView` — 自定义保存视图（需 `TASKS_READ` / `TASKS_WRITE`）
