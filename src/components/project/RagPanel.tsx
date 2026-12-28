@@ -311,7 +311,7 @@ export function RagPanel({ projectId }: { projectId: string }) {
               <span>{tText('耗时')} {result.responseTimeMs} ms</span>
             )}
             <span>
-              {tText('引用')} {result.citations.length} {tText('条')}
+              {tText('{{n}} 条引用', { n: result.citations.length })}
             </span>
           </div>
           {result.fallbackReason !== null && (
