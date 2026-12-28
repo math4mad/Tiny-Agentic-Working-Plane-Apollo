@@ -11,6 +11,8 @@ import { useServer } from 'graphql-ws/use/ws'
 import { WebSocketServer } from 'ws'
 import { MAX_ATTACHMENT_SIZE } from '../src/shared/attachmentApi'
 import { handleAgentMcpRequest } from './agent/mcp'
+import { handleRemoteMcpRequest } from './remoteMcp'
+import { tickAutomations } from './automations'
 import { getModelConfigSummary, initModelConfig } from './agent/modelConfig'
 import {
   buildProjectAttachmentsExport,
@@ -397,6 +399,37 @@ async function handleHttpRequest(req: IncomingMessage, res: ServerResponse): Pro
     await handleAgentMcpRequest(req, res, url)
     return
   }
+  if (url.pathname === '/mcp' || url.pathname === '/readonly/mcp') {
+    await handleRemoteMcpRequest(req, res, url, schema)
+    return
+  }
+  const automationWebhookMatch = /^\/automations\/([^/]+)\/webhook$/.exec(url.pathname)
+  if (automationWebhookMatch !== null) {
+    await withRequestWorkspace(req, async () => {
+      if (req.method !== 'POST') {
+        res.setHeader('allow', 'POST')
+        sendJson(res, 405, { errors: [{ message: 'Method not allowed' }] })
+        return
+      }
+      try {
+        const rawId = decodeURIComponent(automationWebhookMatch[1])
+        const headerSecret = req.headers['x-automation-secret']
+        const secret = Array.isArray(headerSecret) ? headerSecret[0] ?? '' : (headerSecret ?? '')
+        let payload: unknown = null
+        try {
+          payload = await readJsonBody(req)
+        } catch {
+          payload = null
+        }
+        const { triggerWebhookAutomation } = await import('./automations')
+        const result = await triggerWebhookAutomation(rawId, secret, payload)
+        sendJson(res, 200, { ok: true, runId: result.runId, role: result.role })
+      } catch (cause) {
+        sendJson(res, 400, { errors: [{ message: cause instanceof Error ? cause.message : 'Webhook 触发失败' }] })
+      }
+    })
+    return
+  }
   const attachmentMatch = /^\/attachments\/([^/]+)$/.exec(url.pathname)
   if (attachmentMatch !== null) {
     await handleAttachmentDownload(req, res, url, attachmentMatch[1])
@@ -530,10 +563,43 @@ console.log(`Realtime PubSub: ${getPubSubKind()}`)
 console.log(`Frontend dist: ${DIST_DIR}`)
 console.log(`Workspace data: ${paths.dataDir}`)
 
+// Automation 定时调度器（单实例进程内；多实例部署需外部 cron 或后续队列化）。
+const automationIntervalMs = (() => {
+  const raw = process.env.WORKING_PLANE_AUTOMATION_INTERVAL_MS?.trim()
+  const parsed = raw ? Number.parseInt(raw, 10) : 60_000
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+})()
+let automationTimer: NodeJS.Timeout | null = null
+if (automationIntervalMs > 0) {
+  const runAutomationTick = async (): Promise<void> => {
+    try {
+      const workspaceRecords = await listAllWorkspaces()
+      for (const record of workspaceRecords) {
+        await runWithWorkspace(runtimeOf(record), async () => {
+          const result = await tickAutomations()
+          if (result.triggered.length > 0 || result.errors.length > 0) {
+            console.log(
+              `[automation] workspace=${record.id} triggered=${result.triggered.length} errors=${result.errors.length}`,
+            )
+          }
+        })
+      }
+    } catch (cause) {
+      console.warn(
+        '[automation] 调度扫描失败:',
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    }
+  }
+  automationTimer = setInterval(() => void runAutomationTick(), automationIntervalMs)
+  automationTimer.unref?.()
+}
+
 let shuttingDown = false
 const shutdown = async (): Promise<void> => {
   if (shuttingDown) return
   shuttingDown = true
+  if (automationTimer !== null) clearInterval(automationTimer)
   await wsCleanup.dispose()
   for (const client of wsServer.clients) client.terminate()
   await new Promise<void>((resolve) => httpServer.close(() => resolve()))

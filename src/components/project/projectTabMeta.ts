@@ -4,11 +4,15 @@
 import {
   Activity,
   Archive,
+  BarChart3,
   BookMarked,
   CalendarDays,
+  ClipboardCheck,
   Clock3,
   FileText,
   FolderOpen,
+  Inbox,
+  Workflow,
   GitCommitHorizontal,
   Layers,
   LayoutDashboard,
@@ -139,6 +143,36 @@ export const PROJECT_TAB_DEFS: ReadonlyArray<ProjectTabDef> = [
     label: 'Retro 复盘沉淀',
     hint: '跨阶段的踩坑教训、最佳实践与可复用规则',
     icon: Lightbulb,
+  },
+  {
+    id: 'triage',
+    label: 'Triage 分诊',
+    hint: '待分诊队列、接受/拒绝/重复/稍后与规则、父子自动规则',
+    icon: Inbox,
+  },
+  {
+    id: 'automations',
+    label: 'Automations 自动化',
+    hint: '定时 / 任务事件 / webhook 触发 Agent 工作流与运行历史',
+    icon: Workflow,
+  },
+  {
+    id: 'insights',
+    label: 'Insights 洞察',
+    hint: '完成率、Lead/Cycle Time、Review 等待与按委派者度量',
+    icon: BarChart3,
+  },
+  {
+    id: 'documents',
+    label: 'Documents 文档',
+    hint: '项目知识库：模板、嵌套、版本历史、评论与分享链接',
+    icon: FileText,
+  },
+  {
+    id: 'review',
+    label: 'Review 队列',
+    hint: '待人工评审 / Agent 审阅中 / 已通过 + PR/commit/branch 关联',
+    icon: ClipboardCheck,
   },
 ]
 

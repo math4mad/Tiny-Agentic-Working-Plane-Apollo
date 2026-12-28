@@ -1,0 +1,17 @@
+query ListMcpConnectors {
+  mcpConnectors {
+    id
+    name
+    url
+    description
+    enabled
+    allowedTools
+    readOnly
+    approvalPolicy
+    allowedRoles
+    createdAt
+    updatedAt
+    version
+    createdBy
+  }
+}

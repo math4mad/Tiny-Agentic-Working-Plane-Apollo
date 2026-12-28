@@ -20,6 +20,25 @@ export const typeDefs = /* GraphQL */ `
     pending
   }
 
+  """任务来源：手动 / Agent / 表单 / Webhook / 导入。"""
+  enum TaskOrigin {
+    manual
+    agent
+    form
+    webhook
+    import
+  }
+
+  """Triage 分诊状态：未进入分诊 / 待分诊 / 已接受 / 已拒绝 / 重复 / 稍后。"""
+  enum TriageState {
+    none
+    pending
+    accepted
+    declined
+    duplicate
+    snoozed
+  }
+
   """任务生命周期状态：待办（todo）、进行中（doing）、待评审（review）或已完成（done）。"""
   enum TaskStatus {
     open
@@ -154,6 +173,18 @@ export const typeDefs = /* GraphQL */ `
     visibility: TaskVisibility!
     """private 任务额外可见的用户 id 列表。"""
     visibleUserIds: [ID!]!
+    """任务来源（manual / agent / form / webhook / import）。"""
+    origin: TaskOrigin!
+    """Triage 分诊状态。"""
+    triageState: TriageState!
+    """Triage 拒绝 / 重复原因。"""
+    triageReason: String
+    """重复任务指向的主任务 id。"""
+    duplicateOf: ID
+    """Triage 稍后提醒截止时间（ISO）。"""
+    triageSnoozedUntil: String
+    """通用任务关系（出向 + 入向）。"""
+    relations: [TaskRelation!]!
     """任务卡互动计数（只读派生；不改变任务 version；UI 仅显示 humanClicks）。"""
     engagement: TaskEngagement!
     """稳定 URI：workingplane://workspace/<workspaceId>/task/<taskId>。"""
@@ -220,6 +251,10 @@ export const typeDefs = /* GraphQL */ `
     lastUsedAt: String
     """创建人账号已禁用 / 已离开当前工作区，需要管理者复核吊销。"""
     ownerless: Boolean!
+    """项目范围限制：空数组表示不限制。"""
+    allowedProjectIds: [ID!]!
+    """只读 Token：不能执行写操作。"""
+    readOnly: Boolean!
   }
 
   """创建 Agent Token 的返回；token 仅返回这一次。"""
@@ -234,6 +269,10 @@ export const typeDefs = /* GraphQL */ `
     description: String
     """省略时默认授予全部数据权限范围；显式传入则仅授予列出的范围。"""
     scopes: [AgentScope!]
+    """项目范围限制（可选）：仅允许访问列出的项目及其任务。"""
+    allowedProjectIds: [ID!]
+    """只读 Token：自动收窄为只读 scope，并拒绝写操作与远端 MCP mutation。"""
+    readOnly: Boolean
   }
 
   """一次请求中携带的 Team 角色配置。"""
@@ -267,6 +306,8 @@ export const typeDefs = /* GraphQL */ `
     blockedBy: [ID!]
     visibility: TaskVisibility
     visibleUserIds: [ID!]
+    """任务来源（Agent Token 创建默认 agent；Human 可显式指定 form / import 等）。"""
+    origin: TaskOrigin
   }
 
   """局部更新任务卡的入参；未出现的字段保持不变。"""
@@ -326,6 +367,12 @@ export const typeDefs = /* GraphQL */ `
     hash: String!
     machine: String!
     note: String!
+    """外部代码关联：PR / MR 链接（仅 http/https）。"""
+    prUrl: String
+    """外部代码关联：commit 链接（仅 http/https）。"""
+    commitUrl: String
+    """外部代码关联：分支名。"""
+    branch: String
     createdAt: String!
   }
 
@@ -401,6 +448,12 @@ export const typeDefs = /* GraphQL */ `
     hash: String!
     machine: String!
     note: String!
+    """可选外部代码关联：PR / MR 链接（http/https）。"""
+    prUrl: String
+    """可选外部代码关联：commit 链接（http/https）。"""
+    commitUrl: String
+    """可选外部代码关联：分支名。"""
+    branch: String
   }
 
   input ReviewCreateInput {
@@ -1040,6 +1093,14 @@ export const typeDefs = /* GraphQL */ `
     modelSource: String
     """生效策略快照（JSON 字符串；不含密钥）。"""
     policySnapshot: String
+    """若本次运行由 Automation 触发，记录 automation id。"""
+    automationId: ID
+    """运行时生效的 Agent guidance 来源（workspace / project / none）。"""
+    guidanceSource: String
+    """运行时生效的 Agent guidance 版本号。"""
+    guidanceVersion: Int
+    """本次运行加载的外部 MCP connector id 列表。"""
+    mcpConnectorIds: [ID!]
   }
 
   """Mastra Observability trace 中的单个 span 摘要。"""
@@ -1982,6 +2043,571 @@ export const typeDefs = /* GraphQL */ `
     at: String!
   }
 
+  # —— Linear P1：Triage（分诊） ——
+
+  type TriageRuleConditions {
+    origins: [TaskOrigin!]
+    priorities: [TaskPriority!]
+    tags: [String!]
+    keywords: [String!]
+    projectId: ID
+  }
+
+  input TriageRuleConditionsInput {
+    origins: [TaskOrigin!]
+    priorities: [TaskPriority!]
+    tags: [String!]
+    keywords: [String!]
+    projectId: ID
+  }
+
+  type TriageRuleActions {
+    assigneeId: ID
+    addTags: [String!]
+    priority: TaskPriority
+    projectId: ID
+    expertId: ID
+  }
+
+  input TriageRuleActionsInput {
+    assigneeId: ID
+    addTags: [String!]
+    priority: TaskPriority
+    projectId: ID
+    expertId: ID
+  }
+
+  type TriageRule {
+    id: ID!
+    name: String!
+    description: String!
+    enabled: Boolean!
+    order: Int!
+    conditions: TriageRuleConditions!
+    actions: TriageRuleActions!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input CreateTriageRuleInput {
+    name: String!
+    description: String
+    enabled: Boolean
+    order: Int
+    conditions: TriageRuleConditionsInput
+    actions: TriageRuleActionsInput
+  }
+
+  input UpdateTriageRuleInput {
+    id: ID!
+    name: String
+    description: String
+    enabled: Boolean
+    order: Int
+    conditions: TriageRuleConditionsInput
+    actions: TriageRuleActionsInput
+    expectedVersion: Int
+  }
+
+  # —— Linear P1：任务关系与工作流设置 ——
+
+  enum TaskRelationType {
+    blocking
+    blocked_by
+    related
+    duplicate
+  }
+
+  type TaskRelation {
+    id: ID!
+    taskId: ID!
+    relatedTaskId: ID!
+    type: TaskRelationType!
+    """从当前查询任务视角：outgoing（本任务声明）/ incoming（对方声明）。"""
+    direction: String!
+    createdBy: ID
+    createdAt: String!
+  }
+
+  input CreateTaskRelationInput {
+    taskId: ID!
+    relatedTaskId: ID!
+    type: TaskRelationType
+  }
+
+  type MergeDuplicateResult {
+    duplicate: Task!
+    primary: Task!
+    relation: TaskRelation!
+    movedActivity: Int!
+  }
+
+  enum TaskStatusCategory {
+    backlog
+    todo
+    in_progress
+    review
+    done
+    canceled
+    duplicate
+  }
+
+  type TaskStatusDisplay {
+    status: TaskStatus!
+    category: TaskStatusCategory!
+    label: String!
+    color: String!
+    order: Int!
+  }
+
+  input TaskStatusDisplayInput {
+    status: TaskStatus!
+    label: String
+    color: String
+    order: Int
+  }
+
+  type ProjectWorkflowSettings {
+    projectId: ID!
+    triageEnabled: Boolean!
+    autoCompleteChildrenOnParentDone: Boolean!
+    autoCompleteParentOnAllChildrenDone: Boolean!
+    statusDisplay: [TaskStatusDisplay!]!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input UpdateProjectWorkflowSettingsInput {
+    projectId: ID!
+    triageEnabled: Boolean
+    autoCompleteChildrenOnParentDone: Boolean
+    autoCompleteParentOnAllChildrenDone: Boolean
+    statusDisplay: [TaskStatusDisplayInput!]
+    expectedVersion: Int
+  }
+
+  # —— Linear P1：Automations ——
+
+  enum AutomationTriggerType {
+    schedule
+    task_event
+    webhook
+  }
+
+  type AutomationTaskEventFilters {
+    projectId: ID
+    fromStatus: TaskStatus
+    toStatus: TaskStatus
+    priority: TaskPriority
+    tag: String
+  }
+
+  input AutomationTaskEventFiltersInput {
+    projectId: ID
+    fromStatus: TaskStatus
+    toStatus: TaskStatus
+    priority: TaskPriority
+    tag: String
+  }
+
+  type AutomationTrigger {
+    type: AutomationTriggerType!
+    cron: String
+    timezone: String
+    event: String
+    filters: AutomationTaskEventFilters
+  }
+
+  input AutomationTriggerInput {
+    type: AutomationTriggerType!
+    cron: String
+    timezone: String
+    event: String
+    filters: AutomationTaskEventFiltersInput
+    """仅 webhook 触发器：共享 secret（至少 8 个字符；不在读取字段中回显）。"""
+    secret: String
+  }
+
+  type AutomationCapabilities {
+    allowedTools: [String!]!
+    approvalPolicy: String!
+    allowedModels: [String!]!
+  }
+
+  input AutomationCapabilitiesInput {
+    allowedTools: [String!]
+    approvalPolicy: String
+    allowedModels: [String!]
+  }
+
+  type Automation {
+    id: ID!
+    name: String!
+    description: String!
+    projectId: ID
+    enabled: Boolean!
+    trigger: AutomationTrigger!
+    role: String!
+    expertId: ID
+    instructions: String!
+    capabilities: AutomationCapabilities!
+    version: Int!
+    createdBy: ID!
+    createdAt: String!
+    updatedAt: String!
+    lastRunAt: String
+    lastRunId: ID
+    lastScheduledFor: String
+  }
+
+  input CreateAutomationInput {
+    name: String!
+    description: String
+    projectId: ID
+    enabled: Boolean
+    trigger: AutomationTriggerInput!
+    role: String
+    expertId: ID
+    instructions: String!
+    capabilities: AutomationCapabilitiesInput
+  }
+
+  input UpdateAutomationInput {
+    id: ID!
+    name: String
+    description: String
+    projectId: ID
+    enabled: Boolean
+    trigger: AutomationTriggerInput
+    role: String
+    expertId: ID
+    instructions: String
+    capabilities: AutomationCapabilitiesInput
+    expectedVersion: Int
+  }
+
+  # —— Linear P1：全局搜索与批量操作 ——
+
+  enum SearchKind {
+    task
+    proposal
+    document
+    research
+    expert
+    stage
+    run
+  }
+
+  type SearchResult {
+    kind: SearchKind!
+    id: ID!
+    title: String!
+    subtitle: String!
+    uri: String!
+    score: Float!
+    projectId: ID
+  }
+
+  input BatchUpdateTaskPatchInput {
+    status: TaskStatus
+    priority: TaskPriority
+    assigneeId: ID
+    projectId: ID
+    proposalId: ID
+    bucket: TaskBucket
+    tags: [String!]
+    addTags: [String!]
+    removeTags: [String!]
+  }
+
+  input TaskVersionInput {
+    id: ID!
+    version: Int!
+  }
+
+  input BatchUpdateTasksInput {
+    ids: [ID!]!
+    patch: BatchUpdateTaskPatchInput!
+    expectedVersions: [TaskVersionInput!]
+  }
+
+  type BatchUpdateFailure {
+    id: ID!
+    error: String!
+  }
+
+  type BatchUpdateResult {
+    updated: [Task!]!
+    failed: [BatchUpdateFailure!]!
+  }
+
+  # —— Linear P1：Agent guidance 与 MCP connectors ——
+
+  enum AgentGuidanceScope {
+    workspace
+    project
+  }
+
+  type AgentGuidanceHistoryEntry {
+    version: Int!
+    body: String!
+    updatedBy: String!
+    updatedAt: String!
+  }
+
+  type AgentGuidanceEntry {
+    scope: AgentGuidanceScope!
+    projectId: ID
+    body: String!
+    version: Int!
+    updatedBy: String!
+    updatedAt: String!
+    history: [AgentGuidanceHistoryEntry!]!
+  }
+
+  type EffectiveAgentGuidance {
+    body: String!
+    """workspace / project / none"""
+    source: String!
+    version: Int
+    updatedBy: String
+    updatedAt: String
+  }
+
+  type AgentGuidance {
+    workspace: AgentGuidanceEntry
+    project: AgentGuidanceEntry
+    effective: EffectiveAgentGuidance!
+  }
+
+  input UpdateAgentGuidanceInput {
+    scope: AgentGuidanceScope
+    projectId: ID
+    body: String!
+    expectedVersion: Int
+  }
+
+  type McpConnector {
+    id: ID!
+    name: String!
+    url: String!
+    description: String!
+    enabled: Boolean!
+    allowedTools: [String!]!
+    readOnly: Boolean!
+    approvalPolicy: String!
+    allowedRoles: [String!]!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+    createdBy: ID!
+  }
+
+  input CreateMcpConnectorInput {
+    name: String!
+    url: String!
+    description: String
+    enabled: Boolean
+    allowedTools: [String!]
+    readOnly: Boolean
+    approvalPolicy: String
+    allowedRoles: [String!]
+  }
+
+  input UpdateMcpConnectorInput {
+    id: ID!
+    name: String
+    url: String
+    description: String
+    enabled: Boolean
+    allowedTools: [String!]
+    readOnly: Boolean
+    approvalPolicy: String
+    allowedRoles: [String!]
+    expectedVersion: Int
+  }
+
+  type McpConnectorTool {
+    name: String!
+    description: String!
+    inputSchema: String!
+    readOnlyHint: Boolean
+  }
+
+  type McpConnectorDenial {
+    name: String!
+    reason: String!
+  }
+
+  type McpConnectorProbe {
+    tools: [McpConnectorTool!]!
+    allowed: [String!]!
+    denied: [McpConnectorDenial!]!
+  }
+
+  # —— Linear P1：Insights ——
+
+  type InsightsStatusCount {
+    status: TaskStatus!
+    count: Int!
+  }
+
+  type InsightsPriorityCount {
+    priority: TaskPriority!
+    count: Int!
+  }
+
+  type InsightsByDelegate {
+    key: String!
+    label: String!
+    kind: String!
+    count: Int!
+    completed: Int!
+    inProgress: Int!
+  }
+
+  type InsightsByAssignee {
+    key: String!
+    count: Int!
+    completed: Int!
+  }
+
+  type TaskInsights {
+    total: Int!
+    open: Int!
+    inProgress: Int!
+    review: Int!
+    completed: Int!
+    pending: Int!
+    blocked: Int!
+    overdue: Int!
+    completionRate: Float!
+    avgLeadTimeHours: Float
+    avgCycleTimeHours: Float
+    avgReviewWaitHours: Float
+    byStatus: [InsightsStatusCount!]!
+    byPriority: [InsightsPriorityCount!]!
+    byDelegate: [InsightsByDelegate!]!
+    byAssignee: [InsightsByAssignee!]!
+  }
+
+  # —— Linear P1：Documents 知识库 ——
+
+  enum DocumentScope {
+    workspace
+    project
+  }
+
+  enum DocumentVisibility {
+    workspace
+    private
+  }
+
+  type DocumentComment {
+    id: ID!
+    authorId: ID!
+    authorName: String!
+    body: String!
+    createdAt: String!
+  }
+
+  type Document {
+    id: ID!
+    scope: DocumentScope!
+    projectId: ID
+    parentId: ID
+    title: String!
+    body: String!
+    tags: [String!]!
+    visibility: DocumentVisibility!
+    visibleUserIds: [ID!]!
+    templateId: String
+    version: Int!
+    createdAt: String!
+    updatedAt: String!
+    createdBy: ID!
+    updatedBy: ID!
+    """分享 token（受登录与文档权限控制；route: /projects?tab=documents&document= 或 documentByShareToken）。"""
+    shareToken: String!
+    """稳定 URI：workingplane://workspace/<workspaceId>/document/<id>。"""
+    uri: String!
+    comments: [DocumentComment!]!
+  }
+
+  type DocumentVersion {
+    documentId: ID!
+    version: Int!
+    title: String!
+    body: String!
+    updatedBy: String!
+    updatedAt: String!
+  }
+
+  type DocumentTemplate {
+    id: ID!
+    name: String!
+    description: String!
+    title: String!
+    body: String!
+  }
+
+  input CreateDocumentInput {
+    scope: DocumentScope
+    projectId: ID
+    parentId: ID
+    title: String!
+    body: String
+    tags: [String!]
+    visibility: DocumentVisibility
+    visibleUserIds: [ID!]
+    templateId: String
+  }
+
+  input UpdateDocumentInput {
+    id: ID!
+    title: String
+    body: String
+    tags: [String!]
+    parentId: ID
+    visibility: DocumentVisibility
+    visibleUserIds: [ID!]
+    expectedVersion: Int
+  }
+
+  # —— Linear P1：Review 队列 ——
+
+  enum ReviewQueueState {
+    pending_human
+    agent_reviewing
+    approved
+    changes_requested
+  }
+
+  input ReviewQueueFilterInput {
+    state: ReviewQueueState
+    projectId: ID
+  }
+
+  type ReviewCodeLinks {
+    submissionId: ID!
+    prUrl: String
+    commitUrl: String
+    branch: String
+    createdAt: String!
+  }
+
+  type ReviewQueueItem {
+    task: Task!
+    state: ReviewQueueState!
+    latestSubmission: Submission
+    codeLinks: ReviewCodeLinks
+    reviewCount: Int!
+    lastReviewAt: String
+    lastReviewer: Actor
+    activeRunId: ID
+  }
+
   type Subscription {
     """Agent 运行流式事件；只接收指定任务的事件（需 TASKS_READ 且任务可见）。
     传 runId + afterSeq 时先重放该 run 序号大于 afterSeq 的持久化事件（delta 不重放），
@@ -2131,6 +2757,44 @@ export const typeDefs = /* GraphQL */ `
     taskSubscriptions: [ID!]!
     """用量账本与定价表元信息（需 TASKS_READ）。"""
     usageMeta: UsageMeta!
+    """全局搜索（任务 / 提案 / 文档 / Research / 专家 / Stage / 运行；遵守 private 可见性）。"""
+    search(query: String!, limit: Int): [SearchResult!]!
+    """只读任务与 Agent 度量（可复用 SavedView 筛选条件；遵守 private 可见性）。"""
+    insights(filter: TaskViewFiltersInput): TaskInsights!
+    """Review 队列（按待人工评审 / Agent 审阅中 / 已通过 / 需修改筛选）。"""
+    reviewQueue(filter: ReviewQueueFilterInput): [ReviewQueueItem!]!
+    """待分诊队列（按项目过滤；snooze 到期自动回到队列）。"""
+    triageQueue(projectId: ID): [Task!]!
+    """全部 Triage 规则。"""
+    triageRules: [TriageRule!]!
+    """任务关系（可按任务过滤；返回含方向的关系列表）。"""
+    taskRelations(taskId: ID): [TaskRelation!]!
+    """项目级工作流设置（缺失时返回默认值）。"""
+    projectWorkflowSettings(projectId: ID!): ProjectWorkflowSettings!
+    """全部 Automations。"""
+    automations: [Automation!]!
+    """按 id 读取 Automation。"""
+    automation(id: ID!): Automation
+    """某 Automation 的运行历史（来自 AgentRunRecord.automationId）。"""
+    automationRuns(automationId: ID!): [AgentRunRecord!]!
+    """工作区 / 项目级 Agent guidance 与生效内容。"""
+    agentGuidance(projectId: ID): AgentGuidance!
+    """外部 MCP connectors 配置（工作区管理员可管理；读取需 WORKSPACE_READ）。"""
+    mcpConnectors: [McpConnector!]!
+    """按 id 读取 MCP connector。"""
+    mcpConnector(id: ID!): McpConnector
+    """探测 MCP connector 的远端工具与允许 / 拒绝列表（管理员）。"""
+    probeMcpConnector(id: ID!): McpConnectorProbe!
+    """知识库文档列表（按可见性与作用域 / 项目过滤）。"""
+    documents(projectId: ID, scope: DocumentScope): [Document!]!
+    """按 id 读取文档。"""
+    document(id: ID!): Document
+    """按分享 token 读取文档（需登录且具备文档可见权限）。"""
+    documentByShareToken(token: String!): Document
+    """文档版本历史（新 → 旧）。"""
+    documentVersions(documentId: ID!): [DocumentVersion!]!
+    """内置文档模板。"""
+    documentTemplates: [DocumentTemplate!]!
   }
 
   type Mutation {
@@ -2290,5 +2954,55 @@ export const typeDefs = /* GraphQL */ `
     subscribeTask(taskId: ID!): Boolean!
     """退订任务。"""
     unsubscribeTask(taskId: ID!): Boolean!
+    """创建 Triage 规则（仅工作区所有者 / 管理员）。"""
+    createTriageRule(input: CreateTriageRuleInput!): TriageRule!
+    """更新 Triage 规则（仅工作区所有者 / 管理员；支持 expectedVersion）。"""
+    updateTriageRule(input: UpdateTriageRuleInput!): TriageRule!
+    """删除 Triage 规则（仅工作区所有者 / 管理员）。"""
+    deleteTriageRule(id: ID!): Boolean!
+    """接受分诊任务（进入普通任务流）。"""
+    acceptTriageTask(id: ID!): Task!
+    """拒绝分诊任务（必须填写原因；写审计）。"""
+    declineTriageTask(id: ID!, reason: String!): Task!
+    """标记重复任务（必须指定主任务）。"""
+    markTriageDuplicate(id: ID!, primaryTaskId: ID!): Task!
+    """稍后处理分诊任务（until 为未来 ISO 时间）。"""
+    snoozeTriageTask(id: ID!, until: String!): Task!
+    """新建任务关系（blocking / blocked_by / related / duplicate）。"""
+    createTaskRelation(input: CreateTaskRelationInput!): TaskRelation!
+    """删除任务关系（同步清理 blockedBy）。"""
+    deleteTaskRelation(id: ID!): Boolean!
+    """合并重复任务到主任务（迁移协作记录并标记 duplicate 关系）。"""
+    mergeDuplicateTasks(duplicateTaskId: ID!, primaryTaskId: ID!): MergeDuplicateResult!
+    """更新项目级工作流设置（仅工作区所有者 / 管理员；支持 expectedVersion）。"""
+    updateProjectWorkflowSettings(input: UpdateProjectWorkflowSettingsInput!): ProjectWorkflowSettings!
+    """创建 Automation（仅工作区所有者 / 管理员）。"""
+    createAutomation(input: CreateAutomationInput!): Automation!
+    """更新 Automation（仅工作区所有者 / 管理员；支持 expectedVersion）。"""
+    updateAutomation(input: UpdateAutomationInput!): Automation!
+    """删除 Automation（仅工作区所有者 / 管理员）。"""
+    deleteAutomation(id: ID!): Boolean!
+    """立即运行一次 Automation（仅工作区所有者 / 管理员）。"""
+    runAutomation(id: ID!): AgentRunResult!
+    """批量更新任务（逐条校验权限与版本；部分失败不阻断其余任务）。"""
+    batchUpdateTasks(input: BatchUpdateTasksInput!): BatchUpdateResult!
+    """更新工作区 / 项目级 Agent guidance（仅工作区所有者 / 管理员）。"""
+    updateAgentGuidance(input: UpdateAgentGuidanceInput!): AgentGuidanceEntry!
+    """创建外部 MCP connector（仅工作区所有者 / 管理员）。"""
+    createMcpConnector(input: CreateMcpConnectorInput!): McpConnector!
+    """更新外部 MCP connector（仅工作区所有者 / 管理员；支持 expectedVersion）。"""
+    updateMcpConnector(input: UpdateMcpConnectorInput!): McpConnector!
+    """删除外部 MCP connector（仅工作区所有者 / 管理员）。"""
+    deleteMcpConnector(id: ID!): Boolean!
+    """创建知识库文档。"""
+    createDocument(input: CreateDocumentInput!): Document!
+    """更新文档（支持 expectedVersion 乐观锁，保存版本历史）。"""
+    updateDocument(input: UpdateDocumentInput!): Document!
+    """删除文档（子文档解除嵌套）。"""
+    deleteDocument(id: ID!): Boolean!
+    """添加文档评论。"""
+    addDocumentComment(documentId: ID!, body: String!): Document!
+    """轮换文档分享 token（旧分享链接立即失效）。"""
+    rotateDocumentShareToken(id: ID!): Document!
   }
 `

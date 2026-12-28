@@ -1,0 +1,3 @@
+mutation DeleteMcpConnector($id: ID!) {
+  deleteMcpConnector(id: $id)
+}

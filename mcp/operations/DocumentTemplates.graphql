@@ -1,0 +1,3 @@
+query DocumentTemplates {
+  documentTemplates { id name description title body }
+}

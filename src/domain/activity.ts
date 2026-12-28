@@ -38,6 +38,12 @@ export interface Submission {
   hash: string
   machine: string
   note: string
+  /** 可选外部代码关联：PR / MR 链接（仅 http/https）。 */
+  prUrl: string | null
+  /** 可选外部代码关联：commit 链接（仅 http/https）。 */
+  commitUrl: string | null
+  /** 可选外部代码关联：分支名。 */
+  branch: string | null
   createdAt: string
 }
 

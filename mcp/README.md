@@ -132,3 +132,26 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 - Agent Token 不能管理用户 / Token / 切换工作区 / 管理专家配置（这些仍仅限 Human 会话）；专家配置只能收窄模型 allowlist、工具白名单与审批策略，不保存任何密钥。
 - 专家 CRUD 写操作仅限 Human 工作区所有者 / 管理员，并写入实例审计日志（不记录 Job / 技能全文）；运行时 `expertId` 运行记录会保存 `expertId / expertName`，重试时沿用专家。
 - 当前使用静态 Header 注入 Token（`WORKING_PLANE_AGENT_TOKEN`）；如改为多租户/每客户端透传，可将 `headers.Authorization` 改为 `forward_headers: [authorization]` 并使用 MCP 客户端提供的凭据。
+
+## 7. Linear P1 新增工具与远程 MCP 端点
+
+新增操作文件（由 `mcp/operations/*.graphql` 暴露为 Apollo MCP 工具，已同步重新生成 `mcp/schema.graphql` 与 `server/remoteMcpOperations.generated.ts`）：
+
+- Triage：`ListTriageQueue`、`GetTriageRules`、`CreateTriageRule`、`UpdateTriageRule`、`DeleteTriageRule`、`AcceptTriageTask`、`DeclineTriageTask`、`MarkTriageDuplicate`、`SnoozeTriageTask`
+- 关系与工作流：`TaskRelations`、`CreateTaskRelation`、`DeleteTaskRelation`、`MergeDuplicateTasks`、`GetProjectWorkflowSettings`、`UpdateProjectWorkflowSettings`
+- Automations：`ListAutomations`、`GetAutomation`、`ListAutomationRuns`、`CreateAutomation`、`UpdateAutomation`、`DeleteAutomation`、`RunAutomation`
+- 搜索与批量：`SearchWorkspace`、`BatchUpdateTasks`
+- Guidance / Connectors：`GetAgentGuidance`、`UpdateAgentGuidance`、`ListMcpConnectors`、`GetMcpConnector`、`ProbeMcpConnector`、`CreateMcpConnector`、`UpdateMcpConnector`、`DeleteMcpConnector`
+- Insights / Review 队列：`GetInsights`、`ListReviewQueue`
+- Documents：`ListDocuments`、`GetDocument`、`GetDocumentByShareToken`、`ListDocumentVersions`、`DocumentTemplates`、`CreateDocument`、`UpdateDocument`、`DeleteDocument`、`AddDocumentComment`、`RotateDocumentShareToken`
+
+**远程 MCP 端点**（与主服务同源，由 `server/remoteMcp.ts` 提供，无需本地 Apollo MCP Server）：
+
+- `POST /mcp`：Streamable HTTP 无状态 JSON-RPC（`initialize` / `notifications/initialized` / `ping` / `tools/list` / `tools/call`）；鉴权 `Authorization: Bearer wp_agent_...`（或 Human Cookie）。
+- `POST /readonly/mcp`（或 `/mcp?readonly=1`）：仅暴露 Query 工具（只读端点）。
+- 工具按 Token scope 过滤；`readOnly: true` Token 仅暴露读取工具且拒绝写操作；`allowedProjectIds` 限制任务 / 项目 / 提案 / 文档等访问范围。
+- Inbox / 专家管理 / 记忆删除等仅 Human 操作不会暴露给远程 MCP；OAuth 2.1 暂未实现。
+- 重新生成远程操作清单：新增或修改 `mcp/operations/*.graphql` 后运行 `node scripts/generate-remote-mcp-operations.mjs`。
+
+权限补充：`SearchWorkspace / GetInsights / ListReviewQueue / ListTriageQueue / TaskRelations` 等读取需 `TASKS_READ`；`GetTriageRules / GetProjectWorkflowSettings / ListAutomations / AgentGuidance / McpConnectors / Documents` 读取需 `WORKSPACE_READ`；Triage 动作、关系、批量更新需 `TASKS_WRITE`；文档 / Automation / 规则 / guidance / connector 写操作由 resolver 校验工作区所有者 / 管理员（或对应写 scope）并写审计。
+

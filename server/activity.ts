@@ -127,7 +127,23 @@ async function readIndex(): Promise<ActivityIndex> {
   return {
     memos: Array.isArray(parsed.memos) ? parsed.memos.filter(isStoredMemo) : [],
     submissions: Array.isArray(parsed.submissions)
-      ? parsed.submissions.filter(isStoredSubmission)
+      ? parsed.submissions
+          .filter(isStoredSubmission)
+          .map((submission) => ({
+            ...submission,
+            prUrl:
+              typeof submission.prUrl === 'string' && submission.prUrl.length > 0
+                ? submission.prUrl
+                : null,
+            commitUrl:
+              typeof submission.commitUrl === 'string' && submission.commitUrl.length > 0
+                ? submission.commitUrl
+                : null,
+            branch:
+              typeof submission.branch === 'string' && submission.branch.length > 0
+                ? submission.branch
+                : null,
+          }))
       : [],
     reviews: Array.isArray(parsed.reviews) ? parsed.reviews.filter(isStoredReview) : [],
     acceptances: Array.isArray(parsed.acceptances)
@@ -251,9 +267,42 @@ export async function readMemoBody(id: string): Promise<string> {
   return readFile(bodyPath(MEMO_DIR, memo.id), 'utf8')
 }
 
+/** 校验可选外部代码链接（仅允许 http/https）。 */
+export function normalizeSubmissionUrl(raw: unknown, label: string): string | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'string') throw new Error(`${label}格式不合法`)
+  const value = raw.trim()
+  if (value.length === 0) return null
+  if (value.length > 500) throw new Error(`${label}不能超过 500 个字符`)
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    throw new Error(`${label}必须是 http/https 链接`)
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`${label}必须是 http/https 链接`)
+  }
+  return value
+}
+
+/** 校验可选分支名。 */
+export function normalizeSubmissionBranch(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'string') throw new Error('分支名格式不合法')
+  const value = raw.trim()
+  if (value.length === 0) return null
+  if (value.length > 120) throw new Error('分支名不能超过 120 个字符')
+  if (!/^[A-Za-z0-9._/-]+$/.test(value)) throw new Error('分支名包含非法字符')
+  return value
+}
+
 /** 新增提交记录。 */
 export async function createSubmission(input: SubmissionCreateInput): Promise<Submission> {
   if (input.actor.name.trim().length === 0) throw new Error('请填写提交人')
+  const prUrl = normalizeSubmissionUrl(input.prUrl, 'PR 链接')
+  const commitUrl = normalizeSubmissionUrl(input.commitUrl, 'Commit 链接')
+  const branch = normalizeSubmissionBranch(input.branch)
 
   return enqueue(async () => {
     const submission: Submission = {
@@ -263,12 +312,39 @@ export async function createSubmission(input: SubmissionCreateInput): Promise<Su
       hash: input.hash.trim(),
       machine: input.machine.trim(),
       note: input.note.trim(),
+      prUrl,
+      commitUrl,
+      branch,
       createdAt: new Date().toISOString(),
     }
     const index = await readIndex()
     index.submissions.push(submission)
     await writeIndex(index)
     return submission
+  })
+}
+
+/** 将源任务的协作记录（Memo / Submission / Review / Acceptance）迁移到目标任务；返回迁移数量。 */
+export async function reassignActivityForTask(
+  fromTaskId: string,
+  toTaskId: string,
+): Promise<number> {
+  if (fromTaskId === toTaskId) return 0
+  return enqueue(async () => {
+    const index = await readIndex()
+    let moved = 0
+    const moveList = <T extends { taskId: string }>(items: T[]): T[] =>
+      items.map((item) => {
+        if (item.taskId !== fromTaskId) return item
+        moved += 1
+        return { ...item, taskId: toTaskId }
+      })
+    index.memos = moveList(index.memos)
+    index.submissions = moveList(index.submissions)
+    index.reviews = moveList(index.reviews)
+    index.acceptances = moveList(index.acceptances)
+    if (moved > 0) await writeIndex(index)
+    return moved
   })
 }
 

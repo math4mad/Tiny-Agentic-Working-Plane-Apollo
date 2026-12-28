@@ -11,8 +11,21 @@ import type { GraphQLContext } from './context'
 /** 权限判断所需的最小主体上下文（当前人类用户或 Agent）。 */
 export type AccessContext = Pick<GraphQLContext, 'user' | 'agent'>
 
+/** Agent Token 的项目范围限制是否允许访问某项目；无限制返回 true。 */
+export function agentCanAccessProject(
+  agent: { allowedProjectIds?: readonly string[] | null } | null,
+  projectId: string | null,
+): boolean {
+  if (agent === null) return true
+  const allowed = agent.allowedProjectIds
+  if (!Array.isArray(allowed) || allowed.length === 0) return true
+  if (projectId === null) return false
+  return allowed.includes(projectId)
+}
+
 /** 当前请求主体是否可以查看该任务。 */
 export function canViewTask(task: Task, context: AccessContext): boolean {
+  if (context.agent !== null && !agentCanAccessProject(context.agent, task.projectId)) return false
   if (task.visibility !== 'private') return true
   if (context.user !== null) {
     const user = context.user

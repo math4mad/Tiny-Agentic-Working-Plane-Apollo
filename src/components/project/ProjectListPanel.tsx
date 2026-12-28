@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react'
 import { ListTodo, Plus } from 'lucide-react'
 import { CardStack } from '@/components/CardStack'
+import { batchUpdateTasks } from '@/api/linearP1'
 import { TaskRow } from '@/components/TaskRow'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useT } from '@/i18n'
@@ -61,6 +62,50 @@ export function ProjectListPanel({
   const [internalExpandedStacks, setInternalExpandedStacks] = useState<Set<string>>(
     () => new Set(),
   )
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [batchStatus, setBatchStatus] = useState<TaskStatus | ''>('')
+  const [batchPriority, setBatchPriority] = useState<'' | 'high' | 'medium' | 'low'>('')
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchError, setBatchError] = useState<string | null>(null)
+
+  const toggleSelected = (id: string): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const applyBatch = async (): Promise<void> => {
+    if (selectedIds.size === 0) return
+    const patch: Record<string, unknown> = {}
+    if (batchStatus !== '') patch.status = batchStatus
+    if (batchPriority !== '') patch.priority = batchPriority
+    if (Object.keys(patch).length === 0) return
+    setBatchBusy(true)
+    try {
+      const result = await batchUpdateTasks({
+        ids: [...selectedIds],
+        patch,
+        expectedVersions: [...selectedIds]
+          .map((id) => tasks.find((task) => task.id === id))
+          .filter((task): task is Task => task !== undefined)
+          .map((task) => ({ id: task.id, version: task.version })),
+      })
+      if (result.failed.length > 0) {
+        setBatchError(result.failed.map((item) => `${item.id.slice(0, 8)}: ${item.error}`).join('; '))
+      } else {
+        setBatchError(null)
+      }
+      setSelectedIds(new Set())
+      dispatch(todoActions.loadRequested())
+    } catch (cause) {
+      setBatchError(cause instanceof Error ? cause.message : t('批量更新失败'))
+    } finally {
+      setBatchBusy(false)
+    }
+  }
   const expandedStacks = expandedStackIds ?? internalExpandedStacks
 
   const sorted = useMemo(() => (viewState !== undefined ? tasks : sortTasks(tasks)), [tasks, viewState])
@@ -107,14 +152,24 @@ export function ProjectListPanel({
   }
 
   const renderRow = (task: Task) => (
-    <TaskRow
-      key={task.id}
-      task={task}
-      selected={false}
-      onSelect={onOpen}
-      onToggle={toggle}
-      onAddChild={onAddChildTask}
-    />
+    <div key={task.id} className="flex items-start gap-1">
+      <input
+        type="checkbox"
+        aria-label={t('选择任务 {{title}}', { title: task.title })}
+        checked={selectedIds.has(task.id)}
+        onChange={() => toggleSelected(task.id)}
+        className="mt-3 ml-2 size-3.5 shrink-0 accent-primary"
+      />
+      <div className="min-w-0 flex-1">
+        <TaskRow
+          task={task}
+          selected={false}
+          onSelect={onOpen}
+          onToggle={toggle}
+          onAddChild={onAddChildTask}
+        />
+      </div>
+    </div>
   )
   const counts = useMemo(() => {
     const result: Record<StatusFilter, number> = {
@@ -177,6 +232,48 @@ export function ProjectListPanel({
               {t('共 {{n}} 项', { n: visible.length })}
             </span>
           </div>
+          {selectedIds.size > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-primary/25 bg-primary/5 px-2.5 py-1.5 text-[11.5px]">
+              <span className="font-medium">{t('已选 {{n}} 项', { n: selectedIds.size })}</span>
+              <select
+                value={batchStatus}
+                onChange={(event) => setBatchStatus(event.target.value as TaskStatus | '')}
+                className="h-7 rounded-md border border-border bg-background px-1.5 text-[11.5px]"
+              >
+                <option value="">{t('不改变状态')}</option>
+                <option value="open">{t('待办')}</option>
+                <option value="in_progress">{t('进行中')}</option>
+                <option value="review">{t('待评审')}</option>
+                <option value="completed">{t('已完成')}</option>
+              </select>
+              <select
+                value={batchPriority}
+                onChange={(event) => setBatchPriority(event.target.value as '' | 'high' | 'medium' | 'low')}
+                className="h-7 rounded-md border border-border bg-background px-1.5 text-[11.5px]"
+              >
+                <option value="">{t('不改变优先级')}</option>
+                <option value="high">high</option>
+                <option value="medium">medium</option>
+                <option value="low">low</option>
+              </select>
+              <button
+                type="button"
+                disabled={batchBusy || (batchStatus === '' && batchPriority === '')}
+                onClick={() => void applyBatch()}
+                className="h-7 rounded-md bg-primary px-2.5 text-[11.5px] font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {batchBusy ? t('更新中…') : t('应用到所选')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="h-7 rounded-md px-2 text-[11.5px] text-muted-foreground hover:bg-accent"
+              >
+                {t('清除选择')}
+              </button>
+              {batchError && <span className="w-full text-[11px] text-destructive">{batchError}</span>}
+            </div>
+          )}
         </div>
 
         {tasks.length === 0 ? (

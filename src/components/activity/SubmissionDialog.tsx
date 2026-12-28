@@ -27,6 +27,9 @@ export function SubmissionDialog({ taskId, onClose }: SubmissionDialogProps) {
     typeof navigator === 'undefined' ? '' : navigator.platform,
   )
   const [note, setNote] = useState('')
+  const [prUrl, setPrUrl] = useState('')
+  const [commitUrl, setCommitUrl] = useState('')
+  const [branch, setBranch] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const submit = (): void => {
@@ -41,6 +44,9 @@ export function SubmissionDialog({ taskId, onClose }: SubmissionDialogProps) {
         hash,
         machine,
         note,
+        prUrl: prUrl.trim() || null,
+        commitUrl: commitUrl.trim() || null,
+        branch: branch.trim() || null,
       }),
     )
     onClose()
@@ -94,6 +100,37 @@ export function SubmissionDialog({ taskId, onClose }: SubmissionDialogProps) {
             onChange={(event) => setNote(event.target.value)}
             placeholder={t('一句话说明这次提交改了什么')}
             className="text-[13px]"
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+            {t('PR 链接（可选）')}
+            <Input
+              value={prUrl}
+              onChange={(event) => setPrUrl(event.target.value)}
+              placeholder="https://github.com/org/repo/pull/1"
+              className="text-[12px]"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+            {t('Commit 链接（可选）')}
+            <Input
+              value={commitUrl}
+              onChange={(event) => setCommitUrl(event.target.value)}
+              placeholder="https://github.com/org/repo/commit/…"
+              className="text-[12px]"
+            />
+          </label>
+        </div>
+
+        <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+          {t('分支（可选）')}
+          <Input
+            value={branch}
+            onChange={(event) => setBranch(event.target.value)}
+            placeholder="feat/task-branch"
+            className="font-mono text-[12px]"
           />
         </label>
 

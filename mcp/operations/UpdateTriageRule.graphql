@@ -1,0 +1,14 @@
+mutation UpdateTriageRule($input: UpdateTriageRuleInput!) {
+  updateTriageRule(input: $input) {
+    id
+    name
+    description
+    enabled
+    order
+    version
+    conditions { origins priorities tags keywords projectId }
+    actions { assigneeId addTags priority projectId expertId }
+    createdAt
+    updatedAt
+  }
+}

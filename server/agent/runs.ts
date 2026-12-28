@@ -79,6 +79,14 @@ export interface AgentRunRecord {
   modelSource?: string | null
   /** 生效策略快照（allowlist、步数、放行工具等；不含任何密钥）。 */
   policySnapshot?: Record<string, unknown> | null
+  /** 若本次运行由 Automation 触发，记录 automation id；否则 null。 */
+  automationId?: string | null
+  /** 运行时生效的 Agent guidance 来源：workspace / project / none。 */
+  guidanceSource?: string | null
+  /** 运行时生效的 Agent guidance 版本号；无 guidance 为 null。 */
+  guidanceVersion?: number | null
+  /** 本次运行加载的外部 MCP connector id 列表。 */
+  mcpConnectorIds?: string[] | null
 }
 
 interface RunsIndex {
@@ -214,6 +222,12 @@ export function normalizeAgentRunRecord(raw: unknown): AgentRunRecord | null {
       typeof item.policySnapshot === 'object' && item.policySnapshot !== null
         ? (item.policySnapshot as Record<string, unknown>)
         : null,
+    automationId: strOrNull(item.automationId),
+    guidanceSource: strOrNull(item.guidanceSource),
+    guidanceVersion: numOrNull(item.guidanceVersion),
+    mcpConnectorIds: Array.isArray(item.mcpConnectorIds)
+      ? item.mcpConnectorIds.filter((value): value is string => typeof value === 'string')
+      : null,
   }
 }
 
@@ -415,6 +429,7 @@ export type AgentRunFinishPatch = Partial<
     | 'submissionId'
     | 'reviewId'
     | 'orphanedAt'
+    | 'mcpConnectorIds'
   >
 >
 
@@ -463,6 +478,10 @@ export async function finishAgentRun(
     if (patch.submissionId !== undefined) next.submissionId = patch.submissionId
     if (patch.reviewId !== undefined) next.reviewId = patch.reviewId
     if (patch.orphanedAt !== undefined) next.orphanedAt = patch.orphanedAt
+    if (patch.mcpConnectorIds !== undefined) {
+      next.mcpConnectorIds =
+        patch.mcpConnectorIds === null ? null : [...patch.mcpConnectorIds]
+    }
     if (isTerminalAgentLifecycleState(next.lifecycleState)) {
       next.endedAt = next.endedAt ?? outcome.record.transitions.at(-1)?.at ?? now
       next.durationMs = next.durationMs ?? computeDurationMs(next.startedAt, next.endedAt)

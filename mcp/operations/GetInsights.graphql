@@ -1,0 +1,20 @@
+query GetInsights($filter: TaskViewFiltersInput) {
+  insights(filter: $filter) {
+    total
+    open
+    inProgress
+    review
+    completed
+    pending
+    blocked
+    overdue
+    completionRate
+    avgLeadTimeHours
+    avgCycleTimeHours
+    avgReviewWaitHours
+    byStatus { status count }
+    byPriority { priority count }
+    byDelegate { key label kind count completed inProgress }
+    byAssignee { key count completed }
+  }
+}

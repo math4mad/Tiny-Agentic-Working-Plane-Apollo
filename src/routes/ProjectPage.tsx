@@ -77,6 +77,21 @@ const ReferencesPanel = lazy(() =>
 const RetroPanel = lazy(() =>
   import('@/components/project/RetroPanel').then((module) => ({ default: module.RetroPanel })),
 )
+const TriagePanel = lazy(() =>
+  import('@/components/project/LinearPanels').then((module) => ({ default: module.TriagePanel })),
+)
+const AutomationsPanel = lazy(() =>
+  import('@/components/project/LinearPanels').then((module) => ({ default: module.AutomationsPanel })),
+)
+const InsightsPanel = lazy(() =>
+  import('@/components/project/LinearPanels').then((module) => ({ default: module.InsightsPanel })),
+)
+const DocumentsPanel = lazy(() =>
+  import('@/components/project/LinearPanels').then((module) => ({ default: module.DocumentsPanel })),
+)
+const ReviewQueuePanel = lazy(() =>
+  import('@/components/project/LinearPanels').then((module) => ({ default: module.ReviewQueuePanel })),
+)
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
@@ -596,6 +611,16 @@ export function ProjectPage() {
               <ReferencesPanel projectId={projectId} />
             ) : tab === 'retro' ? (
               <RetroPanel projectId={projectId} />
+            ) : tab === 'triage' ? (
+              <TriagePanel projectId={projectId} />
+            ) : tab === 'automations' ? (
+              <AutomationsPanel projectId={projectId} />
+            ) : tab === 'insights' ? (
+              <InsightsPanel projectId={projectId} />
+            ) : tab === 'documents' ? (
+              <DocumentsPanel projectId={projectId} />
+            ) : tab === 'review' ? (
+              <ReviewQueuePanel projectId={projectId} onOpenTask={openTask} />
             ) : tab === 'attachments' ? (
               <AttachmentsPanel projectId={projectId} />
             ) : tab === 'local' ? (

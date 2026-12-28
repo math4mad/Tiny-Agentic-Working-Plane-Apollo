@@ -1,0 +1,17 @@
+mutation UpdateMcpConnector($input: UpdateMcpConnectorInput!) {
+  updateMcpConnector(input: $input) {
+    id
+    name
+    url
+    description
+    enabled
+    allowedTools
+    readOnly
+    approvalPolicy
+    allowedRoles
+    createdAt
+    updatedAt
+    version
+    createdBy
+  }
+}

@@ -1,0 +1,18 @@
+mutation AcceptTriageTask($id: ID!) {
+  acceptTriageTask(id: $id) {
+    id
+    title
+    status
+    priority
+    projectId
+    origin
+    triageState
+    triageReason
+    duplicateOf
+    triageSnoozedUntil
+    tags
+    assigneeId
+    updatedAt
+    version
+  }
+}

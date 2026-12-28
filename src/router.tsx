@@ -59,6 +59,8 @@ export interface ViewSearch {
   s?: string
   /** 任务视图布局：list / board。 */
   layout?: string
+  /** Runs 面板聚焦的运行 id。 */
+  run?: string
 }
 
 const rootRoute = createRootRoute({
@@ -105,6 +107,7 @@ const projectRoute = createRoute({
     g: typeof search.g === 'string' ? search.g : undefined,
     s: typeof search.s === 'string' ? search.s : undefined,
     layout: typeof search.layout === 'string' ? search.layout : undefined,
+    run: typeof search.run === 'string' ? search.run : undefined,
   }),
   component: lazyRoute(ProjectPage),
 })

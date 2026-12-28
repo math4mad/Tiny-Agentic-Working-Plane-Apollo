@@ -39,6 +39,12 @@ export interface SubmissionCreateInput {
   hash: string
   machine: string
   note: string
+  /** 可选：关联 PR / MR 地址（http/https）。 */
+  prUrl?: string | null
+  /** 可选：关联 commit 地址（http/https）。 */
+  commitUrl?: string | null
+  /** 可选：关联分支名。 */
+  branch?: string | null
 }
 
 /** 新建评论的入参（详细评论写入 Review 文件夹）。 */

@@ -23,6 +23,11 @@ export const PROJECT_TAB_IDS = [
   'research',
   'references',
   'retro',
+  'triage',
+  'automations',
+  'insights',
+  'documents',
+  'review',
 ] as const
 
 /** 项目页签标识。 */

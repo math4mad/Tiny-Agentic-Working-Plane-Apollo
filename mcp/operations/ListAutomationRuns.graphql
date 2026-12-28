@@ -1,0 +1,13 @@
+query ListAutomationRuns($automationId: ID!) {
+  automationRuns(automationId: $automationId) {
+    runId
+    taskId
+    projectId
+    role
+    status
+    lifecycleState
+    automationId
+    startedAt
+    endedAt
+  }
+}

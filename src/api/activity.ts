@@ -127,7 +127,17 @@ export async function fetchMemoBody(id: string): Promise<string> {
 export async function addSubmission(input: SubmissionCreateInput): Promise<Submission> {
   const result = await apolloClient.mutate<
     SubmissionData,
-    { input: { taskId: string; hash: string; machine: string; note: string } }
+    {
+      input: {
+        taskId: string
+        hash: string
+        machine: string
+        note: string
+        prUrl?: string | null
+        commitUrl?: string | null
+        branch?: string | null
+      }
+    }
   >({
     mutation: CREATE_SUBMISSION_MUTATION,
     variables: {
@@ -136,6 +146,9 @@ export async function addSubmission(input: SubmissionCreateInput): Promise<Submi
         hash: input.hash,
         machine: input.machine,
         note: input.note,
+        ...(input.prUrl ? { prUrl: input.prUrl } : {}),
+        ...(input.commitUrl ? { commitUrl: input.commitUrl } : {}),
+        ...(input.branch ? { branch: input.branch } : {}),
       },
     },
     context: actorContext(input.actor),

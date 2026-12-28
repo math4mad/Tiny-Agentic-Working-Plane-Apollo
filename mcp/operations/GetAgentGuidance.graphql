@@ -1,0 +1,19 @@
+query GetAgentGuidance($projectId: ID) {
+  agentGuidance(projectId: $projectId) {
+    workspace { scope
+    projectId
+    body
+    version
+    updatedBy
+    updatedAt
+    history { version body updatedBy updatedAt } }
+    project { scope
+    projectId
+    body
+    version
+    updatedBy
+    updatedAt
+    history { version body updatedBy updatedAt } }
+    effective { body source version updatedBy updatedAt }
+  }
+}

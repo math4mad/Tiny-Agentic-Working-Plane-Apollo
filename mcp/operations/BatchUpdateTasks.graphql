@@ -1,0 +1,16 @@
+mutation BatchUpdateTasks($input: BatchUpdateTasksInput!) {
+  batchUpdateTasks(input: $input) {
+    updated {
+      id
+      title
+      status
+      priority
+      assigneeId
+      projectId
+      proposalId
+      tags
+      version
+    }
+    failed { id error }
+  }
+}

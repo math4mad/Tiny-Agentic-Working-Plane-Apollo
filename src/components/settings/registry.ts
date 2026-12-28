@@ -1,7 +1,7 @@
 /**
  * 设置面板的分区注册表：导航与搜索都从这里读取，新增分区只需追加一项。
  */
-import { BarChart3, BookOpen, Bot, Languages, MonitorCog, Plug, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { BarChart3, BookOpen, Bot, Cable, Languages, MonitorCog, Plug, ScrollText, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
 import type { TranslateTextFn } from '@/i18n'
 import type { SettingsSectionId } from '@/store/uiSlice'
 
@@ -111,6 +111,22 @@ export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionDef> = [
     hint: 'Agent API Token 与权限范围',
     icon: Plug,
     keywords: ['MCP', 'Agent', 'Token', '连接', '工具', '权限', 'scope', '配置', '调用'],
+  },
+  {
+    id: 'guidance',
+    label: 'Agent guidance',
+    group: 'workspace',
+    hint: '工作区 / 项目级 Agent 指引与版本历史（项目覆盖工作区）',
+    icon: ScrollText,
+    keywords: ['guidance', '指引', '规则', '提示词', '项目', '工作区', '版本'],
+  },
+  {
+    id: 'connectors',
+    label: 'MCP connectors',
+    group: 'integration',
+    hint: '外部 MCP Server 白名单、工具白名单、只读与审批策略',
+    icon: Cable,
+    keywords: ['MCP', 'connector', '工具', '外部', '白名单', '审计', 'approval'],
   },
   {
     id: 'usage',

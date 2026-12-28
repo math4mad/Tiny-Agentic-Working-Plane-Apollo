@@ -145,6 +145,11 @@ export function requirePrincipal(
 ): { id: string; kind: 'human' | 'agent' } {
   if (context.user !== null) return { id: context.user.id, kind: 'human' }
   if (context.agent !== null) {
+    if (context.agent.readOnly === true && scope !== undefined && scope.endsWith('_WRITE')) {
+      throw new GraphQLError('只读 Agent Token 不能执行写操作', {
+        extensions: { code: 'FORBIDDEN', requiredScope: scope },
+      })
+    }
     if (scope !== undefined && !context.agent.scopes.includes(scope)) {
       throw new GraphQLError(`Agent Token 缺少权限：${scope}`, {
         extensions: { code: 'FORBIDDEN', requiredScope: scope },
@@ -186,8 +191,17 @@ export async function requireVisibleTask(id: string, context: GraphQLContext): P
   return task
 }
 
-/** 校验项目存在（项目对话没有任务卡时使用）。 */
-export async function requireVisibleProject(projectId: string): Promise<void> {
+/** 校验项目存在（项目对话没有任务卡时使用）；Agent Token 受限项目范围。 */
+export async function requireVisibleProject(
+  projectId: string,
+  context?: Pick<GraphQLContext, 'agent'>,
+): Promise<void> {
+  if (context !== undefined && context.agent !== null) {
+    const allowed = context.agent.allowedProjectIds
+    if (Array.isArray(allowed) && allowed.length > 0 && !allowed.includes(projectId)) {
+      throw new GraphQLError('项目不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+    }
+  }
   const org = await getWorkspaceOrg()
   if (!org.projects.some((project) => project.id === projectId)) {
     throw new GraphQLError('项目不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })

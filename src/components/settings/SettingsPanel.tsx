@@ -14,7 +14,9 @@ import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { uiActions, type SettingsSectionId } from '@/store/uiSlice'
+import { AgentGuidanceSection } from './AgentGuidanceSection'
 import { AgentSettings } from './AgentSettings'
+import { McpConnectorsSection } from './McpConnectorsSection'
 import { AppearanceSettings } from './AppearanceSettings'
 import { ExpertsSettings } from './ExpertsSettings'
 import { InstanceAdminSection } from './InstanceAdminSection'
@@ -46,6 +48,10 @@ function SectionContent({ id }: { id: SettingsSectionId }) {
       return <AgentSettings />
     case 'usage':
       return <UsageSettings />
+    case 'guidance':
+      return <AgentGuidanceSection />
+    case 'connectors':
+      return <McpConnectorsSection />
     case 'instance':
       return <InstanceAdminSection />
   }

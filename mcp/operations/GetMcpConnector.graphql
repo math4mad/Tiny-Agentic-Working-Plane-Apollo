@@ -1,0 +1,17 @@
+query GetMcpConnector($id: ID!) {
+  mcpConnector(id: $id) {
+    id
+    name
+    url
+    description
+    enabled
+    allowedTools
+    readOnly
+    approvalPolicy
+    allowedRoles
+    createdAt
+    updatedAt
+    version
+    createdBy
+  }
+}

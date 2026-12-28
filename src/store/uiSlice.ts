@@ -32,6 +32,8 @@ export type SettingsSectionId =
   | 'memory'
   | 'agent'
   | 'usage'
+  | 'guidance'
+  | 'connectors'
   | 'instance'
 
 /** Redux 中 `ui` 切片的形状。 */

@@ -39,6 +39,10 @@ export interface PublicAgent {
   createdBy: string
   /** 最近一次使用时间（节流更新）；从未使用为 null。 */
   lastUsedAt: string | null
+  /** 项目范围限制：空数组表示不限制；非空仅允许访问这些项目及其任务。 */
+  allowedProjectIds?: string[]
+  /** 只读 Token：拒绝写权限范围与远端 MCP mutation 工具。 */
+  readOnly?: boolean
 }
 
 interface AgentRecord extends PublicAgent {
@@ -77,6 +81,10 @@ async function readAgents(): Promise<AgentRecord[]> {
     .map((item) => ({
       ...item,
       lastUsedAt: typeof item.lastUsedAt === 'string' ? item.lastUsedAt : null,
+      allowedProjectIds: Array.isArray(item.allowedProjectIds)
+        ? [...new Set(item.allowedProjectIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
+        : [],
+      readOnly: item.readOnly === true,
     }))
 }
 
@@ -107,6 +115,8 @@ function toPublicAgent(record: AgentRecord): PublicAgent {
     createdAt: record.createdAt,
     createdBy: record.createdBy,
     lastUsedAt: record.lastUsedAt ?? null,
+    allowedProjectIds: Array.isArray(record.allowedProjectIds) ? record.allowedProjectIds : [],
+    readOnly: record.readOnly === true,
   }
 }
 
@@ -139,6 +149,8 @@ export async function createAgentToken(
     modelId?: string | null
     description?: string | null
     scopes?: readonly string[] | null
+    allowedProjectIds?: readonly string[] | null
+    readOnly?: boolean | null
   },
   createdBy: string,
 ): Promise<{ token: string; agent: PublicAgent }> {
@@ -150,11 +162,26 @@ export async function createAgentToken(
   if (modelId !== null && modelId.length > 80) throw new Error('模型标识不能超过 80 个字符')
   if (description.length > 200) throw new Error('说明不能超过 200 个字符')
 
-  const scopes =
+  const readOnly = input.readOnly === true
+  let scopes =
     input.scopes === undefined || input.scopes === null
       ? [...AGENT_SCOPES]
       : normalizeScopes(input.scopes)
   if (scopes.length === 0) throw new Error('至少选择一个权限范围')
+  if (readOnly) {
+    scopes = scopes.filter((scope) => scope.endsWith('_READ'))
+    if (scopes.length === 0) throw new Error('只读 Token 至少需要一个只读权限范围')
+  }
+  const allowedProjectIds = Array.isArray(input.allowedProjectIds)
+    ? [
+        ...new Set(
+          input.allowedProjectIds
+            .filter((id): id is string => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter((id) => id.length > 0),
+        ),
+      ]
+    : []
 
   const { workspaceId } = await workspaceInfo()
   const token = `${TOKEN_PREFIX}${randomBytes(32).toString('base64url')}`
@@ -168,6 +195,8 @@ export async function createAgentToken(
     createdAt: new Date().toISOString(),
     createdBy,
     lastUsedAt: null,
+    allowedProjectIds,
+    readOnly,
     tokenHash: sha256(token),
     tokenPrefix: token.slice(0, TOKEN_PREFIX.length + 8),
   }

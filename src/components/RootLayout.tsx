@@ -3,6 +3,7 @@
  */
 import { useEffect } from 'react'
 import { Outlet } from '@tanstack/react-router'
+import { CommandPalette } from '@/components/CommandPalette'
 import { Sidebar } from '@/components/Sidebar'
 import { SettingsPanel } from '@/components/settings/SettingsPanel'
 import { fetchWorkspaceOrg } from '@/api/workspaceOrg'
@@ -57,6 +58,7 @@ export function RootLayout() {
       <Sidebar />
       <Outlet />
       <SettingsPanel />
+      <CommandPalette />
     </div>
   )
 }

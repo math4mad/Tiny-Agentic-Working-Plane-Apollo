@@ -1,0 +1,11 @@
+mutation CreateTaskRelation($input: CreateTaskRelationInput!) {
+  createTaskRelation(input: $input) {
+    id
+    taskId
+    relatedTaskId
+    type
+    direction
+    createdBy
+    createdAt
+  }
+}
