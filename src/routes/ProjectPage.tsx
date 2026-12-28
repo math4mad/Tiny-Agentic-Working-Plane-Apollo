@@ -799,6 +799,7 @@ export function ProjectPage() {
         tab === 'forms' ||
         tab === 'proposals' ||
         tab === 'list' ||
+        tab === 'review' ||
         tab === 'archive' ||
         tab === 'pending') &&
         selectedTask !== undefined && (
