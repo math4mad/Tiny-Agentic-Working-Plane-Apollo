@@ -18,7 +18,7 @@ import {
   setDefaultWorkspaceRuntime,
   type WorkspaceRuntime,
 } from '../../server/storage'
-import { createTask, getTask, recordTaskAcceptanceResult, updateTask } from '../../server/tasks'
+import { createTask, getTask, recordTaskAcceptanceResult } from '../../server/tasks'
 import {
   createTaskAcceptance,
   deleteActivityForTask,
@@ -44,7 +44,6 @@ afterAll(() => {
 describe('Task acceptance storage', () => {
   it('creates acceptance, updates task review fields and returns it in activity', async () => {
     const created = await createTask({ title: 'P0-1a check' }, 'reporter')
-    await updateTask(created.id, { status: 'review' })
     const reviewer = { kind: 'agent' as const, name: 'pi-worker', modelId: null }
     const acceptance = await createTaskAcceptance({
       taskId: created.id,
