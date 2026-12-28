@@ -170,6 +170,56 @@ describe('Inbox notifications', () => {
     expect(created.map((notification) => notification.userId)).toEqual(['u2'])
   })
 
+  it('falls back to workspace owner/admin for review requests on agent-created workspace tasks', async () => {
+    // Agent-created task: reporterId / assigneeId / visibleUserIds 为空，claimedBy 为 Agent id（非 Human 成员）。
+    const agentTask = await createTask({ title: 'Agent submitted for review' }, null)
+    const created = await notifyTaskEvent({
+      task: { ...agentTask, claimedBy: 'agent-id-not-a-member' },
+      kind: 'task_review_requested',
+      title: '任务待评审：Agent submitted for review',
+      summary: '状态 in_progress → review',
+      actorKind: 'agent',
+      actorName: 'pi-workder',
+      dedupeKey: `task_status:${agentTask.id}:2`,
+    })
+    expect(created.map((notification) => notification.userId)).toEqual(['u1'])
+  })
+
+  it('does not leak private task review requests to workspace owner/admin fallback', async () => {
+    const privateTask = await createTask(
+      {
+        title: 'Private agent task',
+        reporterId: null,
+        visibility: 'private',
+        visibleUserIds: ['u2'],
+      },
+      null,
+    )
+    const created = await notifyTaskEvent({
+      task: { ...privateTask, claimedBy: 'agent-id-not-a-member' },
+      kind: 'task_review_requested',
+      title: '任务待评审：Private agent task',
+      summary: '状态 in_progress → review',
+      actorKind: 'agent',
+      actorName: 'pi-workder',
+    })
+    expect(created.map((notification) => notification.userId)).toEqual(['u2'])
+    expect(created.some((notification) => notification.userId === 'u1')).toBe(false)
+  })
+
+  it('keeps reporter notifications when a human reporter exists (no owner fallback spam)', async () => {
+    const humanTask = await createTask({ title: 'Human reported' }, 'u2')
+    const created = await notifyTaskEvent({
+      task: humanTask,
+      kind: 'task_review_requested',
+      title: '任务待评审：Human reported',
+      summary: '状态 in_progress → review',
+      actorKind: 'agent',
+      actorName: 'pi-workder',
+    })
+    expect(created.map((notification) => notification.userId)).toEqual(['u2'])
+  })
+
   it('lists newest and high-priority first and caps via env', async () => {
     const task = await createTask({ title: 'Priority' }, 'u1')
     await notifyTaskEvent({

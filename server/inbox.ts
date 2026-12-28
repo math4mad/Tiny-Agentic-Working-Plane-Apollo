@@ -32,7 +32,7 @@ import {
   writeTextAtomic,
 } from './storage'
 import { getTask } from './tasks'
-import { getWorkspaceMemberIds } from './workspaces'
+import { getWorkspaceMemberIds, getWorkspaceRecord } from './workspaces'
 
 export const INBOX_CHANGED = 'INBOX_CHANGED'
 const INDEX_FILE = 'inbox.json'
@@ -338,6 +338,23 @@ export async function notifyTaskEvent(input: NotifyTaskEventInput): Promise<Noti
   }
   if (input.excludeUserId !== undefined && input.excludeUserId !== null) {
     recipients.delete(input.excludeUserId)
+  }
+  // 待评审提醒需要有 Human 接收：Agent 创建的任务通常没有 reporter / assignee / Human 认领人，
+  // 若按参与者规则没有找到任何接收人，则回退通知工作区所有者 / 管理员（仅 workspace 可见任务）。
+  if (
+    recipients.size === 0 &&
+    input.kind === 'task_review_requested' &&
+    task.visibility !== 'private'
+  ) {
+    const record = await getWorkspaceRecord(workspaceId)
+    if (record !== null) {
+      for (const id of [record.ownerId, ...record.admins]) {
+        if (memberIds.has(id)) recipients.add(id)
+      }
+    }
+    if (input.excludeUserId !== undefined && input.excludeUserId !== null) {
+      recipients.delete(input.excludeUserId)
+    }
   }
   if (recipients.size === 0) return []
 
