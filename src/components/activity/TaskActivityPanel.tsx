@@ -107,7 +107,8 @@ export function TaskActivityPanel({ task, workspaceId }: TaskActivityPanelProps)
   const empty =
     activity.memos.length === 0 &&
     activity.submissions.length === 0 &&
-    activity.reviews.length === 0
+    activity.reviews.length === 0 &&
+    (activity.acceptances?.length ?? 0) === 0
 
   return (
     <div className="mt-4 flex flex-col gap-4">

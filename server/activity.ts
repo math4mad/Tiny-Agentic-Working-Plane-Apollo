@@ -10,13 +10,16 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   summarizeMarkdown,
+  type Actor,
   type ActivityKind,
   type Memo,
   type Review,
   type ReviewKind,
   type Submission,
+  type TaskAcceptance,
   type TaskActivity,
 } from '../src/domain/activity'
+import { isReviewConclusion, type ReviewConclusion } from '../src/domain/task'
 import type {
   MemoCreateInput,
   MemoUpdateInput,
@@ -48,6 +51,7 @@ interface ActivityIndex {
   memos: StoredMemo[]
   submissions: Submission[]
   reviews: StoredReview[]
+  acceptances: TaskAcceptance[]
 }
 
 const INDEX_FILE = 'task-activity.json'
@@ -97,11 +101,28 @@ function isStoredReview(value: unknown): value is StoredReview {
   )
 }
 
+function isStoredAcceptance(value: unknown): value is TaskAcceptance {
+  const item = value as Partial<TaskAcceptance> | null
+  return (
+    item !== null &&
+    typeof item === 'object' &&
+    typeof item.id === 'string' &&
+    typeof item.taskId === 'string' &&
+    isReviewConclusion(item.conclusion) &&
+    typeof item.comment === 'string' &&
+    typeof item.evidence === 'string' &&
+    typeof item.createdAt === 'string' &&
+    typeof item.reviewer === 'object' &&
+    item.reviewer !== null &&
+    typeof item.reviewer.name === 'string'
+  )
+}
+
 /** 读取索引；文件缺失或损坏时返回空集合。 */
 async function readIndex(): Promise<ActivityIndex> {
   const parsed = (await readJsonOrNull(indexPath())) as Partial<ActivityIndex> | null
   if (parsed === null || typeof parsed !== 'object') {
-    return { memos: [], submissions: [], reviews: [] }
+    return { memos: [], submissions: [], reviews: [], acceptances: [] }
   }
   return {
     memos: Array.isArray(parsed.memos) ? parsed.memos.filter(isStoredMemo) : [],
@@ -109,6 +130,15 @@ async function readIndex(): Promise<ActivityIndex> {
       ? parsed.submissions.filter(isStoredSubmission)
       : [],
     reviews: Array.isArray(parsed.reviews) ? parsed.reviews.filter(isStoredReview) : [],
+    acceptances: Array.isArray(parsed.acceptances)
+      ? parsed.acceptances.filter(isStoredAcceptance).map((acceptance) => ({
+          ...acceptance,
+          commit:
+            typeof acceptance.commit === 'string' && acceptance.commit.length > 0
+              ? acceptance.commit
+              : null,
+        }))
+      : [],
   }
 }
 
@@ -142,6 +172,7 @@ export async function listActivity(taskId: string): Promise<TaskActivity> {
     memos: byTime(index.memos.filter((memo) => memo.taskId === taskId)).map(toMemo),
     submissions: byTime(index.submissions.filter((item) => item.taskId === taskId)),
     reviews: byTime(index.reviews.filter((item) => item.taskId === taskId)).map(toReview),
+    acceptances: byTime(index.acceptances.filter((item) => item.taskId === taskId)),
   }
 }
 
@@ -150,9 +181,15 @@ export async function activitySnapshot(): Promise<{
   memos: StoredMemo[]
   reviews: StoredReview[]
   submissions: Submission[]
+  acceptances: TaskAcceptance[]
 }> {
   const index = await readIndex()
-  return { memos: index.memos, reviews: index.reviews, submissions: index.submissions }
+  return {
+    memos: index.memos,
+    reviews: index.reviews,
+    submissions: index.submissions,
+    acceptances: index.acceptances,
+  }
 }
 
 /** 新建备忘录：正文写入 Memo 文件夹。 */
@@ -278,6 +315,45 @@ export async function readReviewBody(id: string): Promise<string> {
   return readFile(bodyPath(REVIEW_DIR, review.id), 'utf8')
 }
 
+/** 新建审查/验收记录（独立于普通评论；不可通过 deleteActivity 删除）。 */
+export async function createTaskAcceptance(input: {
+  taskId: string
+  conclusion: ReviewConclusion
+  comment?: string | null
+  evidence?: string | null
+  commit?: string | null
+  reviewer: Actor
+}): Promise<TaskAcceptance> {
+  if (!isReviewConclusion(input.conclusion)) throw new Error('验收结论不合法（approved / changes_requested）')
+  const comment = (input.comment ?? '').trim()
+  const evidence = (input.evidence ?? '').trim()
+  const commit = (input.commit ?? '').trim()
+  if (comment.length > 2000) throw new Error('审查意见不能超过 2000 个字符')
+  if (evidence.length > 5000) throw new Error('检查项 / 证据不能超过 5000 个字符')
+  if (commit.length > 120) throw new Error('commit 标识不能超过 120 个字符')
+  if (input.reviewer.name.trim().length === 0) throw new Error('审查者不能为空')
+  return enqueue(async () => {
+    const index = await readIndex()
+    const acceptance: TaskAcceptance = {
+      id: crypto.randomUUID(),
+      taskId: input.taskId,
+      conclusion: input.conclusion,
+      comment,
+      evidence,
+      commit: commit.length > 0 ? commit : null,
+      reviewer: {
+        kind: input.reviewer.kind,
+        name: input.reviewer.name.trim(),
+        modelId: input.reviewer.modelId,
+      },
+      createdAt: new Date().toISOString(),
+    }
+    index.acceptances.push(acceptance)
+    await writeIndex(index)
+    return acceptance
+  })
+}
+
 /** 删除单条协作记录并清理正文文件；返回所属任务 id 供实时事件使用。 */
 export async function deleteActivity(kind: ActivityKind, id: string): Promise<string> {
   return enqueue(async () => {
@@ -323,7 +399,15 @@ export async function deleteActivityForTask(taskId: string): Promise<void> {
     const memos = index.memos.filter((item) => item.taskId === taskId)
     const reviews = index.reviews.filter((item) => item.taskId === taskId)
     const submissions = index.submissions.filter((item) => item.taskId === taskId)
-    if (memos.length === 0 && reviews.length === 0 && submissions.length === 0) return
+    const acceptances = index.acceptances.filter((item) => item.taskId === taskId)
+    if (
+      memos.length === 0 &&
+      reviews.length === 0 &&
+      submissions.length === 0 &&
+      acceptances.length === 0
+    ) {
+      return
+    }
 
     for (const memo of memos) await removeFileIfExists(join(getDataDir(), memo.file))
     for (const review of reviews) {
@@ -333,6 +417,7 @@ export async function deleteActivityForTask(taskId: string): Promise<void> {
     index.memos = index.memos.filter((item) => item.taskId !== taskId)
     index.reviews = index.reviews.filter((item) => item.taskId !== taskId)
     index.submissions = index.submissions.filter((item) => item.taskId !== taskId)
+    index.acceptances = index.acceptances.filter((item) => item.taskId !== taskId)
     await writeIndex(index)
   })
 }

@@ -3,6 +3,7 @@ import { pipe } from 'fp-ts/function'
 import * as A from 'fp-ts/Array'
 import * as Ord from 'fp-ts/Ord'
 import { compareIso, todayIso, type IsoDate } from './date'
+import type { Actor } from './activity'
 import { normalizeTeam, type TeamRole, type TeamRoleDraft } from './team'
 
 /** 任务标识（服务端/本地生成的 UUID）。 */
@@ -10,6 +11,40 @@ export type TaskId = string
 
 /** 任务生命周期状态：待办（todo）、进行中（doing）、待评审（review）或已完成（done）。 */
 export type TaskStatus = 'open' | 'in_progress' | 'review' | 'completed'
+
+/** 独立验收/审查状态：待验收 / 通过 / 需修改（与任务生命周期状态分离）。 */
+export const REVIEW_STATUSES = ['pending', 'approved', 'changes_requested'] as const
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number]
+
+/** 验收结论：只允许通过或需修改。 */
+export const REVIEW_CONCLUSIONS = ['approved', 'changes_requested'] as const
+export type ReviewConclusion = (typeof REVIEW_CONCLUSIONS)[number]
+
+export function isReviewStatus(value: unknown): value is ReviewStatus {
+  return typeof value === 'string' && (REVIEW_STATUSES as readonly string[]).includes(value)
+}
+
+export function isReviewConclusion(value: unknown): value is ReviewConclusion {
+  return value === 'approved' || value === 'changes_requested'
+}
+
+/** 归一化验收/审查者 Actor；非法返回 null。 */
+export function normalizeReviewActor(raw: unknown): Actor | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const item = raw as Record<string, unknown>
+  if (
+    (item.kind !== 'human' && item.kind !== 'agent') ||
+    typeof item.name !== 'string' ||
+    item.name.trim().length === 0
+  ) {
+    return null
+  }
+  return {
+    kind: item.kind,
+    name: item.name.trim(),
+    modelId: typeof item.modelId === 'string' && item.modelId.length > 0 ? item.modelId : null,
+  }
+}
 
 /** 任务归属清单的合法取值（收件箱 / 今天 / 随时 / 某天 / 暂缓）。 */
 export const TASK_BUCKETS = ['inbox', 'today', 'anytime', 'someday', 'pending'] as const
@@ -99,6 +134,14 @@ export interface Task {
   milestoneId: string | null
   /** 被委派的 Agent / 专家；与 Human 负责人 assigneeId 分离。 */
   delegate: TaskDelegate | null
+  /** 独立验收/审查状态（与任务生命周期 status 分离）。 */
+  reviewStatus: ReviewStatus
+  /** 最近一次提交验收的审查者（Human / Agent）；无验收记录为 null。 */
+  reviewedBy: Actor | null
+  /** 最近一次验收时间（ISO）；无验收记录为 null。 */
+  reviewedAt: string | null
+  /** 最近一次验收关联的提交/commit（如 58fe8b5）；可为 null。 */
+  reviewCommit: string | null
   dueDate: IsoDate | null
   tags: string[]
   /** 是否置顶：置顶任务排在同一状态分组的最前，参照 Tiny-Todo 的 Pin to top。 */
@@ -232,6 +275,10 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
         ? draft.milestoneId
         : null,
     delegate: normalizeTaskDelegate(draft.delegate),
+    reviewStatus: 'pending',
+    reviewedBy: null,
+    reviewedAt: null,
+    reviewCommit: null,
     // Pending 暂缓任务不安排日期：统一在领域层归一化，外部 API / MCP 写入同样生效。
     dueDate: bucket === 'pending' ? null : (draft.dueDate ?? null),
     tags: draft.tags ?? [],
@@ -310,6 +357,33 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
   }
 }
 
+/** 应用一次验收结论到任务：更新验收字段、递增 version 与 updatedAt（纯函数）。 */
+export function applyTaskReviewResult(
+  task: Task,
+  input: {
+    conclusion: ReviewConclusion
+    reviewer: Actor
+    at?: string
+    commit?: string | null
+  },
+): Task {
+  const at = input.at ?? new Date().toISOString()
+  const commit = typeof input.commit === 'string' ? input.commit.trim() : ''
+  return {
+    ...task,
+    reviewStatus: input.conclusion,
+    reviewedBy: {
+      kind: input.reviewer.kind,
+      name: input.reviewer.name,
+      modelId: input.reviewer.modelId,
+    },
+    reviewedAt: at,
+    reviewCommit: commit.length > 0 ? commit : null,
+    version: (task.version ?? 1) + 1,
+    updatedAt: at,
+  }
+}
+
 /** 把任意比较结果收敛为 fp-ts 的 Ordering（-1 / 0 / 1）。 */
 const toOrdering = (value: number): -1 | 0 | 1 => (value < 0 ? -1 : value > 0 ? 1 : 0)
 
@@ -377,6 +451,11 @@ export function normalizeTask(task: Task): Task {
         ? task.milestoneId
         : null,
     delegate: normalizeTaskDelegate(task.delegate),
+    reviewStatus: isReviewStatus(task.reviewStatus) ? task.reviewStatus : 'pending',
+    reviewedBy: normalizeReviewActor(task.reviewedBy),
+    reviewedAt: typeof task.reviewedAt === 'string' && task.reviewedAt.length > 0 ? task.reviewedAt : null,
+    reviewCommit:
+      typeof task.reviewCommit === 'string' && task.reviewCommit.length > 0 ? task.reviewCommit : null,
     pinned: task.pinned === true,
     team: normalizeTeam(task.team),
     assigneeId: typeof task.assigneeId === 'string' ? task.assigneeId : null,

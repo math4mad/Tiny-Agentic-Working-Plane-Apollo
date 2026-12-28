@@ -6,6 +6,7 @@ import {
   CREATE_TASK_MUTATION,
   DELETE_TASK_MUTATION,
   RELEASE_TASK_MUTATION,
+  SUBMIT_TASK_ACCEPTANCE_MUTATION,
   TASKS_QUERY,
   UPDATE_TASK_MUTATION,
 } from '@/apollo/tasksGraphql'
@@ -30,6 +31,7 @@ interface TasksQueryData {
 interface TaskMutationData {
   createTask?: Task
   updateTask?: Task
+  submitTaskAcceptance?: Task
 }
 
 interface DeleteTaskData {
@@ -199,6 +201,32 @@ export async function removeTask(id: TaskId): Promise<void> {
     const cacheId = apolloClient.cache.identify({ __typename: 'Task', id })
     if (cacheId !== undefined) apolloClient.cache.evict({ id: cacheId })
     apolloClient.cache.gc()
+  } catch (cause) {
+    throw new Error(errorText(cause))
+  }
+}
+
+/** 提交验收/审查记录（通过或驳回 + 意见 + 证据 + commit）；更新任务验收字段并同步 Redux/Apollo 缓存。 */
+export async function submitTaskAcceptance(input: {
+  taskId: string
+  conclusion: 'approved' | 'changes_requested'
+  comment?: string
+  evidence?: string
+  commit?: string | null
+}): Promise<Task> {
+  try {
+    const result = await apolloClient.mutate<TaskMutationData, { input: typeof input }>({
+      mutation: SUBMIT_TASK_ACCEPTANCE_MUTATION,
+      variables: { input },
+    })
+    const task = result.data?.submitTaskAcceptance
+    if (!task) throw new Error('提交验收失败：服务端未返回任务')
+    syncTasksCache((tasks) => {
+      const exists = tasks.some((item) => item.id === task.id)
+      const next = exists ? tasks.map((item) => (item.id === task.id ? task : item)) : [...tasks, task]
+      return sortTasks(next)
+    })
+    return task
   } catch (cause) {
     throw new Error(errorText(cause))
   }

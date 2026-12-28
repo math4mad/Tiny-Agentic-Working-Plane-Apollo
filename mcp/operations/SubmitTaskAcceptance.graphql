@@ -1,0 +1,17 @@
+mutation SubmitTaskAcceptance($input: SubmitTaskAcceptanceInput!) {
+  submitTaskAcceptance(input: $input) {
+    id
+    title
+    status
+    version
+    reviewStatus
+    reviewedBy {
+      kind
+      name
+      modelId
+    }
+    reviewedAt
+    reviewCommit
+    updatedAt
+  }
+}

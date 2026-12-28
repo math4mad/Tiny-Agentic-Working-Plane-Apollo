@@ -1,0 +1,16 @@
+query GetTaskAcceptances($taskId: ID!) {
+  taskAcceptances(taskId: $taskId) {
+    id
+    taskId
+    conclusion
+    comment
+    evidence
+    commit
+    reviewer {
+      kind
+      name
+      modelId
+    }
+    createdAt
+  }
+}

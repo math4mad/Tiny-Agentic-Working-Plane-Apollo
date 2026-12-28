@@ -36,6 +36,21 @@ const SUBMISSION_FIELDS = gql`
   }
 `
 
+const ACCEPTANCE_FIELDS = gql`
+  fragment TaskAcceptanceFields on TaskAcceptance {
+    id
+    taskId
+    conclusion
+    comment
+    evidence
+    commit
+    reviewer {
+      ...ActorFields
+    }
+    createdAt
+  }
+`
+
 const REVIEW_FIELDS = gql`
   fragment ReviewFields on Review {
     id
@@ -56,6 +71,7 @@ export const ACTIVITY_QUERY = gql`
   ${MEMO_FIELDS}
   ${SUBMISSION_FIELDS}
   ${REVIEW_FIELDS}
+  ${ACCEPTANCE_FIELDS}
   query Activity($taskId: ID!) {
     activity(taskId: $taskId) {
       memos {
@@ -66,6 +82,9 @@ export const ACTIVITY_QUERY = gql`
       }
       reviews {
         ...ReviewFields
+      }
+      acceptances {
+        ...TaskAcceptanceFields
       }
     }
   }
@@ -142,6 +161,7 @@ export const ACTIVITY_CHANGED_SUBSCRIPTION = gql`
   ${MEMO_FIELDS}
   ${SUBMISSION_FIELDS}
   ${REVIEW_FIELDS}
+  ${ACCEPTANCE_FIELDS}
   subscription ActivityChanged($taskId: ID) {
     activityChanged(taskId: $taskId) {
       type
@@ -155,6 +175,9 @@ export const ACTIVITY_CHANGED_SUBSCRIPTION = gql`
         }
         reviews {
           ...ReviewFields
+        }
+        acceptances {
+          ...TaskAcceptanceFields
         }
       }
     }

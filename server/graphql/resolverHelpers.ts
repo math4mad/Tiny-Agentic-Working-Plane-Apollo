@@ -36,6 +36,7 @@ export type ActivityChangeType =
   | 'MEMO_UPDATED'
   | 'SUBMISSION_CREATED'
   | 'REVIEW_CREATED'
+  | 'ACCEPTANCE_CREATED'
   | 'ACTIVITY_DELETED'
 
 export interface TaskChangePayload {

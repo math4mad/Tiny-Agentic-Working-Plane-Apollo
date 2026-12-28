@@ -19,6 +19,14 @@ const TASK_FIELDS = gql`
       name
       modelId
     }
+    reviewStatus
+    reviewedBy {
+      kind
+      name
+      modelId
+    }
+    reviewedAt
+    reviewCommit
     dueDate
     tags
     pinned
@@ -186,6 +194,16 @@ export const TASK_STATUS_CHANGED_SUBSCRIPTION = gql`
       task {
         ...TaskFields
       }
+    }
+  }
+`
+
+/** 提交任务验收/审查记录（返回更新后的完整任务）。 */
+export const SUBMIT_TASK_ACCEPTANCE_MUTATION = gql`
+  ${TASK_FIELDS}
+  mutation SubmitTaskAcceptance($input: SubmitTaskAcceptanceInput!) {
+    submitTaskAcceptance(input: $input) {
+      ...TaskFields
     }
   }
 `

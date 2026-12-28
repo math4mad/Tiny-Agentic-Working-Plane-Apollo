@@ -70,6 +70,9 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `CreateMemo` | Mutation | 添加备忘录 |
 | `CreateSubmission` | Mutation | 记录提交（hash / machine / note） |
 | `CreateReview` | Mutation | 添加评论 |
+| `SubmitTaskAcceptance` | Mutation | 提交独立审查/验收记录（`conclusion: approved | changes_requested`、`comment?`、`evidence?`、`commit?`）；仅 `status=review` 任务可提交；更新任务 `reviewStatus / reviewedBy / reviewedAt / reviewCommit` 并写入 `acceptances[]` 与时间轴（需 `TASKS_WRITE + ACTIVITY_WRITE`） |
+| `GetTaskAcceptances` | Query | 读取任务的审查/验收记录（需 `ACTIVITY_READ` 且任务可见） |
+
 | `DeleteActivity` | Mutation | 删除一条协作记录 |
 | `ListAttachments` | Query | 列出项目附件（可按 `projectId`、`kind: general/stage/research` 过滤），返回 kind / title / summary / URL / downloadUrl / researchUri / Markdown 片段 |
 | `DeleteAttachment` | Mutation | 删除项目附件并清理磁盘文件 |
@@ -109,8 +112,8 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 | --- | --- |
 | `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`ListSavedViews`、`GetTaskAgentSession`、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`memories / memory`、`entityLinks / entityBacklinks / resolveEntity`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta` |
 | `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`CreateSavedView / UpdateSavedView / DeleteSavedView`、`RunDelegatedAgent`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`）、受控 `CreateMemory / RememberMemory`（仅带来源的非常驻 lesson/background；更新/删除/规则需 Human） |
-| `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody`、`activityChanged` 订阅 |
-| `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity` |
+| `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody / GetTaskAcceptances`、`activityChanged` 订阅（含 `acceptances`） |
+| `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity`、`SubmitTaskAcceptance`（另需 `TASKS_WRITE`） |
 | `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users / attachments / referenceEntries / retroEntries / proposals / ProjectMilestones / ListProjectUpdates / stages / gitTree / readme` |
 | `WORKSPACE_WRITE` | `createResearch / uploadAttachment / deleteAttachment / createReference / updateReference / deleteReference / createRetroEntry / updateRetroEntry / deleteRetroEntry / CreateMilestone / UpdateMilestone / DeleteMilestone / CreateProjectUpdate / UpdateProjectUpdate / DeleteProjectUpdate` |
 | `REPO_READ` | `stages / stageBody / gitTree / readme` |

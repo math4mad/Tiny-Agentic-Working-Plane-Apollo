@@ -217,7 +217,7 @@ async function prepareWorkspace(runtime: {
     [join(dataDir, 'tasks.json'), '[]\n'],
     [
       join(dataDir, 'task-activity.json'),
-      `${JSON.stringify({ memos: [], submissions: [], reviews: [] }, null, 2)}\n`,
+      `${JSON.stringify({ memos: [], submissions: [], reviews: [], acceptances: [] }, null, 2)}\n`,
     ],
     [join(dataDir, 'research.json'), `${JSON.stringify({ reports: [] }, null, 2)}\n`],
     [join(dataDir, 'proposals.json'), `${JSON.stringify({ proposals: [] }, null, 2)}\n`],
