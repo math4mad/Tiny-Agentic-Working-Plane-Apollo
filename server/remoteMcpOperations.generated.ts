@@ -40,6 +40,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation ClaimTask($id: ID!) {\n  claimTask(id: $id) {\n    id\n    title\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    claimedBy\n    claimedAt\n    completedAt\n    version\n    updatedAt\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
+    "name": "ClipReference",
+    "source": "mutation ClipReference($id: ID!) {\n  clipReference(id: $id) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    snapshot {\n      status\n      title\n      finalUrl\n      fetchedAt\n      bytes\n      hash\n      error\n      contentUrl\n    }\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+  },
+  {
     "name": "CreateArea",
     "source": "mutation CreateArea($name: String!) {\n  createArea(name: $name) {\n    id\n    name\n    createdAt\n  }\n}"
   },
@@ -85,7 +89,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "CreateReference",
-    "source": "mutation CreateReference($input: CreateReferenceInput!) {\n  createReference(input: $input) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+    "source": "mutation CreateReference($input: CreateReferenceInput!) {\n  createReference(input: $input) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    snapshot {\n      status\n      title\n      finalUrl\n      fetchedAt\n      bytes\n      hash\n      error\n      contentUrl\n    }\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
   },
   {
     "name": "CreateRetroEntry",
@@ -341,7 +345,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "ListReferences",
-    "source": "query ListReferences($projectId: ID) {\n  referenceEntries(projectId: $projectId) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+    "source": "query ListReferences($projectId: ID) {\n  referenceEntries(projectId: $projectId) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    snapshot {\n      status\n      title\n      finalUrl\n      fetchedAt\n      bytes\n      hash\n      error\n      contentUrl\n    }\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
   },
   {
     "name": "ListResearchReports",
@@ -545,7 +549,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "UpdateReference",
-    "source": "mutation UpdateReference($input: UpdateReferenceInput!) {\n  updateReference(input: $input) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+    "source": "mutation UpdateReference($input: UpdateReferenceInput!) {\n  updateReference(input: $input) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    snapshot {\n      status\n      title\n      finalUrl\n      fetchedAt\n      bytes\n      hash\n      error\n      contentUrl\n    }\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
   },
   {
     "name": "UpdateRetroEntry",

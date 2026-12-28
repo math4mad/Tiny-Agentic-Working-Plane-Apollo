@@ -78,6 +78,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `ListMemories` / `GetMemory` — 读取当前工作区共享规则与可见专家 Notes（Background / Lessons / Done / 常驻规则，带来源 URI）。
 - `GetEntityLinks` / `GetEntityBacklinks` / `ResolveEntity` — 查询实体（Task / Proposal / Activity / Research / Stage / Attachment / Expert / Agent Run 等）的出链、反链与稳定 `workingplane://` URI 解析（不可见 private 端点会被过滤）。
 - `RagStatus` / `RagSearch(query, mode?, limit?)` — RAG 知识检索（LightRAG）：读取索引状态 / 在工作区共享知识（Documents / Research / Stage / Memo / Task / Proposal）中检索，返回回答与带 `workingplane://` 引用溯源的 `citations`；LightRAG 不可用时自动回退本地关键词检索（`usedLightRag=false` + `fallbackReason`）；需 `TASKS_READ`。项目受限 Agent Token 只使用本地关键词回退并按其项目范围过滤。
+- 站内固定内容 `GET /content` 与 `GET /content/<kind>/<id>`（`kind = task | proposal | research | document | stage | reference`）：返回稳定 Markdown 内容，链接按当前服务器地址动态拼接；使用 Cookie 会话或 `Authorization: Bearer wp_agent_...`（`task` 需 `TASKS_READ`，其余需 `WORKSPACE_READ`）访问。参考资料可在 `ListReferences` 中读取 `snapshot.contentUrl` 与快照状态。
 - `CreateMemory` / `RememberMemory` — 受控追加长期记忆：Agent Token 仅可写带来源（`sourceTaskId / sourceRunId / sourceActivityId / sourceUri`）且非常驻的 `background / lesson`；更新 / 删除 / 启停 / 常驻规则仅限 Human。
 - `ReadMemoBody` / `ReadReviewBody` — Markdown body by activity `id`.
 
@@ -100,6 +101,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `CreateProposal(input: { projectId, title, goal?, status? })` / `UpdateProposal(input: { id, expectedVersion?, title?, goal?, status? })` / `DeleteProposal(id)` — 维护提案；任务归属通过 `UpdateTask(proposalId)` 设置
 - `ListResearchReports` / `GetResearch(id)` — 读取旧 Research 报告 / 研究报告元数据（兼容 Research 附件；含稳定 `uri` 与 `bodyUrl`）
 - `RagSync(force?)`（GraphQL `ragSync`）— 将工作区共享知识源增量同步到 LightRAG 索引（`force=true` 全量重建）；Agent Token 需 `WORKSPACE_WRITE`，Human 需工作区所有者 / 管理员；写审计 `rag.synced`。
+- `ClipReference(id)`（GraphQL `clipReference`）— 抓取参考资料 URL 的网页正文并保存为固定站内 Markdown 快照（`<dataDir>/ReferenceContent/<id>.md`），调用后 `snapshot { status title finalUrl fetchedAt bytes hash error contentUrl }` 可用；需 `WORKSPACE_WRITE`；抓取失败保存 `failed` 状态与 `error`。
 - 专家写操作（`CreateExpert` / `UpdateExpert` / `DeleteExpert` / `AddExpertFromTemplate`）仅限 Human 工作区所有者 / 管理员；Agent Token 调用返回 `FORBIDDEN`。
 
 ## 5. Recommended Workflow

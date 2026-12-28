@@ -1826,6 +1826,15 @@ export const en = {
   '自动化': 'Automations',
   '洞察': 'Insights',
   '评审队列': 'Review queue',
+  '复制上下文（Markdown）': 'Copy context (Markdown)',
+  '抓取上下文失败': 'Failed to clip page context',
+  '已抓取网页上下文': 'Web context clipped',
+  '抓取失败': 'Clip failed',
+  '未知错误': 'Unknown error',
+  '重新抓取网页上下文': 'Re-clip web context',
+  '抓取网页上下文（固定站内 Markdown）': 'Clip web context (fixed in-site Markdown)',
+  '已复制上下文': 'Context copied',
+  '打开站内固定内容（Markdown）': 'Open in-site content (Markdown)',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

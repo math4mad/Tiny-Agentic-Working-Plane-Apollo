@@ -145,10 +145,14 @@ import {
 import {
   createReference,
   deleteReference,
+  getReference,
   listReferences,
   updateReference,
 } from '../references'
+import { clipReference } from '../referenceClip'
+import { requestOrigin } from '../content'
 import { getRagStatus, searchRag, syncRagIndex } from '../rag'
+import { contentAbsoluteUrl } from '../../src/domain/content'
 import {
   createRetroEntry,
   deleteRetroEntry,
@@ -1414,6 +1418,32 @@ export const resolvers = {
         : null,
     uri: (attachment: { id: string }, _args: unknown, context: GraphQLContext) =>
       attachmentEntityUri(context.workspaceId, attachment.id),
+  },
+  ReferenceEntry: {
+    // 动态拼接站内固定内容地址（按当前请求的服务器地址 origin）。
+    snapshot: (
+      entry: {
+        id: string
+        snapshot?: {
+          status: string
+          title: string | null
+          finalUrl: string | null
+          fetchedAt: string
+          bytes: number
+          hash: string
+          error: string | null
+        } | null
+      },
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      if (entry.snapshot === undefined || entry.snapshot === null) return null
+      const origin = context.req !== null ? requestOrigin(context.req) : null
+      return {
+        ...entry.snapshot,
+        contentUrl: contentAbsoluteUrl(origin, 'reference', entry.id),
+      }
+    },
   },
   Query: {
     me: (_parent: unknown, _args: unknown, context: GraphQLContext) => context.account,
@@ -4060,6 +4090,37 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       await deleteReference(args.id)
       return true
+    },
+    clipReference: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      const existing = await getReference(args.id)
+      if (existing === null) {
+        throw new GraphQLError('参考资料不存在或已被删除', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      if (context.agent !== null) {
+        const allowed = context.agent.allowedProjectIds ?? []
+        if (allowed.length > 0 && !allowed.includes(existing.projectId)) {
+          throw new GraphQLError('无权访问该参考资料', { extensions: { code: 'FORBIDDEN' } })
+        }
+      }
+      try {
+        const updated = await clipReference(args.id)
+        await appendAuditEvent({
+          actor: auditActorFromContext(context),
+          action: 'reference.clipped',
+          targetType: 'reference',
+          targetId: updated.id,
+          workspaceId: context.workspaceId,
+          detail: `status=${updated.snapshot?.status ?? 'none'}; bytes=${updated.snapshot?.bytes ?? 0}`,
+        })
+        return updated
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
     createRetroEntry: async (
       _parent: unknown,

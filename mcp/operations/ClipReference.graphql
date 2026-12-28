@@ -1,0 +1,25 @@
+mutation ClipReference($id: ID!) {
+  clipReference(id: $id) {
+    id
+    projectId
+    content
+    url
+    category
+    tags
+    note
+    status
+    snapshot {
+      status
+      title
+      finalUrl
+      fetchedAt
+      bytes
+      hash
+      error
+      contentUrl
+    }
+    createdAt
+    updatedAt
+    createdBy
+  }
+}

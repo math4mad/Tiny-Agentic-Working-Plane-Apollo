@@ -31,7 +31,11 @@ export default defineConfig({
         changeOrigin: true,
         ws: true,
       },
-      // 附件浏览 / 下载与项目附件 ZIP 导出由 Node 服务提供，开发模式同源代理。
+      // 站内固定内容（/content）与附件浏览 / 下载由 Node 服务提供，开发模式同源代理。
+      '/content': {
+        target: 'http://127.0.0.1:4000',
+        changeOrigin: true,
+      },
       '/attachments': {
         target: 'http://127.0.0.1:4000',
         changeOrigin: true,

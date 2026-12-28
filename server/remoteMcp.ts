@@ -186,6 +186,7 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'AddDocumentComment',
   'RotateDocumentShareToken',
   'RagSync',
+  'ClipReference',
 ])
 
 /** 返回某操作需要的 scope 列表（基于 resolver 权限约定）。 */

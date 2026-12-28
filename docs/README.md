@@ -18,6 +18,7 @@
 - [上下文链接、引用与反链体系](./context-links.md) — 全实体稳定 `workingplane://` URI 与 Web 深链、6 种链接类型、正文/字段自动提取与 `context-links.json` 可重建索引、出链/反链 GraphQL/MCP 与权限过滤、悬空链接治理、ContextMap 关系、Agent 一跳相关对象（预算截断）与前端引用/反链面板
 - [Linear P1 吸纳](./linear-p1.md) — Triage 分诊与规则、通用任务关系与父子自动规则、Automations、命令面板/全局搜索/批量操作、Agent guidance 与 MCP connectors、Insights、Documents 知识库、远程只读 MCP 与作用域 Token、Submission 代码关联与 Review 队列
 - [RAG 知识检索（LightRAG）](./rag.md) — 工作区共享知识源（Documents / Research / Stage / Memo / Task / Proposal）同步到 LightRAG、`rag-index.json` 映射、语义检索与 `workingplane://` 引用溯源、本地关键词回退、`ragStatus / ragSearch / ragSync`、MCP 工具、Agent `search_knowledge` 工具与项目页「知识检索」页签
+- [站内固定内容 `/content` 与 Markdown 上下文拷贝](./content.md) — `/content` / `/content/<kind>/<id>` 固定 Markdown 内容、按当前服务器地址动态拼接链接、References 网页抓取（HTML → Markdown 快照，`ReferenceContent/<id>.md`）、`clipReference` / `ClipReference`、复制上下文（Markdown）与权限边界
 - [Agent 接入指南](./agent-guide.md) — Agent API Token 与 Scope、两条 MCP 通道、推荐工作流、多模型配置（config.yml / config.yaml）、错误处理、URI 与安全约定
 - [README](./../README.md) — 特性、快速开始、生产构建与运行、Apollo MCP Server、文档索引
 - [TypeDoc API 文档](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html) — 由 `src/` 源码生成的 API 参考（`docs/api/` 为生成物，不入库）

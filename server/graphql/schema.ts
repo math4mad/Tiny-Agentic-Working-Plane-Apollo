@@ -750,6 +750,20 @@ export const typeDefs = /* GraphQL */ `
     core
   }
 
+  """参考资料网页上下文快照（固定站内 Markdown 内容元数据）。"""
+  type ReferenceSnapshot {
+    """ready（已抓取）/ failed（抓取失败）。"""
+    status: String!
+    title: String
+    finalUrl: String
+    fetchedAt: String!
+    bytes: Int!
+    hash: String!
+    error: String
+    """动态拼接的站内固定内容地址：<当前请求 origin>/content/reference/<id>。"""
+    contentUrl: String!
+  }
+
   """项目参考资料（外部网页 / 书籍 / 工具链接）。"""
   type ReferenceEntry {
     id: ID!
@@ -763,6 +777,8 @@ export const typeDefs = /* GraphQL */ `
     """用途 / 备注。"""
     note: String!
     status: ReferenceStatus!
+    """网页上下文快照；未抓取时为 null。"""
+    snapshot: ReferenceSnapshot
     createdAt: String!
     updatedAt: String!
     createdBy: String!
@@ -2975,6 +2991,8 @@ export const typeDefs = /* GraphQL */ `
     updateReference(input: UpdateReferenceInput!): ReferenceEntry!
     """删除参考资料。"""
     deleteReference(id: ID!): Boolean!
+    """抓取参考资料网页正文并保存为固定站内 Markdown 快照（轻量 Markdown clip；失败时快照 status=failed 并记录 error）。"""
+    clipReference(id: ID!): ReferenceEntry!
     """新建项目复盘沉淀条目。"""
     createRetroEntry(input: CreateRetroEntryInput!): RetroEntry!
     """更新复盘沉淀条目；只修改传入字段。"""

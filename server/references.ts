@@ -4,11 +4,13 @@
  * 每条记录归属一个 Project，记录外部网页 / 书籍 / 工具的地址、内容概括、
  * 分类、标签、阅读状态与备注；写入前校验字段并去重标签。
  */
+import { readFile as readFsFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   ReferenceCategory,
   ReferenceCreateInput,
   ReferenceEntry,
+  ReferenceSnapshot,
   ReferenceStatus,
   ReferenceUpdateInput,
 } from '../src/shared/referencesApi'
@@ -16,11 +18,13 @@ import {
   enqueue,
   getDataDir,
   readJsonOrNull,
+  removeFileIfExists,
   writeTextAtomic,
 } from './storage'
 import { getWorkspaceOrg } from './workspaceOrg'
 
 const INDEX_FILE = 'references.json'
+const SNAPSHOT_DIR = 'ReferenceContent'
 
 const CATEGORIES: readonly ReferenceCategory[] = ['article', 'book', 'tool', 'case', 'other']
 const STATUSES: readonly ReferenceStatus[] = ['unread', 'reading', 'read', 'core']
@@ -106,6 +110,32 @@ function requireStatus(value: unknown): ReferenceStatus {
   return value
 }
 
+function snapshotFilePath(id: string): string {
+  return join(getDataDir(), SNAPSHOT_DIR, `${id}.md`)
+}
+
+function normalizeSnapshot(value: unknown): ReferenceSnapshot | null {
+  if (typeof value !== 'object' || value === null) return null
+  const item = value as Partial<ReferenceSnapshot>
+  if (
+    (item.status !== 'ready' && item.status !== 'failed') ||
+    typeof item.fetchedAt !== 'string' ||
+    typeof item.bytes !== 'number' ||
+    typeof item.hash !== 'string'
+  ) {
+    return null
+  }
+  return {
+    status: item.status,
+    title: typeof item.title === 'string' ? item.title : null,
+    finalUrl: typeof item.finalUrl === 'string' ? item.finalUrl : null,
+    fetchedAt: item.fetchedAt,
+    bytes: item.bytes,
+    hash: item.hash,
+    error: typeof item.error === 'string' ? item.error : null,
+  }
+}
+
 function normalizeStoredReference(value: unknown): ReferenceEntry | null {
   if (typeof value !== 'object' || value === null) return null
   const item = value as Partial<ReferenceEntry>
@@ -131,6 +161,7 @@ function normalizeStoredReference(value: unknown): ReferenceEntry | null {
     tags: normalizeTags(item.tags),
     note: typeof item.note === 'string' ? item.note : '',
     status: item.status,
+    snapshot: normalizeSnapshot(item.snapshot),
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
     createdBy: item.createdBy,
@@ -168,6 +199,46 @@ export async function listReferences(projectId?: string | null): Promise<Referen
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
+/** 按 id 读取一条参考资料。 */
+export async function getReference(id: string): Promise<ReferenceEntry | null> {
+  const file = await readFile()
+  return file.references.find((item) => item.id === id) ?? null
+}
+
+/** 读取参考资料网页上下文快照正文；不存在返回 null。 */
+export async function readReferenceSnapshot(id: string): Promise<string | null> {
+  try {
+    return await readFsFile(snapshotFilePath(id), 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/** 保存参考资料网页上下文快照元数据与正文（固定站内内容）。 */
+export async function saveReferenceSnapshot(
+  id: string,
+  snapshot: ReferenceSnapshot,
+  markdown: string,
+): Promise<ReferenceEntry> {
+  return enqueue(async () => {
+    const file = await readFile()
+    const index = file.references.findIndex((item) => item.id === id)
+    if (index < 0) throw new Error('参考资料不存在或已被删除')
+    const current = file.references[index]
+    const next: ReferenceEntry = {
+      ...current,
+      snapshot,
+      updatedAt: new Date().toISOString(),
+    }
+    if (snapshot.status === 'ready') {
+      await writeTextAtomic(snapshotFilePath(id), markdown)
+    }
+    file.references[index] = next
+    await writeFile(file)
+    return next
+  })
+}
+
 /** 新建一条参考资料。 */
 export async function createReference(
   input: ReferenceCreateInput,
@@ -185,6 +256,7 @@ export async function createReference(
     tags: normalizeTags(input.tags),
     note: optionalText(input.note, '备注', LIMITS.note),
     status: input.status === undefined ? 'unread' : requireStatus(input.status),
+    snapshot: null,
     createdAt: now,
     updatedAt: now,
     createdBy: createdBy.trim() || 'Anonymous',
@@ -205,19 +277,26 @@ export async function updateReference(input: ReferenceUpdateInput): Promise<Refe
     const index = file.references.findIndex((item) => item.id === id)
     if (index < 0) throw new Error('参考资料不存在或已被删除')
     const current = file.references[index]
+    const nextUrl = input.url === undefined ? current.url : requireUrl(input.url)
+    const urlChanged = nextUrl !== current.url
+    if (urlChanged) {
+      await removeFileIfExists(snapshotFilePath(id))
+    }
     const next: ReferenceEntry = {
       ...current,
       content:
         input.content === undefined
           ? current.content
           : requireText(input.content, '内容', LIMITS.content),
-      url: input.url === undefined ? current.url : requireUrl(input.url),
+      url: nextUrl,
       category:
         input.category === undefined ? current.category : requireCategory(input.category),
       tags: input.tags === undefined ? current.tags : normalizeTags(input.tags),
       note:
         input.note === undefined ? current.note : optionalText(input.note, '备注', LIMITS.note),
       status: input.status === undefined ? current.status : requireStatus(input.status),
+      // 地址变化后旧快照失效，需重新抓取。
+      snapshot: urlChanged ? null : current.snapshot,
       updatedAt: new Date().toISOString(),
     }
     file.references[index] = next
@@ -226,7 +305,7 @@ export async function updateReference(input: ReferenceUpdateInput): Promise<Refe
   })
 }
 
-/** 删除一条参考资料。 */
+/** 删除一条参考资料（同时清理固定站内内容快照）。 */
 export async function deleteReference(idInput: string): Promise<void> {
   const id = requireText(idInput, '参考资料 id', 200)
   await enqueue(async () => {
@@ -237,5 +316,6 @@ export async function deleteReference(idInput: string): Promise<void> {
     }
     file.references = next
     await writeFile(file)
+    await removeFileIfExists(snapshotFilePath(id))
   })
 }

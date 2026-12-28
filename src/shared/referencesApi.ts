@@ -14,6 +14,22 @@ export type ReferenceCategory = 'article' | 'book' | 'tool' | 'case' | 'other'
 /** 阅读 / 使用状态。 */
 export type ReferenceStatus = 'unread' | 'reading' | 'read' | 'core'
 
+/** 网页上下文快照（markdown clip）状态。 */
+export type ReferenceSnapshotStatus = 'ready' | 'failed'
+
+/** 参考资料网页上下文快照元数据（正文保存在 `<dataDir>/ReferenceContent/<id>.md`）。 */
+export interface ReferenceSnapshot {
+  status: ReferenceSnapshotStatus
+  /** 网页标题（缺失时回退为资料的 content）。 */
+  title: string | null
+  /** 抓取后的最终 URL（跟随重定向后）。 */
+  finalUrl: string | null
+  fetchedAt: string
+  bytes: number
+  hash: string
+  error: string | null
+}
+
 /** 一条参考资料。 */
 export interface ReferenceEntry {
   id: string
@@ -27,6 +43,8 @@ export interface ReferenceEntry {
   /** 用途 / 备注。 */
   note: string
   status: ReferenceStatus
+  /** 网页上下文快照；未抓取时为 null。 */
+  snapshot: ReferenceSnapshot | null
   createdAt: string
   updatedAt: string
   createdBy: string

@@ -100,6 +100,7 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `UpdateMemory` / `SetMemoryEnabled` / `DeleteMemory` | Mutation | 修改 / 启停 / 删除记忆；**仅 Human**（按作用域权限，`expectedVersion` 乐观锁，冲突返回 `CONFLICT`）；Agent Token 调用返回 `FORBIDDEN` |
 | `GetEntityLinks` / `GetEntityBacklinks` / `ResolveEntity` | Query | 查询实体的出链 / 反链与 URI 解析（参数 `uri` 或 `kind + id`，`linkType` 可选）；需 `TASKS_READ`；按当前主体可见性过滤（private 任务端点整条省略），跨工作区 URI 返回 `BAD_USER_INPUT`，已删除目标带 `dangling=true` |
 | `RagStatus` / `RagSearch` | Query | RAG 知识检索（LightRAG）：读取索引状态 / 检索工作区共享知识（Documents / Research / Stage / Memo / Task / Proposal），返回回答与 `workingplane://` 引用溯源；LightRAG 不可用时自动回退本地关键词检索（`usedLightRag=false` / `fallbackReason`）；需 `TASKS_READ` |
+| `ClipReference` | Mutation | 抓取参考资料 URL 的网页正文并保存为固定站内 Markdown 快照（轻量 HTML → Markdown，失败时 `snapshot.status=failed` 并记录 `error`）；返回 `snapshot { status title finalUrl fetchedAt bytes hash error contentUrl }`（`contentUrl` 按当前请求 origin 动态拼接为 `<origin>/content/reference/<id>`）；需 `WORKSPACE_WRITE`（项目受限 Token 仅可操作范围内资料） |
 | `RagSync` | Mutation | 将工作区共享知识源增量同步到 LightRAG 索引（`force=true` 重建）；Human 仅工作区所有者 / 管理员，Agent Token 需 `WORKSPACE_WRITE`；写审计 `rag.synced` |
 
 > 附件上传使用 GraphQL multipart request（浏览器端 `UploadHttpLink` → `uploadAttachment` mutation，需 `Apollo-Require-Preflight` 头）；二进制 `Upload` 变量不适合作为 MCP JSON 工具参数，因此 MCP 仅暴露列表与删除。

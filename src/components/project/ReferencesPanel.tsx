@@ -14,8 +14,10 @@ import {
   FileText,
   Globe,
   Layers,
+  Link2,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   Wrench,
@@ -25,7 +27,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { Textarea } from '@/components/ui/textarea'
-import { createReference, deleteReference, fetchReferenceEntries, updateReference } from '@/api/references'
+import {
+  clipReference,
+  createReference,
+  deleteReference,
+  fetchReferenceEntries,
+  updateReference,
+} from '@/api/references'
 import {
   REFERENCE_CATEGORY_OPTIONS,
   REFERENCE_STATUS_OPTIONS,
@@ -35,6 +43,7 @@ import {
 } from '@/domain/references'
 import { useT } from '@/i18n'
 import { copyToClipboard } from '@/lib/taskLink'
+import { contentUrlFor, copyContentContext } from '@/lib/contentLink'
 import type {
   ReferenceCategory,
   ReferenceEntry,
@@ -235,6 +244,8 @@ export function ReferencesPanel({ projectId }: ReferencesPanelProps) {
   const [editing, setEditing] = useState<ReferenceEntry | null>(null)
   const [confirm, setConfirm] = useState<ReferenceEntry | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [copiedContextId, setCopiedContextId] = useState<string | null>(null)
+  const [clippingId, setClippingId] = useState<string | null>(null)
 
   const load = useCallback((): void => {
     setLoading(true)
@@ -296,6 +307,34 @@ export function ReferencesPanel({ projectId }: ReferencesPanelProps) {
         1500,
       )
     })
+  }
+
+  /** 复制参考资料的站内上下文（固定 Markdown 快照 + 动态站内链接）。 */
+  const copyReferenceContext = (entry: ReferenceEntry): void => {
+    const fallback = `[${entry.content}](${contentUrlFor('reference', entry.id)})`
+    void copyContentContext('reference', entry.id, fallback).then((ok) => {
+      if (!ok) return
+      setCopiedContextId(entry.id)
+      window.setTimeout(
+        () => setCopiedContextId((current) => (current === entry.id ? null : current)),
+        1500,
+      )
+    })
+  }
+
+  /** 抓取网页正文并保存为固定站内 Markdown 快照。 */
+  const handleClip = async (entry: ReferenceEntry): Promise<void> => {
+    if (clippingId !== null) return
+    setClippingId(entry.id)
+    setError(null)
+    try {
+      const updated = await clipReference(entry.id)
+      setEntries((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('抓取上下文失败'))
+    } finally {
+      setClippingId(null)
+    }
   }
 
   const countLabel =
@@ -416,6 +455,20 @@ export function ReferencesPanel({ projectId }: ReferencesPanelProps) {
                       {entry.note}
                     </p>
                   )}
+                  {entry.snapshot !== null && (
+                    <p
+                      className={cn(
+                        'mt-1 text-[10.5px]',
+                        entry.snapshot.status === 'ready'
+                          ? 'text-emerald-600'
+                          : 'text-destructive',
+                      )}
+                    >
+                      {entry.snapshot.status === 'ready'
+                        ? `${t('已抓取网页上下文')} · ${entry.snapshot.bytes} B · ${stamp(entry.snapshot.fetchedAt)}`
+                        : `${t('抓取失败')}：${entry.snapshot.error ?? t('未知错误')}`}
+                    </p>
+                  )}
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     {entry.tags.map((tag) => (
                       <span
@@ -433,6 +486,46 @@ export function ReferencesPanel({ projectId }: ReferencesPanelProps) {
                 <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
                   <button
                     type="button"
+                    title={
+                      entry.snapshot?.status === 'ready'
+                        ? t('重新抓取网页上下文')
+                        : t('抓取网页上下文（固定站内 Markdown）')
+                    }
+                    aria-label={
+                      entry.snapshot?.status === 'ready'
+                        ? t('重新抓取网页上下文')
+                        : t('抓取网页上下文（固定站内 Markdown）')
+                    }
+                    disabled={clippingId !== null}
+                    onClick={() => void handleClip(entry)}
+                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={cn(
+                        'size-3.5',
+                        clippingId === entry.id && 'animate-spin text-primary',
+                      )}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    title={
+                      copiedContextId === entry.id
+                        ? t('已复制上下文')
+                        : t('复制上下文（Markdown）')
+                    }
+                    aria-label={t('复制上下文（Markdown）')}
+                    onClick={() => copyReferenceContext(entry)}
+                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    {copiedContextId === entry.id ? (
+                      <Check className="size-3.5 text-emerald-600" />
+                    ) : (
+                      <FileText className="size-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     title={copiedId === entry.id ? t('已复制') : t('复制 Markdown 链接')}
                     aria-label={t('复制 Markdown 链接 {{title}}', { title: entry.content })}
                     onClick={() => copyReference(entry)}
@@ -444,6 +537,17 @@ export function ReferencesPanel({ projectId }: ReferencesPanelProps) {
                       <Copy className="size-3.5" />
                     )}
                   </button>
+                  <a
+                    href={contentUrlFor('reference', entry.id)}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    title={t('打开站内固定内容（Markdown）')}
+                    aria-label={t('打开站内固定内容（Markdown）')}
+                    onClick={(event) => event.stopPropagation()}
+                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <Link2 className="size-3.5" />
+                  </a>
                   <button
                     type="button"
                     title={t('编辑参考资料')}

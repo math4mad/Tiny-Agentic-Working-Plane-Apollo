@@ -14,6 +14,7 @@ import {
   CircleDot,
   Copy,
   Eye,
+  FileText,
   Flag,
   Folder,
   Layers,
@@ -65,6 +66,7 @@ import type { Task, TaskBucket, TaskPatch, TaskStatus } from '@/domain/task'
 import { VIEW_META } from '@/domain/views'
 import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
 import { copyToClipboard, taskMarkdownLink, taskUri } from '@/lib/taskLink'
+import { contentUrlFor, copyContentContext } from '@/lib/contentLink'
 import { taskEntityUri } from '@/domain/workingPlaneUri'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
@@ -112,7 +114,7 @@ export function TaskDetail({
 }: TaskDetailProps) {
   const { t, tText } = useT()
   const [title, setTitle] = useState(task.title)
-  const [copied, setCopied] = useState<'uri' | 'markdown' | null>(null)
+  const [copied, setCopied] = useState<'uri' | 'markdown' | 'context' | null>(null)
   const [notes, setNotes] = useState(task.notes)
   const [error, setError] = useState<string | null>(null)
   const [claimBusy, setClaimBusy] = useState(false)
@@ -247,14 +249,27 @@ export function TaskDetail({
     update({ notes })
   }
 
-  /** 复制 URI 或 Markdown 链接，短暂显示完成态。 */
-  const copy = (kind: 'uri' | 'markdown'): void => {
-    const text = kind === 'uri' ? taskUri(workspaceId, task.id) : taskMarkdownLink(task, workspaceId)
-    void copyToClipboard(text).then((ok) => {
+  /** 复制 URI / Markdown 链接 / 任务上下文（Markdown），短暂显示完成态。 */
+  const copy = (kind: 'uri' | 'markdown' | 'context'): void => {
+    const markCopied = (ok: boolean): void => {
       if (!ok) return
       setCopied(kind)
       window.setTimeout(() => setCopied(null), 1500)
-    })
+    }
+    if (kind === 'context') {
+      const fallback = [
+        `# ${task.title}`,
+        '',
+        `> 站内内容链接：${contentUrlFor('task', task.id)}`,
+        `> 工作区 URI：${taskUri(workspaceId, task.id)}`,
+        '',
+        task.notes.trim(),
+      ].join('\n')
+      void copyContentContext('task', task.id, fallback).then(markCopied)
+      return
+    }
+    const text = kind === 'uri' ? taskUri(workspaceId, task.id) : taskMarkdownLink(task, workspaceId)
+    void copyToClipboard(text).then(markCopied)
   }
 
   /** 字段行右侧的触发器样式。 */
@@ -403,6 +418,10 @@ export function TaskDetail({
                       <DropdownMenuItem onSelect={() => copy('uri')}>
                         <Copy className="size-3.5" />
                         {t('复制链接')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => copy('context')}>
+                        <FileText className="size-3.5" />
+                        {t('复制上下文（Markdown）')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

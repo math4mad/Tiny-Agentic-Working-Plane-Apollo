@@ -3,6 +3,7 @@
  */
 import { apolloClient } from '@/apollo/client'
 import {
+  CLIP_REFERENCE_MUTATION,
   CREATE_REFERENCE_MUTATION,
   DELETE_REFERENCE_MUTATION,
   REFERENCE_ENTRIES_QUERY,
@@ -31,6 +32,20 @@ export async function fetchReferenceEntries(projectId: string): Promise<Referenc
     fetchPolicy: 'network-only',
   })
   return result.data?.referenceEntries ?? []
+}
+
+/** 抓取参考资料网页正文并保存为固定站内 Markdown 快照。 */
+export async function clipReference(id: string): Promise<ReferenceEntry> {
+  const result = await apolloClient.mutate<
+    { clipReference?: ReferenceEntry },
+    { id: string }
+  >({
+    mutation: CLIP_REFERENCE_MUTATION,
+    variables: { id },
+  })
+  const entry = result.data?.clipReference
+  if (!entry) throw new Error('抓取网页上下文失败：服务端未返回结果')
+  return entry
 }
 
 /** 新建参考资料。 */

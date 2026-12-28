@@ -10,6 +10,16 @@ const REFERENCE_FIELDS = gql`
     tags
     note
     status
+    snapshot {
+      status
+      title
+      finalUrl
+      fetchedAt
+      bytes
+      hash
+      error
+      contentUrl
+    }
     createdAt
     updatedAt
     createdBy
@@ -41,6 +51,16 @@ export const UPDATE_REFERENCE_MUTATION = gql`
   ${REFERENCE_FIELDS}
   mutation UpdateReference($input: UpdateReferenceInput!) {
     updateReference(input: $input) {
+      ...ReferenceEntryFields
+    }
+  }
+`
+
+/** 抓取参考资料网页上下文（固定站内 Markdown 快照）。 */
+export const CLIP_REFERENCE_MUTATION = gql`
+  ${REFERENCE_FIELDS}
+  mutation ClipReference($id: ID!) {
+    clipReference(id: $id) {
       ...ReferenceEntryFields
     }
   }

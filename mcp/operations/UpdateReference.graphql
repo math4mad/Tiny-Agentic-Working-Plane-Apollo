@@ -8,6 +8,16 @@ mutation UpdateReference($input: UpdateReferenceInput!) {
     tags
     note
     status
+    snapshot {
+      status
+      title
+      finalUrl
+      fetchedAt
+      bytes
+      hash
+      error
+      contentUrl
+    }
     createdAt
     updatedAt
     createdBy

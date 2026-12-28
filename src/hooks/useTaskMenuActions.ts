@@ -8,6 +8,7 @@
 import { addDays, todayIso } from '@/domain/date'
 import type { Task, TaskPatch } from '@/domain/task'
 import { taskMarkdownLink, taskUri, copyToClipboard } from '@/lib/taskLink'
+import { contentUrlFor, copyContentContext } from '@/lib/contentLink'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
 import { selectWorkspaceId } from '@/store/workspaceSelectors'
@@ -36,6 +37,8 @@ export interface TaskMenuActions {
   copyMarkdownLink: () => void
   /** 复制任务 URI 原文。 */
   copyUri: () => void
+  /** 复制任务完整上下文 Markdown（优先站内固定内容链接，含备注与动态地址）。 */
+  copyContext: () => void
   /** 删除任务。 */
   remove: () => void
 }
@@ -86,6 +89,18 @@ export function useTaskMenuActions(task: Task): TaskMenuActions {
     void copyToClipboard(taskUri(workspaceId, task.id))
   }
 
+  const copyContext = (): void => {
+    const fallback = [
+      `# ${task.title}`,
+      '',
+      `> 站内内容链接：${contentUrlFor('task', task.id)}`,
+      `> 工作区 URI：${taskUri(workspaceId, task.id)}`,
+      '',
+      task.notes.trim(),
+    ].join('\n')
+    void copyContentContext('task', task.id, fallback)
+  }
+
   const remove = (): void => {
     dispatch(todoActions.deleteRequested(task.id))
   }
@@ -102,6 +117,7 @@ export function useTaskMenuActions(task: Task): TaskMenuActions {
     clearSchedule,
     copyMarkdownLink,
     copyUri,
+    copyContext,
     remove,
   }
 }

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Circle,
   Copy,
+  FileText,
   Link2,
   Pin,
   PinOff,
@@ -62,6 +63,10 @@ export function TaskContextMenu({ task, children }: TaskContextMenuProps) {
         <ContextMenuItem onSelect={actions.copyUri}>
           <Copy />
           {t('复制链接')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={actions.copyContext}>
+          <FileText />
+          {t('复制上下文（Markdown）')}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onSelect={actions.remove}>

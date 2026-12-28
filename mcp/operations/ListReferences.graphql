@@ -8,6 +8,16 @@ query ListReferences($projectId: ID) {
     tags
     note
     status
+    snapshot {
+      status
+      title
+      finalUrl
+      fetchedAt
+      bytes
+      hash
+      error
+      contentUrl
+    }
     createdAt
     updatedAt
     createdBy
