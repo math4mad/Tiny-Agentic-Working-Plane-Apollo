@@ -4,7 +4,7 @@
  * 视觉上是一张「纸」：标题区、字段列表、备注与页脚工具条，
  * 对应 Things 打开待办后展开的样式。
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@apollo/client/react'
 import {
   Bot,
@@ -116,6 +116,9 @@ export function TaskDetail({
   const [notes, setNotes] = useState(task.notes)
   const [error, setError] = useState<string | null>(null)
   const [claimBusy, setClaimBusy] = useState(false)
+  /** 详情滚动后标题区收缩为紧凑吸顶条（仍保留完成勾选 / 标题 / 状态）。 */
+  const [titleStuck, setTitleStuck] = useState(false)
+  const scrollContentRef = useRef<HTMLDivElement | null>(null)
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [milestones, setMilestones] = useState<Milestone[]>([])
   const dispatch = useAppDispatch()
@@ -182,6 +185,18 @@ export function TaskDetail({
       alive = false
     }
   }, [task.projectId])
+
+  // 监听详情滚动容器：滚过顶部后标题区进入紧凑吸顶态，方便随时标记完成。
+  useEffect(() => {
+    const viewport = scrollContentRef.current?.closest('[data-slot="scroll-area-viewport"]')
+    if (!(viewport instanceof HTMLElement)) return
+    const onScroll = (): void => {
+      setTitleStuck(viewport.scrollTop > 8)
+    }
+    onScroll()
+    viewport.addEventListener('scroll', onScroll, { passive: true })
+    return () => viewport.removeEventListener('scroll', onScroll)
+  }, [task.id])
 
   // Human 打开任务详情即记录一次阅读；组件按 task.id 挂载，不随任务字段更新重复计数。
   useEffect(() => {
@@ -295,67 +310,120 @@ export function TaskDetail({
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex min-w-0 flex-col px-4 pt-4 pb-5">
-          <div className="flex items-start gap-2.5">
-            <Checkbox
-              checked={completed}
-              aria-label={completed ? t('标记为未完成') : t('标记为已完成')}
-              style={
-                !completed ? { borderColor: PRIORITY_META[task.priority].color } : undefined
-              }
-              className="mt-2 size-4.5 rounded-full border-[1.5px] border-input/80 shadow-none"
-              onCheckedChange={(checked) =>
-                update({ status: checked === true ? 'completed' : 'open' })
-              }
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1">
-                <Input
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  onBlur={commitTitle}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') event.currentTarget.blur()
-                    if (event.key === 'Escape') {
-                      setTitle(task.title)
-                      event.currentTarget.blur()
-                    }
-                  }}
-                  aria-label={t('任务标题')}
-                  className="h-9 min-w-0 flex-1 border-transparent bg-transparent px-1 text-[17px] font-medium shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
-                />
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="shrink-0 text-muted-foreground"
-                      aria-label={t('复制链接')}
-                      title={t('复制链接')}
-                    >
-                      {copied !== null ? (
-                        <Check className="size-3.5 text-emerald-600" />
-                      ) : (
-                        <Link2 className="size-3.5" />
+        <div ref={scrollContentRef} className="flex min-w-0 flex-col px-4 pb-5">
+          {/* 任务标题区：滚动时吸顶并收缩为紧凑条，始终可勾选完成 / 查看状态 / 快速标记完成。 */}
+          <div
+            data-task-title-sticky
+            data-stuck={titleStuck ? 'true' : 'false'}
+            className={cn(
+              'sticky top-0 z-30 -mx-4 flex flex-col bg-card/95 backdrop-blur transition-all duration-200 ease-out',
+              titleStuck
+                ? 'border-b border-border/70 px-4 py-1.5 shadow-[0_6px_16px_-12px_rgba(0,0,0,0.35)]'
+                : 'px-4 pt-4 pb-1',
+            )}
+          >
+            <div className="flex items-start gap-2.5">
+              <Checkbox
+                checked={completed}
+                aria-label={completed ? t('标记为未完成') : t('标记为已完成')}
+                style={
+                  !completed ? { borderColor: PRIORITY_META[task.priority].color } : undefined
+                }
+                className={cn(
+                  'size-4.5 shrink-0 rounded-full border-[1.5px] border-input/80 shadow-none transition-all duration-200',
+                  titleStuck ? 'mt-1' : 'mt-2',
+                )}
+                onCheckedChange={(checked) =>
+                  update({ status: checked === true ? 'completed' : 'open' })
+                }
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1">
+                  <Input
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    onBlur={commitTitle}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.currentTarget.blur()
+                      if (event.key === 'Escape') {
+                        setTitle(task.title)
+                        event.currentTarget.blur()
+                      }
+                    }}
+                    aria-label={t('任务标题')}
+                    className={cn(
+                      'min-w-0 flex-1 border-transparent bg-transparent px-1 shadow-none transition-all duration-200 focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent',
+                      titleStuck
+                        ? 'h-7 text-[13.5px] font-semibold'
+                        : 'h-9 text-[17px] font-medium',
+                    )}
+                  />
+                  {titleStuck && (
+                    <span
+                      title={tText(STATUS_META[task.status].label)}
+                      aria-label={tText(STATUS_META[task.status].label)}
+                      className={cn(
+                        'size-2 shrink-0 rounded-full',
+                        STATUS_META[task.status].dotClass,
                       )}
+                    />
+                  )}
+                  {titleStuck && !completed && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="h-6 shrink-0 gap-1 px-2 text-[11px]"
+                      onClick={() => update({ status: 'completed' })}
+                    >
+                      <Check className="size-3" />
+                      {t('标记完成')}
                     </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56">
-                    <DropdownMenuItem onSelect={() => copy('markdown')}>
-                      <Link2 className="size-3.5" />
-                      {t('复制为链接（标题+链接）')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => copy('uri')}>
-                      <Copy className="size-3.5" />
-                      {t('复制链接')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                  )}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="shrink-0 text-muted-foreground"
+                        aria-label={t('复制链接')}
+                        title={t('复制链接')}
+                      >
+                        {copied !== null ? (
+                          <Check className="size-3.5 text-emerald-600" />
+                        ) : (
+                          <Link2 className="size-3.5" />
+                        )}
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56">
+                      <DropdownMenuItem onSelect={() => copy('markdown')}>
+                        <Link2 className="size-3.5" />
+                        {t('复制为链接（标题+链接）')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => copy('uri')}>
+                        <Copy className="size-3.5" />
+                        {t('复制链接')}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+                {/* 元信息行：紧凑吸顶时平滑收起，减少吸顶高度。 */}
+                <div
+                  className={cn(
+                    'grid transition-all duration-200 ease-out',
+                    titleStuck ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
+                  )}
+                >
+                  <div className="overflow-hidden">
+                    <p className="px-1 text-[11.5px] text-muted-foreground">
+                      {project?.name ?? t('无项目')} · {tText(VIEW_META[task.bucket].label)}
+                    </p>
+                  </div>
+                </div>
+                {error !== null && (
+                  <p className="px-1 text-[11px] text-destructive">{error}</p>
+                )}
               </div>
-              <p className="px-1 text-[11.5px] text-muted-foreground">
-                {project?.name ?? t('无项目')} · {tText(VIEW_META[task.bucket].label)}
-              </p>
-              {error !== null && <p className="px-1 text-[11px] text-destructive">{error}</p>}
             </div>
           </div>
 
