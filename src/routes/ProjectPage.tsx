@@ -171,11 +171,19 @@ export function ProjectPage() {
 
   const handleViewChange = (next: TaskViewQueryState): void => {
     const params = new URLSearchParams(serializeTaskViewSearch(next))
+    const desiredTab: ProjectTabId =
+      next.layout === 'list'
+        ? 'list'
+        : next.layout === 'board'
+          ? 'board'
+          : (toTabId(search.tab) ?? 'board')
+    if (desiredTab === 'list' && !visibleTabs.includes('list')) addTab('list')
+    if (desiredTab === 'board' && !visibleTabs.includes('board')) addTab('board')
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
       search: {
-        ...(search.tab !== undefined ? { tab: search.tab } : {}),
+        tab: desiredTab,
         ...(search.proposal !== undefined ? { proposal: search.proposal } : {}),
         ...(search.research !== undefined ? { research: search.research } : {}),
         ...(params.get('f') !== null ? { f: params.get('f') as string } : {}),
@@ -219,6 +227,14 @@ export function ProjectPage() {
     }
   }, [search.research, visibleTabs, addTab])
 
+  // 深链（例如 Saved View 的列表 / 看板视图）请求的页签被隐藏时自动补回。
+  useEffect(() => {
+    const requested = toTabId(search.tab)
+    if (requested !== null && !visibleTabs.includes(requested)) {
+      addTab(requested)
+    }
+  }, [search.tab, visibleTabs, addTab])
+
   const proposalMap = useMemo(
     () => new Map(proposals.map((proposal) => [proposal.id, proposal])),
     [proposals],
@@ -258,6 +274,14 @@ export function ProjectPage() {
       : requestedTab !== null && visibleTabs.includes(requestedTab)
         ? requestedTab
         : (visibleTabs[0] ?? 'overview')
+
+  // 布局与当前 Board / List 页签保持一致：直接切换页签时同步 layout，反之 layout 决定页签。
+  const layoutFromTab =
+    tab === 'board' ? 'board' : tab === 'list' ? 'list' : viewState.layout
+  const effectiveViewState: TaskViewQueryState = {
+    ...viewState,
+    layout: layoutFromTab,
+  }
 
   const openTask = (id: string): void => {
     // Human 点击任务卡：记录点击（失败不阻塞打开），返回值用于立即刷新卡片上的 Human 点击数。
@@ -310,7 +334,11 @@ export function ProjectPage() {
       to: '/projects/$projectId',
       params: { projectId },
       // 显式写入 tab：页签可重排后，无 tab 的 URL 会回落到当前第一个可见页签。
-      search: { ...viewSearchFields, tab: next },
+      search: {
+        ...viewSearchFields,
+        ...(next === 'board' || next === 'list' ? { layout: next } : {}),
+        tab: next,
+      },
     })
   }
 
@@ -498,7 +526,7 @@ export function ProjectPage() {
         {(tab === 'board' || tab === 'list') && (
           <div className="mt-2 px-7">
             <TaskViewBar
-              state={viewState}
+              state={effectiveViewState}
               onChange={handleViewChange}
               projectId={projectId}
               tags={[...new Set(projectTasks.flatMap((task) => task.tags))].sort((a, b) => a.localeCompare(b))}
@@ -602,6 +630,7 @@ export function ProjectPage() {
             ) : tab === 'list' ? (
               <ProjectListPanel
                 tasks={activeTasks}
+                viewState={hasViewParams ? effectiveViewState : undefined}
                 onOpen={openTask}
                 onSwitchBoard={() => switchTab('board')}
                 onOpenForms={() => switchTab('forms')}

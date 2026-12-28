@@ -10,6 +10,9 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { useT } from '@/i18n'
 import { groupIntoStacks } from '@/domain/cardStack'
 import { sortTasks, type Task, type TaskStatus } from '@/domain/task'
+import { groupTasksForView, type TaskViewQueryState } from '@/domain/savedView'
+import { VIEW_META, type ViewId } from '@/domain/views'
+import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
 import { cn } from '@/lib/utils'
 import { useAppDispatch } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
@@ -37,6 +40,8 @@ export interface ProjectListPanelProps {
   /** 受控的卡片堆展开集合（按顶层父卡 id）。 */
   expandedStackIds?: ReadonlySet<string>
   onToggleStack?: (rootId: string, next: boolean) => void
+  /** 来自 Saved View / URL 的视图配置；传入时按分组/排序展示（不再二次排序）。 */
+  viewState?: TaskViewQueryState
 }
 
 /** 项目内任务列表：添加任务入口 + 状态筛选 + 任务行。 */
@@ -48,6 +53,7 @@ export function ProjectListPanel({
   onAddChildTask,
   expandedStackIds,
   onToggleStack,
+  viewState,
 }: ProjectListPanelProps) {
   const dispatch = useAppDispatch()
   const { t, tText } = useT()
@@ -57,12 +63,35 @@ export function ProjectListPanel({
   )
   const expandedStacks = expandedStackIds ?? internalExpandedStacks
 
-  const sorted = useMemo(() => sortTasks(tasks), [tasks])
+  const sorted = useMemo(() => (viewState !== undefined ? tasks : sortTasks(tasks)), [tasks, viewState])
   const visible = useMemo(
     () => (filter === 'all' ? sorted : sorted.filter((task) => task.status === filter)),
     [filter, sorted],
   )
-  const stacks = useMemo(() => groupIntoStacks(visible), [visible])
+  const sections = useMemo(() => {
+    if (viewState === undefined) return [{ key: 'all', tasks: visible }]
+    return groupTasksForView(visible, viewState.groupBy).map((group) => ({
+      key: group.key,
+      tasks: group.tasks,
+    }))
+  }, [viewState, visible])
+  const groupLabel = (key: string): string => {
+    if (viewState === undefined || viewState.groupBy === 'none') return ''
+    if (viewState.groupBy === 'status') {
+      return tText(STATUS_META[key as keyof typeof STATUS_META]?.label ?? key)
+    }
+    if (viewState.groupBy === 'priority') {
+      return tText(PRIORITY_META[key as keyof typeof PRIORITY_META]?.label ?? key)
+    }
+    if (viewState.groupBy === 'bucket') {
+      return tText(VIEW_META[key as ViewId]?.label ?? key)
+    }
+    if (viewState.groupBy === 'assignee') return key === 'unassigned' ? tText('未分配') : key
+    if (viewState.groupBy === 'project') return key === 'none' ? tText('无项目') : key
+    if (viewState.groupBy === 'proposal') return key === 'none' ? tText('无提案') : key
+    if (viewState.groupBy === 'milestone') return key === 'none' ? tText('无里程碑') : key
+    return key
+  }
 
   const toggleStack = (rootId: string, next: boolean): void => {
     if (onToggleStack !== undefined) {
@@ -178,19 +207,31 @@ export function ProjectListPanel({
         ) : (
           <ScrollArea className="min-h-0 flex-1">
             <div className="rounded-2xl border border-border/70 bg-card/80 p-1.5 shadow-xs">
-              <div className="flex flex-col">
-                {stacks.map((stack) => (
-                  <CardStack
-                    key={`list-stack:${stack.root.id}`}
-                    stackId={`list:${stack.root.id}`}
-                    count={1 + stack.children.length}
-                    expanded={expandedStacks.has(stack.root.id)}
-                    onToggle={(next) => toggleStack(stack.root.id, next)}
-                    front={renderRow(stack.root)}
-                    frontClassName="rounded-xl border border-border/70 bg-card shadow-xs"
-                  >
-                    {stack.children.map(renderRow)}
-                  </CardStack>
+              <div className="flex flex-col gap-3">
+                {sections.map((section) => (
+                  <section key={section.key}>
+                    {viewState !== undefined && viewState.groupBy !== 'none' && (
+                      <h2 className="flex items-center gap-1.5 px-2 pb-1 text-[11px] font-medium tracking-[0.04em] text-muted-foreground/80">
+                        {groupLabel(section.key)}
+                        <span className="tabular-nums opacity-70">{section.tasks.length}</span>
+                      </h2>
+                    )}
+                    <div className="flex flex-col">
+                      {groupIntoStacks(section.tasks).map((stack) => (
+                        <CardStack
+                          key={`list-stack:${section.key}:${stack.root.id}`}
+                          stackId={`list:${stack.root.id}`}
+                          count={1 + stack.children.length}
+                          expanded={expandedStacks.has(stack.root.id)}
+                          onToggle={(next) => toggleStack(stack.root.id, next)}
+                          front={renderRow(stack.root)}
+                          frontClassName="rounded-xl border border-border/70 bg-card shadow-xs"
+                        >
+                          {stack.children.map(renderRow)}
+                        </CardStack>
+                      ))}
+                    </div>
+                  </section>
                 ))}
               </div>
             </div>
