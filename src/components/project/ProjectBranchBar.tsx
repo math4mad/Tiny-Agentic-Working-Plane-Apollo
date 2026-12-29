@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { Badge } from '@/components/ui/badge'
+import { ProjectBranchPanel } from '@/components/project/ProjectBranchPanel'
 import type { Project } from '@/domain/workspace'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { workspaceActions } from '@/store/workspaceSlice'
@@ -28,6 +29,7 @@ export function ProjectBranchBar({ project }: { project: Project }) {
   const dispatch = useAppDispatch()
   const allProjects = useAppSelector(selectProjects)
   const [createOpen, setCreateOpen] = useState(false)
+  const [panelOpen, setPanelOpen] = useState(false)
   const [name, setName] = useState('')
   const [purpose, setPurpose] = useState('')
   const [copyTasks, setCopyTasks] = useState(true)
@@ -156,6 +158,15 @@ export function ProjectBranchBar({ project }: { project: Project }) {
             创建分支
           </Button>
         )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-6 gap-1 px-2 text-[11px]"
+          onClick={() => setPanelOpen(true)}
+        >
+          分支与合并
+        </Button>
         {isBranch && (status === 'active' || status === 'merge_requested') && (
           <Button
             type="button"
@@ -173,6 +184,7 @@ export function ProjectBranchBar({ project }: { project: Project }) {
       {error !== null && !createOpen && (
         <span className="w-full text-[11px] text-destructive">{error}</span>
       )}
+      {panelOpen && <ProjectBranchPanel project={project} onClose={() => setPanelOpen(false)} />}
       {createOpen && (
         <Modal
           title="创建项目分支"

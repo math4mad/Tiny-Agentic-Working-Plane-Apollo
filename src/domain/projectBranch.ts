@@ -253,3 +253,562 @@ export function normalizeProjectRevision(raw: unknown): ProjectRevision | null {
     },
   }
 }
+
+/* --------------------------- 阶段 2：合并与回滚模型 --------------------------- */
+
+export const MERGE_REQUEST_STATUSES = [
+  'draft',
+  'open',
+  'approved',
+  'merged',
+  'rejected',
+  'closed',
+] as const
+export type MergeRequestStatus = (typeof MERGE_REQUEST_STATUSES)[number]
+
+export const MERGE_CONFLICT_CHOICES = ['main', 'branch', 'manual'] as const
+export type MergeConflictChoice = (typeof MERGE_CONFLICT_CHOICES)[number]
+
+export const ROLLBACK_MODES = [
+  'revert_merge',
+  'restore_snapshot',
+  'revert_task',
+  'revert_field',
+] as const
+export type RollbackMode = (typeof ROLLBACK_MODES)[number]
+
+/** 可合并的任务字段（三方 diff / 合并应用 / 回滚恢复共用）。 */
+export const MERGEABLE_TASK_FIELDS = [
+  'title',
+  'notes',
+  'priority',
+  'bucket',
+  'status',
+  'dueDate',
+  'tags',
+  'assigneeId',
+  'estimate',
+  'delegate',
+  'typeId',
+  'customFields',
+  'blockedBy',
+] as const
+export type MergeableTaskField = (typeof MERGEABLE_TASK_FIELDS)[number]
+
+/** 单个任务字段的三方差异值。 */
+export interface TaskFieldDiff {
+  field: MergeableTaskField
+  baseValue: unknown
+  mainValue: unknown
+  branchValue: unknown
+}
+
+/** 分支任务在 diff 中的变更摘要。 */
+export interface MergeTaskChange {
+  taskId: string
+  originTaskId: string | null
+  title: string
+  fields: TaskFieldDiff[]
+}
+
+/** 某任务某字段的冲突（三方值不同）。 */
+export interface MergeConflict {
+  taskId: string
+  originTaskId: string | null
+  title: string
+  field: string
+  baseValue: unknown
+  mainValue: unknown
+  branchValue: unknown
+  /** 只读派生：是否已由 resolution 解决（存储 diff 时不落盘）。 */
+  resolved?: boolean
+  resolution?: MergeConflictChoice | null
+  resolutionValue?: unknown
+}
+
+/** 冲突解决记录（与 MergeConflict 以 taskId + field 对应）。 */
+export interface MergeConflictResolution {
+  taskId: string
+  field: string
+  choice: MergeConflictChoice
+  value?: unknown
+  resolvedBy: string
+  resolvedAt: string
+}
+
+/** MergeRequest 上保存的 diff 快照（创建/刷新/解决冲突时重算）。 */
+export interface MergeDiffSnapshot {
+  addedTasks: MergeTaskChange[]
+  modifiedTasks: MergeTaskChange[]
+  removedTasks: string[]
+  conflicts: MergeConflict[]
+}
+
+export interface MergeApproval {
+  actorId: string
+  at: string
+  comment: string
+}
+
+export interface MergeRequest {
+  id: string
+  sourceBranchId: string
+  targetProjectId: string
+  title: string
+  description: string
+  baseRevisionId: string
+  targetRevisionId: string | null
+  /** main 任务合并相关字段的状态 hash（检测 main 是否在 MR 创建后变化）。 */
+  targetStateHash: string
+  /** 分支任务合并相关字段的状态 hash（检测分支是否在 MR 创建后变化）。 */
+  sourceStateHash: string
+  status: MergeRequestStatus
+  createdBy: string
+  reviewers: string[]
+  approvals: MergeApproval[]
+  diff: MergeDiffSnapshot
+  resolutions: MergeConflictResolution[]
+  mergedBy: string | null
+  mergedAt: string | null
+  rejectedBy: string | null
+  rejectedAt: string | null
+  rejectReason: string | null
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MergeAppliedChangeCreated {
+  mainTaskId: string
+  branchTaskId: string
+  title: string
+  after: Record<string, unknown>
+}
+
+export interface MergeAppliedChangeUpdated {
+  taskId: string
+  branchTaskId: string
+  fields: string[]
+  before: Record<string, unknown>
+  after: Record<string, unknown>
+}
+
+export interface MergeRecord {
+  id: string
+  sourceBranchId: string
+  targetProjectId: string
+  baseRevisionId: string
+  targetRevisionId: string | null
+  mergedRevisionId: string
+  appliedChanges: {
+    tasksCreated: MergeAppliedChangeCreated[]
+    tasksUpdated: MergeAppliedChangeUpdated[]
+    tasksRemoved: string[]
+    evidenceLinked: string[]
+  }
+  approvedBy: string
+  mergedBy: string
+  mergedAt: string
+  previousMergeId: string | null
+}
+
+export interface RollbackConflict {
+  taskId: string
+  field: string
+  kind: 'task_modified_after_merge' | 'field_modified_after_merge'
+  currentValue: unknown
+  mergedValue: unknown
+  restoreValue: unknown
+}
+
+export interface RollbackRecord {
+  id: string
+  targetProjectId: string
+  targetMergeId: string
+  targetRevisionId: string | null
+  mode: RollbackMode
+  inverseChanges: {
+    tasksDeleted: Array<{ taskId: string; branchTaskId: string | null; title: string }>
+    fieldsRestored: Array<{ taskId: string; field: string; from: unknown; to: unknown }>
+  }
+  conflicts: RollbackConflict[]
+  forced: boolean
+  reason: string
+  requestedBy: string
+  approvedBy: string
+  appliedBy: string
+  appliedAt: string
+  resultRevisionId: string
+}
+
+export function isMergeRequestStatus(value: unknown): value is MergeRequestStatus {
+  return (
+    typeof value === 'string' &&
+    (MERGE_REQUEST_STATUSES as readonly string[]).includes(value)
+  )
+}
+
+export function isMergeConflictChoice(value: unknown): value is MergeConflictChoice {
+  return (
+    typeof value === 'string' &&
+    (MERGE_CONFLICT_CHOICES as readonly string[]).includes(value)
+  )
+}
+
+export function isRollbackMode(value: unknown): value is RollbackMode {
+  return typeof value === 'string' && (ROLLBACK_MODES as readonly string[]).includes(value)
+}
+
+function normalizeStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((item): item is string => typeof item === 'string' && item.length > 0)
+}
+
+function normalizeTaskFieldDiff(raw: unknown): TaskFieldDiff | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const item = raw as Record<string, unknown>
+  if (
+    typeof item.field !== 'string' ||
+    !(MERGEABLE_TASK_FIELDS as readonly string[]).includes(item.field)
+  ) {
+    return null
+  }
+  return {
+    field: item.field as MergeableTaskField,
+    baseValue: item.baseValue ?? null,
+    mainValue: item.mainValue ?? null,
+    branchValue: item.branchValue ?? null,
+  }
+}
+
+function normalizeMergeTaskChange(raw: unknown): MergeTaskChange | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const item = raw as Record<string, unknown>
+  if (typeof item.taskId !== 'string' || typeof item.title !== 'string') return null
+  const fields = Array.isArray(item.fields)
+    ? item.fields
+        .map(normalizeTaskFieldDiff)
+        .filter((field): field is TaskFieldDiff => field !== null)
+    : []
+  return {
+    taskId: item.taskId,
+    originTaskId:
+      typeof item.originTaskId === 'string' && item.originTaskId.length > 0
+        ? item.originTaskId
+        : null,
+    title: item.title,
+    fields,
+  }
+}
+
+function normalizeMergeConflict(raw: unknown): MergeConflict | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const item = raw as Record<string, unknown>
+  if (
+    typeof item.taskId !== 'string' ||
+    typeof item.title !== 'string' ||
+    typeof item.field !== 'string'
+  ) {
+    return null
+  }
+  return {
+    taskId: item.taskId,
+    originTaskId:
+      typeof item.originTaskId === 'string' && item.originTaskId.length > 0
+        ? item.originTaskId
+        : null,
+    title: item.title,
+    field: item.field,
+    baseValue: item.baseValue ?? null,
+    mainValue: item.mainValue ?? null,
+    branchValue: item.branchValue ?? null,
+  }
+}
+
+function normalizeConflictResolution(raw: unknown): MergeConflictResolution | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const item = raw as Record<string, unknown>
+  if (
+    typeof item.taskId !== 'string' ||
+    typeof item.field !== 'string' ||
+    !isMergeConflictChoice(item.choice)
+  ) {
+    return null
+  }
+  return {
+    taskId: item.taskId,
+    field: item.field,
+    choice: item.choice,
+    ...(item.value !== undefined ? { value: item.value } : {}),
+    resolvedBy: typeof item.resolvedBy === 'string' ? item.resolvedBy : '',
+    resolvedAt:
+      typeof item.resolvedAt === 'string' && item.resolvedAt.length > 0
+        ? item.resolvedAt
+        : new Date(0).toISOString(),
+  }
+}
+
+function normalizeApproval(raw: unknown): MergeApproval | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const item = raw as Record<string, unknown>
+  if (typeof item.actorId !== 'string' || item.actorId.length === 0) return null
+  return {
+    actorId: item.actorId,
+    at: typeof item.at === 'string' ? item.at : new Date(0).toISOString(),
+    comment: typeof item.comment === 'string' ? item.comment : '',
+  }
+}
+
+export function normalizeMergeRequest(raw: unknown): MergeRequest | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const item = raw as Record<string, unknown>
+  if (
+    typeof item.id !== 'string' ||
+    typeof item.sourceBranchId !== 'string' ||
+    typeof item.targetProjectId !== 'string'
+  ) {
+    return null
+  }
+  const diffRaw =
+    typeof item.diff === 'object' && item.diff !== null && !Array.isArray(item.diff)
+      ? (item.diff as Record<string, unknown>)
+      : {}
+  const createdAt =
+    typeof item.createdAt === 'string' && item.createdAt.length > 0
+      ? item.createdAt
+      : new Date(0).toISOString()
+  const updatedAt =
+    typeof item.updatedAt === 'string' && item.updatedAt.length > 0 ? item.updatedAt : createdAt
+  return {
+    id: item.id,
+    sourceBranchId: item.sourceBranchId,
+    targetProjectId: item.targetProjectId,
+    title: typeof item.title === 'string' ? item.title : '',
+    description: typeof item.description === 'string' ? item.description : '',
+    baseRevisionId: typeof item.baseRevisionId === 'string' ? item.baseRevisionId : '',
+    targetRevisionId:
+      typeof item.targetRevisionId === 'string' && item.targetRevisionId.length > 0
+        ? item.targetRevisionId
+        : null,
+    targetStateHash: typeof item.targetStateHash === 'string' ? item.targetStateHash : '',
+    sourceStateHash: typeof item.sourceStateHash === 'string' ? item.sourceStateHash : '',
+    status: isMergeRequestStatus(item.status) ? item.status : 'open',
+    createdBy: typeof item.createdBy === 'string' ? item.createdBy : '',
+    reviewers: normalizeStringArray(item.reviewers),
+    approvals: Array.isArray(item.approvals)
+      ? item.approvals
+          .map(normalizeApproval)
+          .filter((approval): approval is MergeApproval => approval !== null)
+      : [],
+    diff: {
+      addedTasks: Array.isArray(diffRaw.addedTasks)
+        ? diffRaw.addedTasks
+            .map(normalizeMergeTaskChange)
+            .filter((change): change is MergeTaskChange => change !== null)
+        : [],
+      modifiedTasks: Array.isArray(diffRaw.modifiedTasks)
+        ? diffRaw.modifiedTasks
+            .map(normalizeMergeTaskChange)
+            .filter((change): change is MergeTaskChange => change !== null)
+        : [],
+      removedTasks: normalizeStringArray(diffRaw.removedTasks),
+      conflicts: Array.isArray(diffRaw.conflicts)
+        ? diffRaw.conflicts
+            .map(normalizeMergeConflict)
+            .filter((conflict): conflict is MergeConflict => conflict !== null)
+        : [],
+    },
+    resolutions: Array.isArray(item.resolutions)
+      ? item.resolutions
+          .map(normalizeConflictResolution)
+          .filter((resolution): resolution is MergeConflictResolution => resolution !== null)
+      : [],
+    mergedBy:
+      typeof item.mergedBy === 'string' && item.mergedBy.length > 0 ? item.mergedBy : null,
+    mergedAt:
+      typeof item.mergedAt === 'string' && item.mergedAt.length > 0 ? item.mergedAt : null,
+    rejectedBy:
+      typeof item.rejectedBy === 'string' && item.rejectedBy.length > 0 ? item.rejectedBy : null,
+    rejectedAt:
+      typeof item.rejectedAt === 'string' && item.rejectedAt.length > 0 ? item.rejectedAt : null,
+    rejectReason:
+      typeof item.rejectReason === 'string' && item.rejectReason.length > 0
+        ? item.rejectReason
+        : null,
+    version: typeof item.version === 'number' && item.version > 0 ? Math.trunc(item.version) : 1,
+    createdAt,
+    updatedAt,
+  }
+}
+
+function normalizeRecord(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  return value as Record<string, unknown>
+}
+
+export function normalizeMergeRecord(raw: unknown): MergeRecord | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const item = raw as Record<string, unknown>
+  if (
+    typeof item.id !== 'string' ||
+    typeof item.sourceBranchId !== 'string' ||
+    typeof item.targetProjectId !== 'string' ||
+    typeof item.mergedRevisionId !== 'string'
+  ) {
+    return null
+  }
+  const applied = normalizeRecord(item.appliedChanges)
+  const tasksCreated = Array.isArray(applied.tasksCreated)
+    ? applied.tasksCreated
+        .map((entry) => {
+          const value = normalizeRecord(entry)
+          if (typeof value.mainTaskId !== 'string') return null
+          return {
+            mainTaskId: value.mainTaskId,
+            branchTaskId: typeof value.branchTaskId === 'string' ? value.branchTaskId : '',
+            title: typeof value.title === 'string' ? value.title : '',
+            after: normalizeRecord(value.after),
+          } satisfies MergeAppliedChangeCreated
+        })
+        .filter((entry): entry is MergeAppliedChangeCreated => entry !== null)
+    : []
+  const tasksUpdated = Array.isArray(applied.tasksUpdated)
+    ? applied.tasksUpdated
+        .map((entry) => {
+          const value = normalizeRecord(entry)
+          if (typeof value.taskId !== 'string') return null
+          return {
+            taskId: value.taskId,
+            branchTaskId: typeof value.branchTaskId === 'string' ? value.branchTaskId : '',
+            fields: normalizeStringArray(value.fields),
+            before: normalizeRecord(value.before),
+            after: normalizeRecord(value.after),
+          } satisfies MergeAppliedChangeUpdated
+        })
+        .filter((entry): entry is MergeAppliedChangeUpdated => entry !== null)
+    : []
+  return {
+    id: item.id,
+    sourceBranchId: item.sourceBranchId,
+    targetProjectId: item.targetProjectId,
+    baseRevisionId: typeof item.baseRevisionId === 'string' ? item.baseRevisionId : '',
+    targetRevisionId:
+      typeof item.targetRevisionId === 'string' && item.targetRevisionId.length > 0
+        ? item.targetRevisionId
+        : null,
+    mergedRevisionId: item.mergedRevisionId,
+    appliedChanges: {
+      tasksCreated,
+      tasksUpdated,
+      tasksRemoved: normalizeStringArray(applied.tasksRemoved),
+      evidenceLinked: normalizeStringArray(applied.evidenceLinked),
+    },
+    approvedBy: typeof item.approvedBy === 'string' ? item.approvedBy : '',
+    mergedBy: typeof item.mergedBy === 'string' ? item.mergedBy : '',
+    mergedAt:
+      typeof item.mergedAt === 'string' && item.mergedAt.length > 0
+        ? item.mergedAt
+        : new Date(0).toISOString(),
+    previousMergeId:
+      typeof item.previousMergeId === 'string' && item.previousMergeId.length > 0
+        ? item.previousMergeId
+        : null,
+  }
+}
+
+export function normalizeRollbackRecord(raw: unknown): RollbackRecord | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const item = raw as Record<string, unknown>
+  if (
+    typeof item.id !== 'string' ||
+    typeof item.targetProjectId !== 'string' ||
+    typeof item.targetMergeId !== 'string' ||
+    typeof item.resultRevisionId !== 'string'
+  ) {
+    return null
+  }
+  const inverse = normalizeRecord(item.inverseChanges)
+  const tasksDeleted = Array.isArray(inverse.tasksDeleted)
+    ? inverse.tasksDeleted
+        .map((entry) => {
+          const value = normalizeRecord(entry)
+          if (typeof value.taskId !== 'string') return null
+          return {
+            taskId: value.taskId,
+            branchTaskId:
+              typeof value.branchTaskId === 'string' && value.branchTaskId.length > 0
+                ? value.branchTaskId
+                : null,
+            title: typeof value.title === 'string' ? value.title : '',
+          }
+        })
+        .filter(
+          (entry): entry is { taskId: string; branchTaskId: string | null; title: string } =>
+            entry !== null,
+        )
+    : []
+  const fieldsRestored = Array.isArray(inverse.fieldsRestored)
+    ? inverse.fieldsRestored
+        .map((entry): { taskId: string; field: string; from: unknown; to: unknown } | null => {
+          const value = normalizeRecord(entry)
+          if (typeof value.taskId !== 'string' || typeof value.field !== 'string') return null
+          return {
+            taskId: value.taskId,
+            field: value.field,
+            from: value.from ?? null,
+            to: value.to ?? null,
+          }
+        })
+        .filter(
+          (
+            entry,
+          ): entry is { taskId: string; field: string; from: unknown; to: unknown } =>
+            entry !== null,
+        )
+    : []
+  const conflicts = Array.isArray(item.conflicts)
+    ? item.conflicts
+        .map((entry): RollbackConflict | null => {
+          const value = normalizeRecord(entry)
+          if (
+            typeof value.taskId !== 'string' ||
+            typeof value.field !== 'string' ||
+            typeof value.kind !== 'string'
+          ) {
+            return null
+          }
+          return {
+            taskId: value.taskId,
+            field: value.field,
+            kind: value.kind as RollbackConflict['kind'],
+            currentValue: value.currentValue ?? null,
+            mergedValue: value.mergedValue ?? null,
+            restoreValue: value.restoreValue ?? null,
+          }
+        })
+        .filter((entry): entry is RollbackConflict => entry !== null)
+    : []
+  const appliedAt =
+    typeof item.appliedAt === 'string' && item.appliedAt.length > 0
+      ? item.appliedAt
+      : new Date(0).toISOString()
+  return {
+    id: item.id,
+    targetProjectId: item.targetProjectId,
+    targetMergeId: item.targetMergeId,
+    targetRevisionId:
+      typeof item.targetRevisionId === 'string' && item.targetRevisionId.length > 0
+        ? item.targetRevisionId
+        : null,
+    mode: isRollbackMode(item.mode) ? item.mode : 'revert_merge',
+    inverseChanges: { tasksDeleted, fieldsRestored },
+    conflicts,
+    forced: item.forced === true,
+    reason: typeof item.reason === 'string' ? item.reason : '',
+    requestedBy: typeof item.requestedBy === 'string' ? item.requestedBy : '',
+    approvedBy: typeof item.approvedBy === 'string' ? item.approvedBy : '',
+    appliedBy: typeof item.appliedBy === 'string' ? item.appliedBy : '',
+    appliedAt,
+    resultRevisionId: item.resultRevisionId,
+  }
+}

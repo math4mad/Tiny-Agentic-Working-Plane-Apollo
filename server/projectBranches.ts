@@ -14,13 +14,19 @@ import type { Task, TaskBranchMeta } from '../src/domain/task'
 import { normalizeTask, normalizeTaskBranchMeta } from '../src/domain/task'
 import { normalizeTaskCustomFields } from '../src/domain/customField'
 import {
+  normalizeMergeRecord,
+  normalizeMergeRequest,
   normalizeProjectBranchMeta,
   normalizeProjectRevision,
+  normalizeRollbackRecord,
   slugifyBranchName,
   validateBranchName,
   validateBranchPurpose,
+  type MergeRecord,
+  type MergeRequest,
   type ProjectBranchConfigMapping,
   type ProjectRevision,
+  type RollbackRecord,
 } from '../src/domain/projectBranch'
 import { cloneProjectTaskConfig } from './customFields'
 import {
@@ -42,8 +48,11 @@ import {
 
 const BRANCHES_FILE = 'project-branches.json'
 
-interface ProjectBranchStore {
+export interface ProjectBranchStore {
   revisions: ProjectRevision[]
+  mergeRequests: MergeRequest[]
+  mergeRecords: MergeRecord[]
+  rollbackRecords: RollbackRecord[]
 }
 
 function storePath(): string {
@@ -52,13 +61,30 @@ function storePath(): string {
 
 async function readStore(): Promise<ProjectBranchStore> {
   const parsed = (await readJsonOrNull(storePath())) as Partial<ProjectBranchStore> | null
-  if (parsed === null || typeof parsed !== 'object' || !Array.isArray(parsed.revisions)) {
-    return { revisions: [] }
+  if (parsed === null || typeof parsed !== 'object') {
+    return { revisions: [], mergeRequests: [], mergeRecords: [], rollbackRecords: [] }
   }
   return {
-    revisions: parsed.revisions
-      .map(normalizeProjectRevision)
-      .filter((revision): revision is ProjectRevision => revision !== null),
+    revisions: Array.isArray(parsed.revisions)
+      ? parsed.revisions
+          .map(normalizeProjectRevision)
+          .filter((revision): revision is ProjectRevision => revision !== null)
+      : [],
+    mergeRequests: Array.isArray(parsed.mergeRequests)
+      ? parsed.mergeRequests
+          .map(normalizeMergeRequest)
+          .filter((request): request is MergeRequest => request !== null)
+      : [],
+    mergeRecords: Array.isArray(parsed.mergeRecords)
+      ? parsed.mergeRecords
+          .map(normalizeMergeRecord)
+          .filter((record): record is MergeRecord => record !== null)
+      : [],
+    rollbackRecords: Array.isArray(parsed.rollbackRecords)
+      ? parsed.rollbackRecords
+          .map(normalizeRollbackRecord)
+          .filter((record): record is RollbackRecord => record !== null)
+      : [],
   }
 }
 

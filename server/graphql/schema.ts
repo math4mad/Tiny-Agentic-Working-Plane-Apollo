@@ -684,6 +684,166 @@ export const typeDefs = /* GraphQL */ `
     createdAt: String!
   }
 
+  """合并请求状态。"""
+  enum MergeRequestStatus {
+    draft
+    open
+    approved
+    merged
+    rejected
+    closed
+  }
+
+  """回滚模式。"""
+  enum RollbackMode {
+    revert_merge
+    restore_snapshot
+    revert_task
+    revert_field
+  }
+
+  """单个任务字段的三方 diff 值。"""
+  type TaskFieldDiff {
+    field: String!
+    baseValue: JSON
+    mainValue: JSON
+    branchValue: JSON
+  }
+
+  """分支任务在合并请求中的变更摘要。"""
+  type MergeTaskChange {
+    taskId: ID!
+    originTaskId: ID
+    title: String!
+    fields: [TaskFieldDiff!]!
+  }
+
+  """任务字段冲突（base/main/branch 三方值不同）。"""
+  type MergeConflict {
+    taskId: ID!
+    originTaskId: ID
+    title: String!
+    field: String!
+    baseValue: JSON
+    mainValue: JSON
+    branchValue: JSON
+    """是否已通过 resolution 解决。"""
+    resolved: Boolean!
+    """解决方式：main / branch / manual；未解决为 null。"""
+    resolution: String
+    """手动解决时提供的值（choice=manual）。"""
+    resolutionValue: JSON
+  }
+
+  """合并请求 diff。"""
+  type MergeDiff {
+    addedTasks: [MergeTaskChange!]!
+    modifiedTasks: [MergeTaskChange!]!
+    removedTasks: [ID!]!
+    conflicts: [MergeConflict!]!
+  }
+
+  """合并审批记录。"""
+  type MergeApproval {
+    actorId: ID!
+    at: String!
+    comment: String!
+  }
+
+  """合并请求（PR 式）。"""
+  type MergeRequest {
+    id: ID!
+    sourceBranchId: ID!
+    targetProjectId: ID!
+    title: String!
+    description: String!
+    baseRevisionId: ID!
+    targetRevisionId: ID
+    status: MergeRequestStatus!
+    createdBy: ID!
+    reviewers: [ID!]!
+    approvals: [MergeApproval!]!
+    diff: MergeDiff!
+    mergedBy: ID
+    mergedAt: String
+    rejectedBy: ID
+    rejectedAt: String
+    rejectReason: String
+    version: Int!
+    createdAt: String!
+    updatedAt: String!
+  }
+
+  """项目分支合并记录。"""
+  type MergeRecord {
+    id: ID!
+    sourceBranchId: ID!
+    targetProjectId: ID!
+    baseRevisionId: ID!
+    targetRevisionId: ID
+    mergedRevisionId: ID!
+    appliedChanges: JSON!
+    approvedBy: ID!
+    mergedBy: ID!
+    mergedAt: String!
+    previousMergeId: ID
+  }
+
+  """项目分支回滚记录。"""
+  type RollbackRecord {
+    id: ID!
+    targetProjectId: ID!
+    targetMergeId: ID!
+    targetRevisionId: ID
+    mode: RollbackMode!
+    inverseChanges: JSON!
+    conflicts: JSON!
+    forced: Boolean!
+    reason: String!
+    requestedBy: ID!
+    approvedBy: ID!
+    appliedBy: ID!
+    appliedAt: String!
+    resultRevisionId: ID!
+  }
+
+  """合并结果。"""
+  type MergeProjectBranchResult {
+    mergeRequest: MergeRequest!
+    mergeRecord: MergeRecord!
+    revision: ProjectRevision!
+  }
+
+  """回滚结果。"""
+  type RollbackProjectMergeResult {
+    rollbackRecord: RollbackRecord!
+    revision: ProjectRevision!
+    branch: Project!
+    mergeRequest: MergeRequest
+  }
+
+  input CreateMergeRequestInput {
+    sourceBranchId: ID!
+    title: String
+    description: String
+  }
+
+  input ResolveMergeConflictInput {
+    mergeRequestId: ID!
+    taskId: ID!
+    field: String!
+    """解决方式：main / branch / manual。"""
+    choice: String!
+    """choice=manual 时提供的值（JSON）。"""
+    value: JSON
+  }
+
+  input RollbackProjectMergeInput {
+    reason: String
+    """合并后 main 又被修改时是否强制回滚（记录冲突并恢复合并前值）。"""
+    force: Boolean = false
+  }
+
   """工作区内的 Project（任务归属容器 / 项目分支）。"""
   type Project {
     id: ID!
@@ -3831,6 +3991,14 @@ export const typeDefs = /* GraphQL */ `
     projectBranches(projectId: ID!): [Project!]!
     """项目的版本快照列表（新 → 旧；需项目可见）。"""
     projectRevisions(projectId: ID!): [ProjectRevision!]!
+    """合并请求列表（target 或 source 为指定项目，按更新时间倒序；需项目可见）。"""
+    mergeRequests(projectId: ID!): [MergeRequest!]!
+    """按 id 读取合并请求（需 source 或 target 项目可见）。"""
+    mergeRequest(id: ID!): MergeRequest
+    """合并记录列表（target 项目，按合并时间倒序；需项目可见）。"""
+    mergeRecords(projectId: ID!): [MergeRecord!]!
+    """回滚记录列表（target 项目，按应用时间倒序；需项目可见）。"""
+    rollbackRecords(projectId: ID!): [RollbackRecord!]!
     """服务端 Agent 角色列表与当前模型配置（不含密钥）。"""
     agentRoles: [AgentRoleInfo!]!
     """Agent 运行记录（token / 耗时 / traceId / 记忆键）；可按 taskId 过滤，默认最近 20 条。"""
@@ -4126,6 +4294,22 @@ export const typeDefs = /* GraphQL */ `
     createProjectBranch(input: CreateProjectBranchInput!): Project!
     """放弃项目分支（active / merge_requested → abandoned；不影响 main；审计 project.branch.abandoned）。"""
     abandonProjectBranch(id: ID!): Project!
+    """创建合并请求（计算三方 diff 与冲突；分支置 merge_requested；审计 project.branch.merge_requested）。"""
+    createMergeRequest(input: CreateMergeRequestInput!): MergeRequest!
+    """刷新合并请求 diff（main/branch 变化后重算，清空冲突解决与审批，回到 open）。"""
+    refreshMergeRequest(id: ID!, expectedVersion: Int): MergeRequest!
+    """批准合并请求（仅 Human 项目 admin/owner；要求冲突清零且 main/branch 未变化）。"""
+    approveMergeRequest(id: ID!, comment: String, expectedVersion: Int): MergeRequest!
+    """拒绝合并请求（仅 Human 项目 admin/owner；分支回到 active）。"""
+    rejectMergeRequest(id: ID!, reason: String, expectedVersion: Int): MergeRequest!
+    """解决合并冲突（main / branch / manual；已批准 MR 回到 open 并清空审批）。"""
+    resolveMergeConflict(input: ResolveMergeConflictInput!, expectedVersion: Int): MergeRequest!
+    """执行合并（要求 approved 且无未解决冲突；仅 Human；审计 project.branch.merged）。"""
+    mergeProjectBranch(id: ID!, expectedVersion: Int): MergeProjectBranchResult!
+    """回滚整次合并（revert_merge；仅 Human 项目 admin/owner；审计 project.branch.rollback_applied）。"""
+    rollbackProjectMerge(id: ID!, input: RollbackProjectMergeInput!): RollbackProjectMergeResult!
+    """重新打开已合并/已回滚的分支（merged/reverted → active；审计 project.branch.reopened）。"""
+    reopenProjectBranch(id: ID!): Project!
     """更新项目 Overview 概览文字（Markdown，≤20000 字符）。"""
     updateProjectOverview(projectId: ID!, overview: String!): Project!
     """更新项目级 Estimate 估算系统（none 关闭 / points / categories / time；需 WORKSPACE_WRITE）。"""
