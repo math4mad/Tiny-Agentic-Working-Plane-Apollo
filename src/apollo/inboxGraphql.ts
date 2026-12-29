@@ -17,6 +17,8 @@ export const NOTIFICATION_FIELDS = gql`
     createdAt
     readAt
     snoozedUntil
+    archivedAt
+    bookmarkedAt
   }
 `
 
@@ -55,6 +57,91 @@ export const SNOOZE_NOTIFICATION_MUTATION = gql`
   mutation SnoozeNotification($id: ID!, $until: String!) {
     snoozeNotification(id: $id, until: $until) {
       ...NotificationFields
+    }
+  }
+`
+
+export const ARCHIVE_NOTIFICATION_MUTATION = gql`
+  ${NOTIFICATION_FIELDS}
+  mutation ArchiveNotification($id: ID!, $archived: Boolean) {
+    archiveNotification(id: $id, archived: $archived) {
+      ...NotificationFields
+    }
+  }
+`
+
+export const BOOKMARK_NOTIFICATION_MUTATION = gql`
+  ${NOTIFICATION_FIELDS}
+  mutation BookmarkNotification($id: ID!, $bookmarked: Boolean) {
+    bookmarkNotification(id: $id, bookmarked: $bookmarked) {
+      ...NotificationFields
+    }
+  }
+`
+
+export const ARCHIVE_ALL_NOTIFICATIONS_MUTATION = gql`
+  mutation ArchiveAllNotifications($onlyRead: Boolean) {
+    archiveAllNotifications(onlyRead: $onlyRead)
+  }
+`
+
+export const REPLY_TO_NOTIFICATION_MUTATION = gql`
+  mutation ReplyToNotification($id: ID!, $body: String!, $parentCommentId: ID) {
+    replyToNotification(id: $id, body: $body, parentCommentId: $parentCommentId) {
+      id
+      taskId
+      parentCommentId
+      authorId
+      authorKind
+      authorName
+      body
+      mentions
+      version
+      createdAt
+      updatedAt
+      deletedAt
+    }
+  }
+`
+
+export const CREATE_FOLLOW_UP_TASK_FROM_NOTIFICATION_MUTATION = gql`
+  mutation CreateFollowUpTaskFromNotification($id: ID!, $title: String, $notes: String) {
+    createFollowUpTaskFromNotification(id: $id, title: $title, notes: $notes) {
+      id
+      title
+      notes
+      projectId
+      parentId
+      status
+      version
+    }
+  }
+`
+
+export const NOTIFICATION_PREFERENCES_QUERY = gql`
+  query NotificationPreferences {
+    notificationPreferences {
+      emailEnabled
+      emailAddress
+      digestMinutes
+      mutedKinds
+      quietHoursStart
+      quietHoursEnd
+      updatedAt
+    }
+  }
+`
+
+export const UPDATE_NOTIFICATION_PREFERENCES_MUTATION = gql`
+  mutation UpdateNotificationPreferences($input: UpdateNotificationPreferenceInput!) {
+    updateNotificationPreferences(input: $input) {
+      emailEnabled
+      emailAddress
+      digestMinutes
+      mutedKinds
+      quietHoursStart
+      quietHoursEnd
+      updatedAt
     }
   }
 `

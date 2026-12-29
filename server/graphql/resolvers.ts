@@ -367,6 +367,10 @@ import { emitAgentSessionWebhook } from '../agent/sessionWebhook'
 import type { NotificationKind, NotificationPriority } from '../../src/domain/inbox'
 import {
   INBOX_CHANGED,
+  archiveAllNotifications,
+  archiveNotification,
+  bookmarkNotification,
+  getInboxNotification,
   listInboxNotifications,
   listTaskSubscriptions,
   markAllNotificationsRead,
@@ -2788,6 +2792,9 @@ export const resolvers = {
           includeSnoozed?: boolean | null
           mentionsOnly?: boolean | null
           kind?: NotificationKind | null
+          bookmarkedOnly?: boolean | null
+          archivedOnly?: boolean | null
+          includeArchived?: boolean | null
         } | null
       },
       context: GraphQLContext,
@@ -6468,6 +6475,231 @@ export const resolvers = {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
     },
+    archiveNotification: async (
+      _parent: unknown,
+      args: { id: string; archived?: boolean | null },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      try {
+        const notification = await archiveNotification(user.id, args.id, args.archived !== false)
+        await appendAuditEvent({
+          actor: auditActorFromUser(user),
+          action: 'inbox.notification_archived',
+          targetType: 'notification',
+          targetId: notification.id,
+          workspaceId: context.workspaceId,
+          detail: `archived=${notification.archivedAt !== null}`,
+        })
+        return notification
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    bookmarkNotification: async (
+      _parent: unknown,
+      args: { id: string; bookmarked?: boolean | null },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      try {
+        const notification = await bookmarkNotification(
+          user.id,
+          args.id,
+          args.bookmarked !== false,
+        )
+        await appendAuditEvent({
+          actor: auditActorFromUser(user),
+          action: 'inbox.notification_bookmarked',
+          targetType: 'notification',
+          targetId: notification.id,
+          workspaceId: context.workspaceId,
+          detail: `bookmarked=${notification.bookmarkedAt !== null}`,
+        })
+        return notification
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    archiveAllNotifications: async (
+      _parent: unknown,
+      args: { onlyRead?: boolean | null },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      const archived = await archiveAllNotifications(user.id, args.onlyRead === true)
+      await appendAuditEvent({
+        actor: auditActorFromUser(user),
+        action: 'inbox.notifications_archived',
+        targetType: 'notification',
+        targetId: user.id,
+        workspaceId: context.workspaceId,
+        detail: `archived=${archived}; onlyRead=${args.onlyRead === true}`,
+      })
+      return archived
+    },
+    replyToNotification: async (
+      _parent: unknown,
+      args: { id: string; body: string; parentCommentId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
+      const notification = await getInboxNotification(user.id, args.id)
+      if (notification === null) {
+        throw new GraphQLError('通知不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      if (notification.taskId === null) {
+        throw new GraphQLError('该通知未关联任务，无法回复', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      const task = await requireTaskCapability(notification.taskId, context, 'comment_task')
+      const resolvedMentions = await resolveTaskCommentMentions({
+        task,
+        body: args.body,
+        mentions: null,
+        workspaceId: context.workspaceId,
+      })
+      let comment
+      try {
+        comment = await createTaskComment(
+          {
+            taskId: task.id,
+            parentCommentId: args.parentCommentId ?? null,
+            body: args.body,
+            mentions: resolvedMentions.mentions,
+          },
+          {
+            id: principal.id,
+            kind: principal.kind,
+            name: context.actor.name || principal.id,
+          },
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await autoSubscribeTaskParticipantsSafe(
+        context.workspaceId,
+        task,
+        principal.kind === 'human' ? [principal.id] : [],
+      )
+      const mentionRecipientIds = resolvedMentions.recipients.map((recipient) => recipient.id)
+      if (mentionRecipientIds.length > 0) {
+        await notifyTaskEventSafe({
+          task,
+          kind: 'comment_mention',
+          priority: 'high',
+          title: `在评论中提及了你：${task.title}`,
+          summary: comment.body,
+          actorKind: context.actor.kind,
+          actorName: context.actor.name,
+          excludeUserId: principal.kind === 'human' ? principal.id : null,
+          recipientUserIds: mentionRecipientIds,
+          dedupeKey: `task_comment:mention:${comment.id}`,
+        })
+      }
+      await notifyTaskEventSafe({
+        task,
+        kind: 'comment_created',
+        title: `新评论：${task.title}`,
+        summary: comment.body,
+        actorKind: context.actor.kind,
+        actorName: context.actor.name,
+        excludeUserId: principal.kind === 'human' ? principal.id : null,
+        excludeUserIds: mentionRecipientIds,
+        dedupeKey: `task_comment:subscriber:${comment.id}`,
+      })
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'inbox.notification_replied',
+        targetType: 'task_comment',
+        targetId: comment.id,
+        workspaceId: context.workspaceId,
+        detail: `notificationId=${notification.id}; taskId=${task.id}; mentions=${resolvedMentions.mentions.join(',') || '-'}`,
+      })
+      await publishTaskCommentChange('CREATED', task.id, comment)
+      emitWebhookEventSafe({
+        event: 'task_comment.created',
+        projectId: task.projectId,
+        data: { task, comment, actor: webhookActorFromContext(context) },
+      })
+      return comment
+    },
+    createFollowUpTaskFromNotification: async (
+      _parent: unknown,
+      args: { id: string; title?: string | null; notes?: string | null },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const notification = await getInboxNotification(user.id, args.id)
+      if (notification === null) {
+        throw new GraphQLError('通知不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      const projectId = notification.projectId
+      if (projectId === null || projectId.trim().length === 0) {
+        throw new GraphQLError('该通知未关联项目，无法创建跟进任务', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      await requireProjectCapability(context, projectId, 'write_task')
+      let parentId: string | null = null
+      if (notification.taskId !== null) {
+        const sourceTask = await getTask(notification.taskId)
+        if (
+          sourceTask !== null &&
+          sourceTask.projectId === projectId &&
+          canViewTask(sourceTask, { user, agent: null })
+        ) {
+          parentId = sourceTask.id
+        }
+      }
+      const rawTitle =
+        typeof args.title === 'string' && args.title.trim().length > 0
+          ? args.title.trim()
+          : `跟进：${notification.title}`
+      const title = rawTitle.slice(0, 140)
+      const body =
+        typeof args.notes === 'string' && args.notes.trim().length > 0
+          ? args.notes.trim()
+          : `来自通知「${notification.title}」的跟进任务。\n\n${notification.summary}\n\n来源任务：${notification.taskId ?? '无'}`
+      let task
+      try {
+        task = await createTask(
+          {
+            title,
+            notes: body,
+            projectId,
+            parentId,
+            bucket: 'inbox',
+            visibility: 'workspace',
+          },
+          user.id,
+          { actorKind: 'human' },
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await autoSubscribeTaskParticipantsSafe(context.workspaceId, task, [user.id])
+      await refreshLinksIndexSafe()
+      await publishTaskChange('CREATED', task)
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'inbox.follow_up_created',
+        targetType: 'task',
+        targetId: task.id,
+        workspaceId: context.workspaceId,
+        detail: `notificationId=${notification.id}; projectId=${projectId}; parentId=${parentId ?? '-'}`,
+      })
+      emitWebhookEventSafe({
+        event: 'task.created',
+        projectId: task.projectId,
+        data: { task, actor: webhookActorFromContext(context) },
+      })
+      triggerTaskEventAutomationsSafe({ type: 'created', task, actorKind: context.actor.kind })
+      return task
+    },
     subscribeTask: async (
       _parent: unknown,
       args: { taskId: string },
@@ -8871,6 +9103,8 @@ export const resolvers = {
           emailAddress?: string | null
           digestMinutes?: number | null
           mutedKinds?: string[] | null
+          quietHoursStart?: string | null
+          quietHoursEnd?: string | null
         }
       },
       context: GraphQLContext,

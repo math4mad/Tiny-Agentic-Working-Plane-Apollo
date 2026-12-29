@@ -7,18 +7,31 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import {
+  Archive,
+  ArchiveRestore,
   Bell,
+  Bookmark,
+  BookmarkCheck,
   CheckCheck,
   Clock3,
+  Plus,
   RefreshCw,
+  Send,
 } from 'lucide-react'
 import { apolloClient } from '@/apollo/client'
 import { INBOX_CHANGED_SUBSCRIPTION } from '@/apollo/inboxGraphql'
 import {
+  archiveAllNotifications,
+  archiveNotification,
+  bookmarkNotification,
+  createFollowUpTaskFromNotification,
   fetchInbox,
+  fetchNotificationPreferences,
   markAllNotificationsRead,
   markNotificationRead,
+  replyToNotification,
   snoozeNotification,
+  updateNotificationPreferences,
 } from '@/api/inbox'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -26,7 +39,7 @@ import { useT } from '@/i18n'
 import type { Notification } from '@/domain/inbox'
 import { cn } from '@/lib/utils'
 
-type InboxTab = 'all' | 'unread' | 'priority' | 'mentions'
+type InboxTab = 'all' | 'unread' | 'priority' | 'mentions' | 'bookmarked' | 'archived'
 
 const KIND_LABELS: Record<Notification['kind'], string> = {
   task_assigned: '任务分配',
@@ -64,6 +77,13 @@ export function NotificationsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [quietStart, setQuietStart] = useState('')
+  const [quietEnd, setQuietEnd] = useState('')
+  const [followUpFor, setFollowUpFor] = useState<string | null>(null)
+  const [followUpTitle, setFollowUpTitle] = useState('')
+  const [replyFor, setReplyFor] = useState<string | null>(null)
+  const [replyBody, setReplyBody] = useState('')
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true)
@@ -76,7 +96,11 @@ export function NotificationsPage() {
             ? { priority: 'high' as const }
             : tab === 'mentions'
               ? { mentionsOnly: true }
-              : {}
+              : tab === 'bookmarked'
+                ? { bookmarkedOnly: true }
+                : tab === 'archived'
+                  ? { archivedOnly: true }
+                  : {}
       setNotifications(await fetchInbox(filter))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tText('加载通知失败'))
@@ -88,6 +112,15 @@ export function NotificationsPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    void fetchNotificationPreferences()
+      .then((preference) => {
+        setQuietStart(preference.quietHoursStart ?? '')
+        setQuietEnd(preference.quietHoursEnd ?? '')
+      })
+      .catch(() => undefined)
+  }, [])
 
   useEffect(() => {
     const subscription = apolloClient
@@ -179,6 +212,107 @@ export function NotificationsPage() {
     }
   }
 
+  const saveQuietHours = async (start: string, end: string): Promise<void> => {
+    setBusyId('quiet-hours')
+    setError(null)
+    try {
+      await updateNotificationPreferences({
+        quietHoursStart: start.trim().length > 0 ? start : null,
+        quietHoursEnd: end.trim().length > 0 ? end : null,
+      })
+      setNotice(start.trim().length > 0 && end.trim().length > 0 ? tText('已保存静默时段') : tText('已关闭静默时段'))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('操作失败，请稍后重试'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const toggleArchive = async (notification: Notification): Promise<void> => {
+    setBusyId(notification.id)
+    setError(null)
+    try {
+      const archived = notification.archivedAt === null
+      const updated = await archiveNotification(notification.id, archived)
+      setNotifications((current) =>
+        tab === 'archived' || archived
+          ? current.filter((item) => item.id !== updated.id)
+          : current.map((item) => (item.id === updated.id ? updated : item)),
+      )
+      setNotice(archived ? tText('已归档') : tText('已取消归档'))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('操作失败，请稍后重试'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const toggleBookmark = async (notification: Notification): Promise<void> => {
+    setBusyId(notification.id)
+    setError(null)
+    try {
+      const bookmarked = notification.bookmarkedAt === null
+      const updated = await bookmarkNotification(notification.id, bookmarked)
+      setNotifications((current) =>
+        tab === 'bookmarked' && !bookmarked
+          ? current.filter((item) => item.id !== updated.id)
+          : current.map((item) => (item.id === updated.id ? updated : item)),
+      )
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('操作失败，请稍后重试'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const archiveAll = async (): Promise<void> => {
+    setBusyId('archive-all')
+    setError(null)
+    try {
+      const count = await archiveAllNotifications(false)
+      setNotice(`${tText('已归档')} ${count} ${tText('条通知')}`)
+      await load()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('操作失败，请稍后重试'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const submitFollowUp = async (notification: Notification): Promise<void> => {
+    setBusyId(notification.id)
+    setError(null)
+    try {
+      const task = await createFollowUpTaskFromNotification(notification.id, {
+        ...(followUpTitle.trim().length > 0 ? { title: followUpTitle.trim() } : {}),
+      })
+      setNotice(`${tText('已创建跟进任务：')}${task.title}`)
+      setFollowUpFor(null)
+      setFollowUpTitle('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('操作失败，请稍后重试'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const submitReply = async (notification: Notification): Promise<void> => {
+    const body = replyBody.trim()
+    if (body.length === 0) return
+    setBusyId(notification.id)
+    setError(null)
+    try {
+      await replyToNotification(notification.id, body)
+      setNotice(tText('回复已发布'))
+      setReplyFor(null)
+      setReplyBody('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('操作失败，请稍后重试'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
       <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-7 pt-10">
@@ -209,11 +343,73 @@ export function NotificationsPage() {
               <CheckCheck className="size-3" />
               {tText('全部已读')}
             </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              className="gap-1"
+              disabled={busyId === 'archive-all' || notifications.length === 0}
+              onClick={() => void archiveAll()}
+              title={tText('归档全部通知（清空收件箱）')}
+            >
+              <Archive className="size-3" />
+              {tText('全部归档')}
+            </Button>
           </div>
         </header>
-        <p className="pt-0.5 pb-4 text-[12.5px] text-muted-foreground">
+        <p className="pt-0.5 pb-3 text-[12.5px] text-muted-foreground">
           {tText('任务分配、待评审、新协作记录与 Agent 运行提醒会出现在这里。')}
         </p>
+
+        <details className="mb-3 rounded-xl border border-border/70 bg-card/60 px-3 py-2 text-[11.5px]">
+          <summary className="cursor-pointer text-muted-foreground select-none">
+            {tText('静默时段设置')}
+            {(quietStart || quietEnd) && (
+              <span className="ml-2 text-foreground/80">
+                {quietStart} – {quietEnd}
+              </span>
+            )}
+          </summary>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              type="time"
+              aria-label={tText('静默开始时间')}
+              value={quietStart}
+              onChange={(event) => setQuietStart(event.target.value)}
+              className="h-7 rounded-lg border border-border/70 bg-card px-2 text-[11.5px]"
+            />
+            <span className="text-muted-foreground">{tText('至')}</span>
+            <input
+              type="time"
+              aria-label={tText('静默结束时间')}
+              value={quietEnd}
+              onChange={(event) => setQuietEnd(event.target.value)}
+              className="h-7 rounded-lg border border-border/70 bg-card px-2 text-[11.5px]"
+            />
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={busyId === 'quiet-hours'}
+              onClick={() => void saveQuietHours(quietStart, quietEnd)}
+            >
+              {tText('保存')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busyId === 'quiet-hours'}
+              onClick={() => {
+                setQuietStart('')
+                setQuietEnd('')
+                void saveQuietHours('', '')
+              }}
+            >
+              {tText('关闭静默')}
+            </Button>
+            <span className="text-[10.5px] text-muted-foreground/75">
+              {tText('静默时段内新通知暂缓展示且不发邮件')}
+            </span>
+          </div>
+        </details>
 
         <div className="mb-3 flex items-center gap-1.5">
           {(
@@ -222,6 +418,8 @@ export function NotificationsPage() {
               ['mentions', '提及我的'],
               ['unread', '未读'],
               ['priority', '高优先级'],
+              ['bookmarked', '收藏'],
+              ['archived', '已归档'],
             ] as Array<[InboxTab, string]>
           ).map(([value, label]) => (
             <button
@@ -243,6 +441,11 @@ export function NotificationsPage() {
         {error !== null && (
           <div className="mb-3 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-1.5 text-xs text-destructive">
             {error}
+          </div>
+        )}
+        {notice !== null && (
+          <div className="mb-3 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+            {notice}
           </div>
         )}
 
@@ -313,8 +516,22 @@ export function NotificationsPage() {
                             {notification.summary}
                           </p>
                         )}
-                        <p className="mt-1 text-[10.5px] text-muted-foreground/70">
-                          {notification.actorName} · {relativeTime(notification.createdAt, locale, new Date())}
+                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted-foreground/70">
+                          <span>
+                            {notification.actorName} · {relativeTime(notification.createdAt, locale, new Date())}
+                          </span>
+                          {notification.bookmarkedAt !== null && (
+                            <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
+                              <BookmarkCheck className="size-3" />
+                              {tText('已收藏')}
+                            </span>
+                          )}
+                          {notification.archivedAt !== null && (
+                            <span className="inline-flex items-center gap-0.5">
+                              <Archive className="size-3" />
+                              {tText('已归档')}
+                            </span>
+                          )}
                         </p>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1">
@@ -327,6 +544,68 @@ export function NotificationsPage() {
                         >
                           {unread ? tText('标为已读') : tText('标为未读')}
                         </Button>
+                        <div className="flex items-center gap-0.5">
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="h-6 gap-0.5 px-1.5 text-[10.5px]"
+                            disabled={busyId === notification.id}
+                            onClick={() => void toggleBookmark(notification)}
+                            title={notification.bookmarkedAt === null ? tText('收藏') : tText('取消收藏')}
+                          >
+                            {notification.bookmarkedAt === null ? (
+                              <Bookmark className="size-3" />
+                            ) : (
+                              <BookmarkCheck className="size-3 text-amber-600 dark:text-amber-400" />
+                            )}
+                            {notification.bookmarkedAt === null ? tText('收藏') : tText('已收藏')}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="h-6 gap-0.5 px-1.5 text-[10.5px]"
+                            disabled={busyId === notification.id}
+                            onClick={() => void toggleArchive(notification)}
+                            title={notification.archivedAt === null ? tText('归档') : tText('取消归档')}
+                          >
+                            {notification.archivedAt === null ? (
+                              <Archive className="size-3" />
+                            ) : (
+                              <ArchiveRestore className="size-3" />
+                            )}
+                            {notification.archivedAt === null ? tText('归档') : tText('恢复')}
+                          </Button>
+                        </div>
+                        <div className="flex items-center gap-0.5">
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="h-6 gap-0.5 px-1.5 text-[10.5px]"
+                            disabled={busyId === notification.id || notification.projectId === null}
+                            onClick={() => {
+                              setFollowUpFor(followUpFor === notification.id ? null : notification.id)
+                              setFollowUpTitle(`跟进：${notification.title}`)
+                              setReplyFor(null)
+                            }}
+                          >
+                            <Plus className="size-3" />
+                            {tText('跟进任务')}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="h-6 gap-0.5 px-1.5 text-[10.5px]"
+                            disabled={busyId === notification.id || notification.taskId === null}
+                            onClick={() => {
+                              setReplyFor(replyFor === notification.id ? null : notification.id)
+                              setReplyBody('')
+                              setFollowUpFor(null)
+                            }}
+                          >
+                            <Send className="size-3" />
+                            {tText('回复')}
+                          </Button>
+                        </div>
                         <select
                           className="h-6 rounded-md border border-border/70 bg-card px-1 text-[10.5px] text-muted-foreground"
                           value=""
@@ -342,6 +621,51 @@ export function NotificationsPage() {
                         </select>
                       </div>
                     </div>
+                    {followUpFor === notification.id && (
+                      <form
+                        className="mt-2 flex items-center gap-1.5 border-t border-border/60 pt-2"
+                        onSubmit={(event) => {
+                          event.preventDefault()
+                          void submitFollowUp(notification)
+                        }}
+                      >
+                        <input
+                          value={followUpTitle}
+                          onChange={(event) => setFollowUpTitle(event.target.value)}
+                          aria-label={tText('跟进任务标题')}
+                          placeholder={tText('跟进任务标题')}
+                          maxLength={140}
+                          className="h-7 min-w-0 flex-1 rounded-lg border border-border/70 bg-card px-2 text-[11.5px]"
+                        />
+                        <Button type="submit" size="xs" disabled={busyId === notification.id}>
+                          {tText('创建跟进任务')}
+                        </Button>
+                      </form>
+                    )}
+                    {replyFor === notification.id && (
+                      <form
+                        className="mt-2 flex items-center gap-1.5 border-t border-border/60 pt-2"
+                        onSubmit={(event) => {
+                          event.preventDefault()
+                          void submitReply(notification)
+                        }}
+                      >
+                        <input
+                          value={replyBody}
+                          onChange={(event) => setReplyBody(event.target.value)}
+                          aria-label={tText('回复评论')}
+                          placeholder={tText('回复到任务讨论…')}
+                          className="h-7 min-w-0 flex-1 rounded-lg border border-border/70 bg-card px-2 text-[11.5px]"
+                        />
+                        <Button
+                          type="submit"
+                          size="xs"
+                          disabled={busyId === notification.id || replyBody.trim().length === 0}
+                        >
+                          {tText('发送回复')}
+                        </Button>
+                      </form>
+                    )}
                   </li>
                 )
               })}

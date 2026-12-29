@@ -27,6 +27,8 @@ describe('taskComment domain', () => {
       createdAt: '2026-01-01T00:00:00.000Z',
       readAt: null,
       snoozedUntil: null,
+      archivedAt: null,
+      bookmarkedAt: null,
       dedupeKey: null,
     }
     const notifications = [

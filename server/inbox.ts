@@ -33,7 +33,7 @@ import {
   writeTextAtomic,
 } from './storage'
 import { getTask } from './tasks'
-import { enqueueNotificationEmailSafe } from './notificationEmail'
+import { enqueueNotificationEmailSafe, getNotificationQuietUntil } from './notificationEmail'
 import { getWorkspaceMemberIds, getWorkspaceRecord } from './workspaces'
 
 export const INBOX_CHANGED = 'INBOX_CHANGED'
@@ -95,7 +95,19 @@ async function readIndex(): Promise<InboxIndex> {
     return { notifications: [], subscriptions: [] }
   }
   return {
-    notifications: Array.isArray(parsed.notifications) ? parsed.notifications.filter(isNotification) : [],
+    notifications: Array.isArray(parsed.notifications)
+      ? parsed.notifications.filter(isNotification).map((notification) => ({
+          ...notification,
+          archivedAt:
+            typeof notification.archivedAt === 'string' && notification.archivedAt.length > 0
+              ? notification.archivedAt
+              : null,
+          bookmarkedAt:
+            typeof notification.bookmarkedAt === 'string' && notification.bookmarkedAt.length > 0
+              ? notification.bookmarkedAt
+              : null,
+        }))
+      : [],
     subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions.filter(isSubscription) : [],
   }
 }
@@ -222,7 +234,7 @@ export async function markAllNotificationsRead(userId: string): Promise<number> 
     const now = new Date().toISOString()
     let marked = 0
     index.notifications = index.notifications.map((notification) => {
-      if (notification.userId !== userId || notification.readAt !== null) return notification
+      if (notification.userId !== userId || notification.readAt !== null || notification.archivedAt !== null) return notification
       marked += 1
       return { ...notification, readAt: now }
     })
@@ -240,6 +252,103 @@ export async function markAllNotificationsRead(userId: string): Promise<number> 
     })
   }
   return result.marked
+}
+
+/** 按用户 + id 读取单条通知（用于 action 校验）。 */
+export async function getInboxNotification(
+  userId: string,
+  id: string,
+): Promise<Notification | null> {
+  const index = await readIndex()
+  return (
+    index.notifications.find(
+      (notification) => notification.id === id && notification.userId === userId,
+    ) ?? null
+  )
+}
+
+async function setNotificationFlag(
+  userId: string,
+  id: string,
+  patch: Partial<Pick<Notification, 'archivedAt' | 'bookmarkedAt'>>,
+): Promise<Notification> {
+  const { workspaceId } = await workspaceInfo()
+  const result = await enqueue(async () => {
+    const index = await readIndex()
+    const current = index.notifications.find(
+      (notification) => notification.id === id && notification.userId === userId,
+    )
+    if (current === undefined) throw new Error('通知不存在或无权访问')
+    const updated: Notification = { ...current, ...patch }
+    index.notifications = index.notifications.map((notification) =>
+      notification.id === id ? updated : notification,
+    )
+    await writeIndex(index)
+    return { updated, unreadCount: countUnreadNotifications(index.notifications, userId) }
+  })
+  publishInboxChange({
+    workspaceId,
+    userId,
+    type: 'UPDATED',
+    notification: result.updated,
+    unreadCount: result.unreadCount,
+    at: new Date().toISOString(),
+  })
+  return result.updated
+}
+
+/** 归档 / 取消归档通知。 */
+export async function archiveNotification(
+  userId: string,
+  id: string,
+  archived = true,
+): Promise<Notification> {
+  return setNotificationFlag(userId, id, {
+    archivedAt: archived ? new Date().toISOString() : null,
+  })
+}
+
+/** 收藏 / 取消收藏通知。 */
+export async function bookmarkNotification(
+  userId: string,
+  id: string,
+  bookmarked = true,
+): Promise<Notification> {
+  return setNotificationFlag(userId, id, {
+    bookmarkedAt: bookmarked ? new Date().toISOString() : null,
+  })
+}
+
+/** 批量归档通知（清空收件箱）；onlyRead=true 时仅归档已读通知。 */
+export async function archiveAllNotifications(
+  userId: string,
+  onlyRead = false,
+): Promise<number> {
+  const { workspaceId } = await workspaceInfo()
+  const result = await enqueue(async () => {
+    const index = await readIndex()
+    const now = new Date().toISOString()
+    let archived = 0
+    index.notifications = index.notifications.map((notification) => {
+      if (notification.userId !== userId || notification.archivedAt !== null) return notification
+      if (onlyRead && notification.readAt === null) return notification
+      archived += 1
+      return { ...notification, archivedAt: now }
+    })
+    if (archived > 0) await writeIndex(index)
+    return { archived, unreadCount: countUnreadNotifications(index.notifications, userId) }
+  })
+  if (result.archived > 0) {
+    publishInboxChange({
+      workspaceId,
+      userId,
+      type: 'READ_ALL',
+      notification: null,
+      unreadCount: result.unreadCount,
+      at: new Date().toISOString(),
+    })
+  }
+  return result.archived
 }
 
 /** 设置稍后提醒时间（ISO；传空字符串或过去时间表示取消 snooze）。 */
@@ -397,6 +506,7 @@ export async function notifyTaskEvent(input: NotifyTaskEventInput): Promise<Noti
       ) {
         continue
       }
+      const quietUntil = await getNotificationQuietUntil(userId)
       const notification: Notification = {
         id: crypto.randomUUID(),
         userId,
@@ -412,7 +522,9 @@ export async function notifyTaskEvent(input: NotifyTaskEventInput): Promise<Noti
         actorName: clipNotificationText(input.actorName, 80) || '系统',
         createdAt: now,
         readAt: null,
-        snoozedUntil: null,
+        snoozedUntil: quietUntil,
+        archivedAt: null,
+        bookmarkedAt: null,
         dedupeKey,
       }
       index.notifications.push(notification)
@@ -503,6 +615,7 @@ export async function notifyWorkspaceManagers(
       ) {
         continue
       }
+      const quietUntil = await getNotificationQuietUntil(userId)
       const notification: Notification = {
         id: crypto.randomUUID(),
         userId,
@@ -518,7 +631,9 @@ export async function notifyWorkspaceManagers(
         actorName: clipNotificationText(input.actorName, 80) || '系统',
         createdAt: now,
         readAt: null,
-        snoozedUntil: null,
+        snoozedUntil: quietUntil,
+        archivedAt: null,
+        bookmarkedAt: null,
         dedupeKey,
       }
       index.notifications.push(notification)

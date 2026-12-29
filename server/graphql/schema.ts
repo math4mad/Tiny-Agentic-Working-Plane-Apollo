@@ -1938,6 +1938,10 @@ export const typeDefs = /* GraphQL */ `
     """0 = 即时发送；>0 = 聚合摘要间隔（分钟，默认 5，最大 60）。"""
     digestMinutes: Int!
     mutedKinds: [String!]!
+    """静默时段开始（HH:mm，本地时间）；为空表示未启用。"""
+    quietHoursStart: String
+    """静默时段结束（HH:mm，本地时间）；为空表示未启用。"""
+    quietHoursEnd: String
     updatedAt: String!
   }
 
@@ -1946,6 +1950,8 @@ export const typeDefs = /* GraphQL */ `
     emailAddress: String
     digestMinutes: Int
     mutedKinds: [String!]
+    quietHoursStart: String
+    quietHoursEnd: String
   }
 
   type AuditForwarder {
@@ -2872,6 +2878,7 @@ export const typeDefs = /* GraphQL */ `
     agent_run_completed
     agent_run_failed
     agent_budget_alert
+    intake_form_submitted
   }
 
   enum NotificationPriority {
@@ -2896,6 +2903,8 @@ export const typeDefs = /* GraphQL */ `
     createdAt: String!
     readAt: String
     snoozedUntil: String
+    archivedAt: String
+    bookmarkedAt: String
   }
 
   input InboxFilterInput {
@@ -2906,6 +2915,12 @@ export const typeDefs = /* GraphQL */ `
     mentionsOnly: Boolean
     """按通知类型过滤（如 comment_mention / comment_created）。"""
     kind: NotificationKind
+    """仅看已收藏通知。"""
+    bookmarkedOnly: Boolean
+    """仅看已归档通知（默认隐藏已归档）。"""
+    archivedOnly: Boolean
+    """包含已归档通知。"""
+    includeArchived: Boolean
   }
 
   type InboxChange {
@@ -4473,6 +4488,16 @@ export const typeDefs = /* GraphQL */ `
     markAllNotificationsRead: Int!
     """设置通知稍后提醒时间（ISO 时间；过去时间或空字符串表示取消 snooze）。"""
     snoozeNotification(id: ID!, until: String!): Notification!
+    """归档 / 取消归档通知（仅当前用户自己的通知）。"""
+    archiveNotification(id: ID!, archived: Boolean = true): Notification!
+    """收藏 / 取消收藏通知（仅当前用户自己的通知）。"""
+    bookmarkNotification(id: ID!, bookmarked: Boolean = true): Notification!
+    """批量归档（清空收件箱）；onlyRead=true 时仅归档已读通知。"""
+    archiveAllNotifications(onlyRead: Boolean = false): Int!
+    """从通知直接回复关联任务评论（复用 TaskComment @提及/通知/审计链路）。"""
+    replyToNotification(id: ID!, body: String!, parentCommentId: ID): TaskComment!
+    """从通知一键创建跟进任务（默认归属通知所属项目与来源任务）。"""
+    createFollowUpTaskFromNotification(id: ID!, title: String, notes: String): Task!
     """订阅任务：后续该任务的事件会进入当前用户 Inbox。"""
     subscribeTask(taskId: ID!): Boolean!
     """退订任务。"""

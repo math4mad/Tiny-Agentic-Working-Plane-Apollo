@@ -41,6 +41,10 @@ export interface Notification {
   createdAt: string
   readAt: string | null
   snoozedUntil: string | null
+  /** 归档时间；归档后默认不再出现在收件箱列表，可显式查看。 */
+  archivedAt: string | null
+  /** 收藏时间；可与归档并存。 */
+  bookmarkedAt: string | null
   /** 幂等键：同一用户同一 dedupeKey 只保留一条。 */
   dedupeKey: string | null
 }
@@ -59,6 +63,12 @@ export interface InboxFilter {
   mentionsOnly?: boolean | null
   /** 按通知类型过滤（如 comment_mention / comment_created）。 */
   kind?: NotificationKind | null
+  /** 仅看已收藏通知。 */
+  bookmarkedOnly?: boolean | null
+  /** 仅看已归档通知（默认隐藏已归档）。 */
+  archivedOnly?: boolean | null
+  /** 包含已归档通知（用于「全部」管理视图）。 */
+  includeArchived?: boolean | null
 }
 
 /** 未被当前 snooze 隐藏（或 includeSnoozed=true）的通知。 */
@@ -82,6 +92,12 @@ export function filterInboxNotifications(
   return notifications
     .filter((notification) => notification.userId === userId)
     .filter((notification) => isNotificationVisible(notification, nowIso, filter.includeSnoozed === true))
+    .filter((notification) => {
+      if (filter.archivedOnly === true) return notification.archivedAt !== null
+      if (filter.includeArchived === true) return true
+      return notification.archivedAt === null
+    })
+    .filter((notification) => (filter.bookmarkedOnly === true ? notification.bookmarkedAt !== null : true))
     .filter((notification) => (filter.unreadOnly === true ? notification.readAt === null : true))
     .filter((notification) => (filter.priority ? notification.priority === filter.priority : true))
     .filter((notification) =>
@@ -113,6 +129,7 @@ export function countUnreadNotifications(
     (notification) =>
       notification.userId === userId &&
       notification.readAt === null &&
+      notification.archivedAt === null &&
       isNotificationVisible(notification, nowIso, false),
   ).length
 }

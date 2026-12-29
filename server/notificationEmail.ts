@@ -16,7 +16,10 @@ import {
   buildNotificationEmailBody,
   normalizeEmailAddress,
   normalizeEmailOutboxMessage,
+  isWithinQuietHours,
   normalizeNotificationPreference,
+  normalizeQuietHoursRange,
+  quietHoursEndIso,
   readSmtpConfigFromEnv,
   type EmailOutboxMessage,
   type NotificationPreference,
@@ -98,6 +101,8 @@ export async function updateNotificationPreference(
     emailAddress?: string | null
     digestMinutes?: number | null
     mutedKinds?: string[] | null
+    quietHoursStart?: string | null
+    quietHoursEnd?: string | null
   },
 ): Promise<NotificationPreference> {
   const current = await getNotificationPreference(userId)
@@ -107,6 +112,10 @@ export async function updateNotificationPreference(
   if (typeof digestRaw !== 'number' || !Number.isFinite(digestRaw) || digestRaw < 0 || digestRaw > 60) {
     throw new Error('摘要间隔必须在 0–60 分钟之间')
   }
+  const quiet = normalizeQuietHoursRange(
+    patch.quietHoursStart !== undefined ? patch.quietHoursStart : current.quietHoursStart,
+    patch.quietHoursEnd !== undefined ? patch.quietHoursEnd : current.quietHoursEnd,
+  )
   const next: NotificationPreference = {
     ...current,
     emailEnabled: patch.emailEnabled !== undefined && patch.emailEnabled !== null ? patch.emailEnabled === true : current.emailEnabled,
@@ -116,6 +125,8 @@ export async function updateNotificationPreference(
       patch.mutedKinds !== undefined && patch.mutedKinds !== null
         ? [...new Set(patch.mutedKinds.filter((kind): kind is string => typeof kind === 'string' && kind.length > 0))].slice(0, 50)
         : current.mutedKinds,
+    quietHoursStart: quiet.start,
+    quietHoursEnd: quiet.end,
     updatedAt: new Date().toISOString(),
   }
   return enqueue(async () => {
@@ -124,6 +135,15 @@ export async function updateNotificationPreference(
     await writePreferences(index)
     return next
   })
+}
+
+/** 当前时刻处于静默时段时返回静默结束 ISO 时间，用于延迟通知展示与抑制邮件。 */
+export async function getNotificationQuietUntil(
+  userId: string,
+  now: Date = new Date(),
+): Promise<string | null> {
+  const preference = await getNotificationPreference(userId)
+  return quietHoursEndIso(preference, now)
 }
 
 export async function listEmailOutbox(): Promise<EmailOutboxMessage[]> {
@@ -146,6 +166,7 @@ export async function enqueueNotificationEmail(
   const preference = await getNotificationPreference(input.userId)
   if (!preference.emailEnabled || preference.emailAddress === null) return null
   if (preference.mutedKinds.includes(input.kind)) return null
+  if (isWithinQuietHours(preference, new Date(nowMs))) return null
   const { workspaceId } = await workspaceInfo()
   const createdIso = new Date(nowMs).toISOString()
   const scheduledAt = new Date(nowMs + preference.digestMinutes * 60_000).toISOString()

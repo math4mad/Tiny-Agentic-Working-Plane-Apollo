@@ -7,6 +7,10 @@ export interface NotificationPreference {
   /** 0 = 即时发送；>0 = 聚合摘要间隔（分钟，默认 5，最大 60）。 */
   digestMinutes: number
   mutedKinds: string[]
+  /** 静默时段开始（HH:mm，本地时间）；与结束时间同时为空表示未启用。 */
+  quietHoursStart: string | null
+  /** 静默时段结束（HH:mm，本地时间）。 */
+  quietHoursEnd: string | null
   updatedAt: string
 }
 
@@ -15,7 +19,67 @@ export const DEFAULT_NOTIFICATION_PREFERENCE: NotificationPreference = {
   emailAddress: null,
   digestMinutes: 5,
   mutedKinds: [],
+  quietHoursStart: null,
+  quietHoursEnd: null,
   updatedAt: new Date(0).toISOString(),
+}
+
+function normalizeQuietHoursTime(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'string') throw new Error('静默时段格式应为 HH:mm')
+  const text = raw.trim()
+  if (text.length === 0) return null
+  const match = /^(\d{1,2}):(\d{2})$/.exec(text)
+  if (!match) throw new Error('静默时段格式应为 HH:mm')
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+    throw new Error('静默时段格式应为 HH:mm')
+  }
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}
+
+export function normalizeQuietHoursRange(
+  startRaw: unknown,
+  endRaw: unknown,
+): { start: string | null; end: string | null } {
+  const start = normalizeQuietHoursTime(startRaw)
+  const end = normalizeQuietHoursTime(endRaw)
+  if ((start === null) !== (end === null)) {
+    throw new Error('静默时段需要同时设置开始和结束时间')
+  }
+  return { start, end }
+}
+
+function minutesOfDay(time: string): number {
+  const [h, m] = time.split(':').map(Number)
+  return h * 60 + m
+}
+
+/** 当前时刻是否处于用户静默时段（支持跨午夜，如 22:00–08:00）。 */
+export function isWithinQuietHours(preference: NotificationPreference, now: Date = new Date()): boolean {
+  const start = preference.quietHoursStart
+  const end = preference.quietHoursEnd
+  if (start === null || end === null || start === end) return false
+  const s = minutesOfDay(start)
+  const e = minutesOfDay(end)
+  const m = now.getHours() * 60 + now.getMinutes()
+  return s < e ? m >= s && m < e : m >= s || m < e
+}
+
+/** 若当前处于静默时段，返回静默结束的 ISO 时间；否则返回 null。 */
+export function quietHoursEndIso(
+  preference: NotificationPreference,
+  now: Date = new Date(),
+): string | null {
+  if (!isWithinQuietHours(preference, now)) return null
+  const end = preference.quietHoursEnd
+  if (end === null) return null
+  const [h, m] = end.split(':').map(Number)
+  const candidate = new Date(now)
+  candidate.setHours(h, m, 0, 0)
+  if (candidate.getTime() <= now.getTime()) candidate.setDate(candidate.getDate() + 1)
+  return candidate.toISOString()
 }
 
 export function normalizeEmailAddress(raw: unknown): string | null {
@@ -50,6 +114,14 @@ export function normalizeNotificationPreference(
     mutedKinds: Array.isArray(item.mutedKinds)
       ? [...new Set(item.mutedKinds.filter((kind): kind is string => typeof kind === 'string' && kind.length > 0))].slice(0, 50)
       : [],
+    quietHoursStart:
+      typeof item.quietHoursStart === 'string' && /^\d{1,2}:\d{2}$/.test(item.quietHoursStart)
+        ? normalizeQuietHoursTime(item.quietHoursStart)
+        : null,
+    quietHoursEnd:
+      typeof item.quietHoursEnd === 'string' && /^\d{1,2}:\d{2}$/.test(item.quietHoursEnd)
+        ? normalizeQuietHoursTime(item.quietHoursEnd)
+        : null,
     updatedAt: typeof item.updatedAt === 'string' && item.updatedAt.length > 0 ? item.updatedAt : now,
   }
 }
