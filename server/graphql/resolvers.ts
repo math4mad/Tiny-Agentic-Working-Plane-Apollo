@@ -482,6 +482,7 @@ import {
   type ProjectWorkflowSettingsPatch,
 } from '../../src/domain/workflowSettings'
 import { getTaskInsights } from '../insights'
+import { getPortfolioReport } from '../portfolio'
 import {
   generateProjectUpdateDraft,
   getProjectUpdateReminder,
@@ -3399,6 +3400,21 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'TASKS_READ')
       return getTaskInsights(context, (args.filter ?? {}) as never)
+    },
+    portfolio: async (
+      _parent: unknown,
+      args: { initiativeId?: string | null; projectIds?: string[] | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      try {
+        return await getPortfolioReport(context, {
+          initiativeId: args.initiativeId ?? null,
+          projectIds: args.projectIds ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
     projectTemplates: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')

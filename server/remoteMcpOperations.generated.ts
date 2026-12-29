@@ -664,6 +664,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation MergeProjectBranch($id: ID!, $expectedVersion: Int) {\n  mergeProjectBranch(id: $id, expectedVersion: $expectedVersion) {\n    mergeRequest { id status mergedBy mergedAt version }\n    mergeRecord {\n      id\n      sourceBranchId\n      targetProjectId\n      mergedRevisionId\n      proposalId\n      appliedChanges\n      approvedBy\n      mergedBy\n      mergedAt\n    }\n    revision { id projectId source summary hash createdAt }\n  }\n}"
   },
   {
+    "name": "Portfolio",
+    "source": "query Portfolio($initiativeId: ID, $projectIds: [ID!]) {\n  portfolio(initiativeId: $initiativeId, projectIds: $projectIds) {\n    generatedAt\n    initiativeId\n    projectCount\n    totalTasks\n    doneTasks\n    overdueTasks\n    totalTrackedMinutes\n    totalEstimateMinutes\n    projects {\n      projectId\n      name\n      areaId\n      areaName\n      kind\n      parentProjectId\n      health\n      progressPercent\n      totalTasks\n      doneTasks\n      activeTasks\n      overdueTasks\n      highPriorityTasks\n      milestoneCount\n      milestonesDone\n      trackedMinutes\n      estimateMinutes\n      loadMinutes\n      latestUpdateAt\n      latestUpdateBody\n    }\n  }\n}"
+  },
+  {
     "name": "ProbeMcpConnector",
     "source": "query ProbeMcpConnector($id: ID!) {\n  probeMcpConnector(id: $id) {\n    allowed\n    denied { name reason }\n    tools { name description inputSchema readOnlyHint }\n  }\n}"
   },

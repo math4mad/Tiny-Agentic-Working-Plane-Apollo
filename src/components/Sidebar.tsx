@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import {
+  Briefcase,
   CalendarDays,
   CheckCircle2,
   Clock3,
@@ -352,6 +353,19 @@ export function Sidebar() {
         >
           <Layers className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
           {!collapsed && <span className="truncate">{tText('项目模板库')}</span>}
+        </Link>
+        <Link
+          to="/portfolio"
+          title={collapsed ? tText('组合视图') : undefined}
+          aria-label={collapsed ? tText('组合视图') : undefined}
+          className={cn(
+            'relative flex items-center rounded-[7px] text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
+            collapsed ? 'h-9 w-full justify-center px-0' : 'h-8 gap-2.5 px-2.5 text-[13.5px]',
+            pathname === '/portfolio' && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+          )}
+        >
+          <Briefcase className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
+          {!collapsed && <span className="truncate">{tText('组合视图')}</span>}
         </Link>
 
         <div

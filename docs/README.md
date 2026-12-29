@@ -8,6 +8,7 @@
 ## 文档索引
 
 - [项目主页](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/)
+- [Asana P1 吸纳（feature/Asana）](./asana-p1.md) — Portfolio 组合视图、Goals/OKR、自定义 Dashboard、Approvals/Proofing、跨项目依赖与 Gantt、Tables/Records、Automations AI 步骤、AI Meetings、Recurring Tasks 与 Rules 构建器
 - [Asana P0 吸纳（feature/Asana）](./asana-p0.md) — Home/My Tasks 周视图与最近分配/自动分区、可行动 Inbox、Workload/Capacity、模板画廊、Status Update 草稿、Forms 增强与统一 View Switcher/页签收敛 — 站点首页（落地页、界面预览、快速开始）
 - [工作流图解](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html) — 静态 HTML + SVG：核心闭环、Task Card、Proposals 三分区、Agent Team 流水线、Agent Token 与 MCP、三张对照表
 - [Agent 入口索引 `llms.txt`](./../llms.txt) — 给外部 Agent 的入口：核心概念、常用工作流、约束与站点 Markdown 直链

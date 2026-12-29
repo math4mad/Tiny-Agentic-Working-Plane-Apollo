@@ -186,6 +186,7 @@ const WORKSPACE_READ_TOOLS = new Set([
   'GetMergeDiff',
   'CompareBranchProjectConfig',
   'WorkloadCapacity',
+  'Portfolio',
   'ListProjectTemplates',
   'GetProjectTemplate',
   'GetProjectUpdateDraft',

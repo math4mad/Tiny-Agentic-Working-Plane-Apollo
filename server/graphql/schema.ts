@@ -2926,6 +2926,43 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Asana 吸纳 P1-8：Portfolio / Program 只读组合视图 ——
+
+  type PortfolioProjectSummary {
+    projectId: ID!
+    name: String!
+    areaId: ID
+    areaName: String
+    kind: String!
+    parentProjectId: ID
+    health: ProjectHealth
+    progressPercent: Int!
+    totalTasks: Int!
+    doneTasks: Int!
+    activeTasks: Int!
+    overdueTasks: Int!
+    highPriorityTasks: Int!
+    milestoneCount: Int!
+    milestonesDone: Int!
+    trackedMinutes: Int!
+    estimateMinutes: Int!
+    loadMinutes: Int!
+    latestUpdateAt: String
+    latestUpdateBody: String
+  }
+
+  type PortfolioReport {
+    generatedAt: String!
+    initiativeId: ID
+    projectCount: Int!
+    totalTasks: Int!
+    doneTasks: Int!
+    overdueTasks: Int!
+    totalTrackedMinutes: Int!
+    totalEstimateMinutes: Int!
+    projects: [PortfolioProjectSummary!]!
+  }
+
   # —— Asana 吸纳 P0-3：Workload / Capacity 轻量视图 ——
 
   enum WorkloadTone {
@@ -4329,6 +4366,8 @@ export const typeDefs = /* GraphQL */ `
     projectUpdateReminder(projectId: ID!): ProjectUpdateReminder!
     """Workload / Capacity 只读报告（按成员聚合；严格遵守任务可见性与项目角色）。"""
     workload(from: String, to: String, projectId: ID): WorkloadReport!
+    """Portfolio / Program 只读组合视图（按项目可见性与 canViewTask 聚合）。"""
+    portfolio(initiativeId: ID, projectIds: [ID!]): PortfolioReport!
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""

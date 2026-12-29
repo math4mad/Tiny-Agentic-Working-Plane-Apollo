@@ -1,0 +1,34 @@
+query Portfolio($initiativeId: ID, $projectIds: [ID!]) {
+  portfolio(initiativeId: $initiativeId, projectIds: $projectIds) {
+    generatedAt
+    initiativeId
+    projectCount
+    totalTasks
+    doneTasks
+    overdueTasks
+    totalTrackedMinutes
+    totalEstimateMinutes
+    projects {
+      projectId
+      name
+      areaId
+      areaName
+      kind
+      parentProjectId
+      health
+      progressPercent
+      totalTasks
+      doneTasks
+      activeTasks
+      overdueTasks
+      highPriorityTasks
+      milestoneCount
+      milestonesDone
+      trackedMinutes
+      estimateMinutes
+      loadMinutes
+      latestUpdateAt
+      latestUpdateBody
+    }
+  }
+}
