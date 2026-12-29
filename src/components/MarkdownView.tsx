@@ -5,6 +5,7 @@
  * 用 React 元素而不是 `dangerouslySetInnerHTML`，避免把用户输入当 HTML 执行。
  */
 import { Fragment, useMemo, type ReactNode } from 'react'
+import { splitMentionHighlights } from '../domain/mentionHighlight'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 
@@ -126,37 +127,24 @@ function parseBlocks(source: string): Block[] {
 /** 行内语法：粗体、斜体、行内代码、图片、链接。 */
 const INLINE = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\))/g
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 /** 把纯文本里的 @提及 高亮为品牌色。 */
 function highlightMentionsInText(
   text: string,
   keyPrefix: string,
   mentions: readonly string[],
 ): ReactNode {
-  const terms = mentions
-    .map((mention) => mention.trim())
-    .filter((mention) => mention.length > 0)
-    .sort((a, b) => b.length - a.length)
-  if (terms.length === 0 || !text.includes('@')) return text
-  const pattern = new RegExp(
-    `(@(?:${terms.map(escapeRegExp).join('|')}))(?![\\p{L}\\p{N}_-])`,
-    'giu',
-  )
-  const parts = text.split(pattern)
-  if (parts.length <= 1) return text
-  return parts.map((part, index) =>
-    index % 2 === 1 ? (
+  const segments = splitMentionHighlights(text, mentions)
+  if (segments.length === 1 && !segments[0].mention) return text
+  return segments.map((segment, index) =>
+    segment.mention ? (
       <span
         key={`${keyPrefix}-mention-${index}`}
         className="rounded bg-primary/10 px-0.5 font-medium text-primary"
       >
-        {part}
+        {segment.text}
       </span>
     ) : (
-      <Fragment key={`${keyPrefix}-text-${index}`}>{part}</Fragment>
+      <Fragment key={`${keyPrefix}-text-${index}`}>{segment.text}</Fragment>
     ),
   )
 }

@@ -16,6 +16,7 @@
 - [专家与助手（Assistant）](./expert-assistants.md) — 工作区持久化专家配置、安全收窄边界（模型 allowlist / 工具白名单 / 审批策略）、权限与审计、运行时 `expertId` 合并、6 个静态助手市场模板、模型静态检查与「设置 → 专家与助手」/ Chat 专家选择
 - [专家与工作区长期记忆及规则](./agent-memory.md) — 工作区共享 / 专家私有 Notes（Background / Lessons / Done / 常驻规则）、来源 provenance、规则分层与预算截断、`read_memory` / `search_memory` 工具、Done 自动追加、权限矩阵、GraphQL/MCP 与「设置 → 记忆与规则」
 - [上下文链接、引用与反链体系](./context-links.md) — 全实体稳定 `workingplane://` URI 与 Web 深链、6 种链接类型、正文/字段自动提取与 `context-links.json` 可重建索引、出链/反链 GraphQL/MCP 与权限过滤、悬空链接治理、ContextMap 关系、Agent 一跳相关对象（预算截断）与前端引用/反链面板
+- [任务讨论与 @提及（Task Comments，Plane P0）](./task-comments.md) — 任务级评论线程与 Memo / Submission / Review / Acceptance 的边界、`task-comments.json` 存储与一层回复/软删除/乐观锁/游标分页、GraphQL 查询/变更/`taskCommentChanged` 订阅、MCP 工具与 Scope、@提及解析与可见性过滤、自动订阅与 `comment_created / comment_mention` 通知、Inbox「提及我的」、讨论区 UI 与隐私/审计
 - [Linear P1 吸纳](./linear-p1.md) — Triage 分诊与规则、通用任务关系与父子自动规则、Automations、命令面板/全局搜索/批量操作、Agent guidance 与 MCP connectors、Insights、Documents 知识库、远程只读 MCP 与作用域 Token、Submission 代码关联与 Review 队列
 - [RAG 知识检索（LightRAG）](./rag.md) — 工作区共享知识源（Documents / Research / Stage / Memo / Task / Proposal）同步到 LightRAG、`rag-index.json` 映射、语义检索与 `workingplane://` 引用溯源、本地关键词回退、`ragStatus / ragSearch / ragSync`、MCP 工具、Agent `search_knowledge` 工具与项目页「知识检索」页签
 - [站内固定内容 `/content` 与 Markdown 上下文拷贝](./content.md) — `/content` / `/content/<kind>/<id>` 固定 Markdown 内容、按当前服务器地址动态拼接链接、References 网页抓取（HTML → Markdown 快照，`ReferenceContent/<id>.md`）、`clipReference` / `ClipReference`、复制上下文（Markdown）与权限边界

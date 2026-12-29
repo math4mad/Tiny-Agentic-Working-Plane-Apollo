@@ -34,6 +34,28 @@ export interface TaskComment {
   deletedAt: string | null
 }
 
+export interface MentionQueryMatch {
+  query: string
+  start: number
+}
+
+/**
+ * 检测评论输入框光标前是否正在输入 `@query`（用于 @ 选择器）。
+ * 允许位于行首、空白或左括号后；最多读取 32 个非空白字符。
+ */
+export function detectTaskCommentMentionQuery(
+  value: string,
+  caret: number,
+): MentionQueryMatch | null {
+  const safeCaret = Number.isFinite(caret) ? Math.min(Math.max(Math.trunc(caret), 0), value.length) : value.length
+  const before = value.slice(0, safeCaret)
+  const match = /(?:^|[\s(])@([^\s@]{0,32})$/.exec(before)
+  if (match === null) return null
+  const query = match[1]
+  const start = safeCaret - query.length - 1
+  return { query, start }
+}
+
 export interface TaskCommentPage {
   comments: TaskComment[]
   totalCount: number

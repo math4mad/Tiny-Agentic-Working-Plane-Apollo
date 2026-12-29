@@ -33,7 +33,10 @@ import { SectionHeader, stamp } from '@/components/activity/TaskActivityParts'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type { Task } from '@/domain/task'
-import type { TaskComment } from '@/domain/taskComment'
+import {
+  detectTaskCommentMentionQuery,
+  type TaskComment,
+} from '@/domain/taskComment'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 
@@ -51,18 +54,6 @@ function sortComments(comments: readonly TaskComment[]): TaskComment[] {
 
 function mentionLabel(target: MentionTarget): string {
   return `@${target.username ?? target.name}`
-}
-
-function detectMentionQuery(
-  value: string,
-  caret: number,
-): { query: string; start: number } | null {
-  const before = value.slice(0, caret)
-  const match = /(?:^|[\s(])@([^\s@]{0,32})$/.exec(before)
-  if (match === null) return null
-  const query = match[1]
-  const start = caret - query.length - 1
-  return { query, start }
 }
 
 /** 评论输入框：Markdown 文本 + @成员/Agent 选择器 + Ctrl/Cmd+Enter 提交。 */
@@ -103,7 +94,7 @@ function CommentComposer({
   }, [mentionState, targets])
 
   const syncMentionState = (nextValue: string, caret: number): void => {
-    setMentionState(detectMentionQuery(nextValue, caret))
+    setMentionState(detectTaskCommentMentionQuery(nextValue, caret))
   }
 
   const pickMention = (target: MentionTarget): void => {

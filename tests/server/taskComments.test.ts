@@ -419,6 +419,46 @@ describe('TaskComment GraphQL permissions, scopes and audit', () => {
     expect((await runGql(commentsQuery, bob, { taskId: privateTask.id })).errors).toBeDefined()
   })
 
+  it('enforces write scope and project scope on comment update/delete', async () => {
+    const task = await createVisibleTask('Scope matrix target')
+    const author = await runGql(createMutation, fakeUserContext('u2'), {
+      input: { taskId: task.id, body: 'original' },
+    })
+    const commentId = author.data?.createTaskComment.id as string
+
+    const readOnlyAgent = fakeAgentContext({ scopes: ['ACTIVITY_READ'] })
+    for (const result of [
+      await runGql(updateMutation, readOnlyAgent, {
+        input: { id: commentId, body: 'nope', expectedVersion: 1 },
+      }),
+      await runGql(deleteMutation, readOnlyAgent, { id: commentId }),
+    ]) {
+      expect(result.errors?.[0]?.extensions?.code).toBe('FORBIDDEN')
+      expect(result.errors?.[0]?.extensions?.requiredScope).toBe('ACTIVITY_WRITE')
+    }
+
+    const restrictedAgent = fakeAgentContext({
+      id: 'agent-restricted',
+      name: 'Restricted Agent',
+      scopes: ['ACTIVITY_READ', 'ACTIVITY_WRITE'],
+      allowedProjectIds: ['other-project'],
+    })
+    const deniedUpdate = await runGql(updateMutation, restrictedAgent, {
+      input: { id: commentId, body: 'nope', expectedVersion: 1 },
+    })
+    expect(deniedUpdate.errors?.[0]?.extensions?.code).toBe('FORBIDDEN')
+    const deniedDelete = await runGql(deleteMutation, restrictedAgent, { id: commentId })
+    expect(deniedDelete.errors?.[0]?.extensions?.code).toBe('FORBIDDEN')
+
+    // 原评论未被修改 / 删除。
+    const listed = await runGql(commentsQuery, fakeUserContext('u2'), { taskId: task.id })
+    expect(listed.data?.taskComments.comments[0]).toMatchObject({
+      id: commentId,
+      body: 'original',
+      version: 1,
+    })
+  })
+
   it('enforces Agent Token scopes, project scope and agent authorship', async () => {
     const task = await createVisibleTask('Agent comment target')
     const readOnlyAgent = fakeAgentContext({ scopes: ['ACTIVITY_READ'] })

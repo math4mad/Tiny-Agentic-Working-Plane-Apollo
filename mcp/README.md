@@ -47,6 +47,7 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `ListTasks` | Query | 按 `status / bucket / view` 列出任务（含 Team、版本、认领、阻塞数与 `engagement` 互动计数） |
 | `GetTask` | Query | 按 id 读取单个任务（含 `engagement`；Agent 每次调用会自动记一次 Agent 点击 + 一次 Agent 阅读） |
 | `GetActivity` | Query | 读取任务的备忘录 / 提交 / 评论 |
+| `ListTaskComments` | Query | 分页读取任务级讨论评论（`taskId / limit / cursor`；时间正序、仅未删除；需 `ACTIVITY_READ`） |
 | `ReadMemoBody` | Query | 读取备忘录 Markdown 正文 |
 | `ReadReviewBody` | Query | 读取评论正文 |
 | `CreateTask` | Mutation | 创建任务卡（可一次携带 Team 角色配置、依赖 `blockedBy`） |
@@ -70,6 +71,7 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `CreateMemo` | Mutation | 添加备忘录 |
 | `CreateSubmission` | Mutation | 记录提交（hash / machine / note） |
 | `CreateReview` | Mutation | 添加评论 |
+| `CreateTaskComment` / `UpdateTaskComment` / `DeleteTaskComment` | Mutation | 任务讨论评论写操作（一层回复、Markdown、`mentions[]`；编辑/删除仅作者或 Human owner/admin；需 `ACTIVITY_WRITE`；@提及生成 `comment_mention` 通知） |
 | `SubmitTaskAcceptance` | Mutation | 提交独立审查/验收记录（`conclusion: approved | changes_requested`、`comment?`、`evidence?`、`commit?`）；仅 `status=review` 任务可提交；更新任务 `reviewStatus / reviewedBy / reviewedAt / reviewCommit` 并写入 `acceptances[]` 与时间轴（需 `TASKS_WRITE + ACTIVITY_WRITE`） |
 | `GetTaskAcceptances` | Query | 读取任务的审查/验收记录（需 `ACTIVITY_READ` 且任务可见） |
 
@@ -115,8 +117,8 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 | --- | --- |
 | `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`ListSavedViews`、`GetTaskAgentSession`、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`memories / memory`、`entityLinks / entityBacklinks / resolveEntity`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta`、`ragStatus / ragSearch`（MCP `RagStatus / RagSearch`） |
 | `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`CreateSavedView / UpdateSavedView / DeleteSavedView`、`RunDelegatedAgent`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`）、受控 `CreateMemory / RememberMemory`（仅带来源的非常驻 lesson/background；更新/删除/规则需 Human） |
-| `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody / GetTaskAcceptances`、`activityChanged` 订阅（含 `acceptances`） |
-| `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity`、`SubmitTaskAcceptance`（另需 `TASKS_WRITE`） |
+| `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody / GetTaskAcceptances / ListTaskComments`、`activityChanged` / `taskCommentChanged` 订阅（含 `acceptances`） |
+| `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity / CreateTaskComment / UpdateTaskComment / DeleteTaskComment`、`SubmitTaskAcceptance`（另需 `TASKS_WRITE`） |
 | `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users / attachments / referenceEntries / retroEntries / proposals / ProjectMilestones / ListProjectUpdates / stages / gitTree / readme` |
 | `WORKSPACE_WRITE` | `createResearch / uploadAttachment / deleteAttachment / createReference / updateReference / deleteReference / createRetroEntry / updateRetroEntry / deleteRetroEntry / CreateMilestone / UpdateMilestone / DeleteMilestone / CreateProjectUpdate / UpdateProjectUpdate / DeleteProjectUpdate` |
 | `REPO_READ` | `stages / stageBody / gitTree / readme` |
@@ -147,6 +149,7 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 - Guidance / Connectors：`GetAgentGuidance`、`UpdateAgentGuidance`、`ListMcpConnectors`、`GetMcpConnector`、`ProbeMcpConnector`、`CreateMcpConnector`、`UpdateMcpConnector`、`DeleteMcpConnector`
 - Insights / Review 队列：`GetInsights`、`ListReviewQueue`
 - Documents：`ListDocuments`、`GetDocument`、`GetDocumentByShareToken`、`ListDocumentVersions`、`DocumentTemplates`、`CreateDocument`、`UpdateDocument`、`DeleteDocument`、`AddDocumentComment`、`RotateDocumentShareToken`
+- Task comments（Plane P0）：`ListTaskComments`（`ACTIVITY_READ`）、`CreateTaskComment`、`UpdateTaskComment`、`DeleteTaskComment`（`ACTIVITY_WRITE`）；@提及与可见性规则、订阅者通知与 Inbox `mentionsOnly` 过滤（Inbox 仅 Human 会话）详见 `docs/task-comments.md`
 - RAG（LightRAG）：`RagStatus`、`RagSearch`、`RagSync`（`ragStatus / ragSearch` 需 `TASKS_READ`；`RagSync`/`ragSync` 写操作：Human 需工作区所有者/管理员，Agent Token 需 `WORKSPACE_WRITE`；详见 `docs/rag.md`）
 
 **远程 MCP 端点**（与主服务同源，由 `server/remoteMcp.ts` 提供，无需本地 Apollo MCP Server）：
