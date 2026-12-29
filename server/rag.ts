@@ -45,6 +45,7 @@ import { getAttachmentFile, listAttachments } from './attachments'
 import { listDocuments } from './documents'
 import { listProposals } from './proposals'
 import { listResearch } from './research'
+import { getWorkspaceOrg } from './workspaceOrg'
 import { listStage, readStage } from './repo'
 import {
   enqueue,
@@ -510,9 +511,10 @@ function documentRagBody(doc: Document): string {
  * 返回的 uri 均为稳定 workingplane:// 地址，作为引用溯源目标。
  */
 export async function collectSharedRagSources(): Promise<RagSourceDoc[]> {
-  const [{ workspaceId }, documents, research, researchAttachments, stages, tasks, proposals, activity] =
+  const [{ workspaceId }, org, documents, research, researchAttachments, stages, tasks, proposals, activity] =
     await Promise.all([
       workspaceInfo(),
+      getWorkspaceOrg(),
       listDocuments(),
       listResearch(),
       listAttachments(null, 'research'),
@@ -521,6 +523,23 @@ export async function collectSharedRagSources(): Promise<RagSourceDoc[]> {
       listProposals(),
       activitySnapshot(),
     ])
+
+  // 分支隔离：未合并（active/merge_requested/reverted/abandoned）的分支知识不进入工作区共享检索；
+  // 已合并（merged）分支的文档/研究附件可被检索；分支任务副本始终跳过（合并后的任务已写入 main）。
+  const branchProjects = new Map(
+    org.projects
+      .filter((project) => project.kind === 'branch')
+      .map((project) => [project.id, project]),
+  )
+  const isBranchProject = (projectId: string | null): boolean =>
+    projectId !== null && branchProjects.has(projectId)
+  const isMergedBranchProject = (projectId: string | null): boolean => {
+    if (projectId === null) return false
+    const project = branchProjects.get(projectId)
+    return project?.branch?.status === 'merged'
+  }
+  const allowKnowledgeSource = (projectId: string | null): boolean =>
+    !isBranchProject(projectId) || isMergedBranchProject(projectId)
 
   const sources: RagSourceDoc[] = []
   const seen = new Set<string>()
@@ -535,6 +554,7 @@ export async function collectSharedRagSources(): Promise<RagSourceDoc[]> {
 
   for (const doc of documents) {
     if (doc.visibility === 'private') continue
+    if (!allowKnowledgeSource(doc.projectId)) continue
     push({
       kind: 'document',
       id: doc.id,
@@ -565,6 +585,7 @@ export async function collectSharedRagSources(): Promise<RagSourceDoc[]> {
 
   for (const attachment of researchAttachments) {
     if (!/\.(md|markdown|txt)$/i.test(attachment.filename)) continue
+    if (!allowKnowledgeSource(attachment.projectId)) continue
     try {
       const file = await getAttachmentFile(attachment.id)
       if (file === null) continue
@@ -603,6 +624,7 @@ export async function collectSharedRagSources(): Promise<RagSourceDoc[]> {
   const taskById = new Map(tasks.map((task) => [task.id, task]))
   for (const task of tasks) {
     if (task.visibility === 'private') continue
+    if (isBranchProject(task.projectId)) continue
     push({
       kind: 'task',
       id: task.id,
@@ -615,6 +637,7 @@ export async function collectSharedRagSources(): Promise<RagSourceDoc[]> {
   }
 
   for (const proposal of proposals) {
+    if (!allowKnowledgeSource(proposal.projectId)) continue
     push({
       kind: 'proposal',
       id: proposal.id,
@@ -629,6 +652,7 @@ export async function collectSharedRagSources(): Promise<RagSourceDoc[]> {
   for (const memo of activity.memos) {
     const task = taskById.get(memo.taskId)
     if (task === undefined || task.visibility === 'private') continue
+    if (isBranchProject(task.projectId)) continue
     try {
       const body = await readMemoBody(memo.id)
       push({

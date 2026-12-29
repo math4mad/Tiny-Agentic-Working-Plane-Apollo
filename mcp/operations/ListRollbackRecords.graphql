@@ -1,0 +1,18 @@
+query ListRollbackRecords($projectId: ID!) {
+  rollbackRecords(projectId: $projectId) {
+    id
+    targetProjectId
+    targetMergeId
+    targetRevisionId
+    mode
+    inverseChanges
+    conflicts
+    forced
+    reason
+    requestedBy
+    approvedBy
+    appliedBy
+    appliedAt
+    resultRevisionId
+  }
+}

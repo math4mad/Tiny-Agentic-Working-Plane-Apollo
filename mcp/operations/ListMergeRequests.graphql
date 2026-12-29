@@ -1,0 +1,40 @@
+query ListMergeRequests($projectId: ID!) {
+  mergeRequests(projectId: $projectId) {
+    id
+    sourceBranchId
+    targetProjectId
+    title
+    description
+    baseRevisionId
+    targetRevisionId
+    status
+    createdBy
+    reviewers
+    approvals { actorId at comment }
+    diff {
+      addedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }
+      modifiedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }
+      removedTasks
+      conflicts {
+        taskId
+        originTaskId
+        title
+        field
+        baseValue
+        mainValue
+        branchValue
+        resolved
+        resolution
+        resolutionValue
+      }
+    }
+    mergedBy
+    mergedAt
+    rejectedBy
+    rejectedAt
+    rejectReason
+    version
+    createdAt
+    updatedAt
+  }
+}

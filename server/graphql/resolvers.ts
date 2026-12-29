@@ -525,7 +525,12 @@ import {
   triggerTaskEventAutomations,
   updateAutomation,
 } from '../automations'
-import { exportProjectConfig, importProjectConfig } from '../projectConfig'
+import {
+  compareBranchProjectConfig,
+  exportProjectConfig,
+  importProjectConfig,
+  mergeBranchProjectConfig,
+} from '../projectConfig'
 import {
   abandonProjectBranch,
   createProjectBranch,
@@ -609,6 +614,24 @@ function webhookActorFromContext(context: GraphQLContext) {
     kind: context.user !== null ? ('human' as const) : ('agent' as const),
     name: context.actor.name || context.user?.username || context.agent?.name || 'unknown',
   }
+}
+
+/** 发送项目分支相关 Webhook 事件（data 统一带 actor / branchId / mainProjectId）。 */
+function emitBranchWebhook(
+  context: GraphQLContext,
+  event: string,
+  projectId: string,
+  data: Record<string, unknown>,
+): void {
+  emitWebhookEventSafe({
+    event,
+    projectId,
+    data: {
+      ...data,
+      actor: webhookActorFromContext(context),
+      occurredAt: new Date().toISOString(),
+    },
+  })
 }
 
 /** 自动订阅任务参与者（创建者 / 负责人 / 评论者等 Human 成员）；失败不影响主流程。 */
@@ -2450,6 +2473,24 @@ export const resolvers = {
       await requireVisibleProject(args.branchId, context)
       try {
         return await getBranchDiffPreview(args.branchId)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    compareBranchProjectConfig: async (
+      _parent: unknown,
+      args: { sourceBranchId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const branch = await getProjectRecord(args.sourceBranchId)
+      if (branch === null || branch.kind !== 'branch' || branch.parentProjectId === null) {
+        throw new GraphQLError('分支不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      await requireVisibleProject(branch.parentProjectId, context)
+      await requireVisibleProject(branch.id, context)
+      try {
+        return await compareBranchProjectConfig(args.sourceBranchId)
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
@@ -5618,6 +5659,7 @@ export const resolvers = {
           projectId: string
           name: string
           purpose?: string | null
+          proposalId?: string | null
           copyTasks?: boolean | null
           taskIds?: string[] | null
         }
@@ -5634,6 +5676,7 @@ export const resolvers = {
             projectId: args.input.projectId,
             name: args.input.name,
             purpose: args.input.purpose ?? null,
+            proposalId: args.input.proposalId ?? null,
             copyTasks: args.input.copyTasks ?? true,
             taskIds: args.input.taskIds ?? null,
           },
@@ -5650,7 +5693,14 @@ export const resolvers = {
         targetType: 'project',
         targetId: project.id,
         workspaceId: context.workspaceId,
-        detail: `parent=${project.parentProjectId ?? ''}; baseRevision=${project.branch?.baseRevisionId ?? ''}; tasks=copy`,
+        detail: `parent=${project.parentProjectId ?? ''}; baseRevision=${project.branch?.baseRevisionId ?? ''}; tasks=copy; proposal=${project.branch?.proposalId ?? ''}`,
+      })
+      emitBranchWebhook(context, 'project_branch.created', project.id, {
+        branchId: project.id,
+        mainProjectId: project.parentProjectId,
+        branchName: project.name,
+        baseRevisionId: project.branch?.baseRevisionId ?? null,
+        proposalId: project.branch?.proposalId ?? null,
       })
       return project
     },
@@ -5676,6 +5726,11 @@ export const resolvers = {
         targetId: args.id,
         workspaceId: context.workspaceId,
         detail: `parent=${project.parentProjectId ?? ''}`,
+      })
+      emitBranchWebhook(context, 'project_branch.abandoned', project.id, {
+        branchId: project.id,
+        mainProjectId: project.parentProjectId,
+        branchName: project.name,
       })
       return project
     },
@@ -5721,6 +5776,15 @@ export const resolvers = {
         targetId: branch.id,
         workspaceId: context.workspaceId,
         detail: `mergeRequest=${mr.id}; target=${mr.targetProjectId}; conflicts=${mr.diff.conflicts.length}`,
+      })
+      emitBranchWebhook(context, 'project_branch.merge_requested', branch.id, {
+        branchId: branch.id,
+        mainProjectId: mr.targetProjectId,
+        mergeRequestId: mr.id,
+        title: mr.title,
+        conflicts: mr.diff.conflicts.length,
+        addedTasks: mr.diff.addedTasks.length,
+        modifiedTasks: mr.diff.modifiedTasks.length,
       })
       return mr
     },
@@ -5866,6 +5930,12 @@ export const resolvers = {
         workspaceId: context.workspaceId,
         detail: `mergeRequest=${mr.id}; reason=${mr.rejectReason ?? ''}`,
       })
+      emitBranchWebhook(context, 'project_branch.rejected', existing.sourceBranchId, {
+        branchId: existing.sourceBranchId,
+        mainProjectId: existing.targetProjectId,
+        mergeRequestId: mr.id,
+        reason: mr.rejectReason,
+      })
       return mr
     },
     mergeProjectBranch: async (
@@ -5897,6 +5967,15 @@ export const resolvers = {
         targetId: existing.targetProjectId,
         workspaceId: context.workspaceId,
         detail: `mergeRequest=${result.mergeRequest.id}; branch=${existing.sourceBranchId}; revision=${result.revision.id}; created=${result.mergeRecord.appliedChanges.tasksCreated.length}; updated=${result.mergeRecord.appliedChanges.tasksUpdated.length}`,
+      })
+      emitBranchWebhook(context, 'project_branch.merged', existing.targetProjectId, {
+        branchId: existing.sourceBranchId,
+        mainProjectId: existing.targetProjectId,
+        mergeRequestId: result.mergeRequest.id,
+        mergedRevisionId: result.revision.id,
+        proposalId: result.mergeRecord.proposalId ?? null,
+        createdTasks: result.mergeRecord.appliedChanges.tasksCreated.length,
+        updatedTasks: result.mergeRecord.appliedChanges.tasksUpdated.length,
       })
       return result
     },
@@ -5944,6 +6023,14 @@ export const resolvers = {
         workspaceId: context.workspaceId,
         detail: `mergeRequest=${args.id}; rollback=${result.rollbackRecord.id}; mode=${result.rollbackRecord.mode}; deleted=${result.rollbackRecord.inverseChanges.tasksDeleted.length}; restoredFields=${result.rollbackRecord.inverseChanges.fieldsRestored.length}; forced=${result.rollbackRecord.forced}`,
       })
+      emitBranchWebhook(context, 'project_branch.rollback_applied', record.targetProjectId, {
+        branchId: record.sourceBranchId,
+        mainProjectId: record.targetProjectId,
+        mergeRequestId: args.id,
+        rollbackId: result.rollbackRecord.id,
+        mode: result.rollbackRecord.mode,
+        forced: result.rollbackRecord.forced,
+      })
       return result
     },
     reopenProjectBranch: async (
@@ -5972,6 +6059,11 @@ export const resolvers = {
         targetId: branch.id,
         workspaceId: context.workspaceId,
         detail: `reopenedCount=${project.branch?.reopenedCount ?? 0}`,
+      })
+      emitBranchWebhook(context, 'project_branch.reopened', project.id, {
+        branchId: project.id,
+        mainProjectId: project.parentProjectId,
+        reopenedCount: project.branch?.reopenedCount ?? 0,
       })
       return project
     },
@@ -6032,6 +6124,13 @@ export const resolvers = {
         workspaceId: context.workspaceId,
         detail: `revision=${result.revision.id}; appliedTasks=${result.appliedTasks}; appliedFields=${result.appliedFields}`,
       })
+      emitBranchWebhook(context, 'project_branch.rebased', branch.id, {
+        branchId: branch.id,
+        mainProjectId: branch.parentProjectId,
+        revisionId: result.revision.id,
+        appliedTasks: result.appliedTasks,
+        appliedFields: result.appliedFields,
+      })
       return result
     },
     restoreProjectSnapshot: async (
@@ -6058,7 +6157,56 @@ export const resolvers = {
         workspaceId: context.workspaceId,
         detail: `restoredFrom=${args.revisionId}; revision=${revision.id}`,
       })
+      emitBranchWebhook(context, 'project_branch.snapshot_restored', args.projectId, {
+        mainProjectId: args.projectId,
+        restoredFromRevisionId: args.revisionId,
+        revisionId: revision.id,
+      })
       return revision
+    },
+    mergeBranchProjectConfig: async (
+      _parent: unknown,
+      args: { sourceBranchId: string; dryRun?: boolean | null; conflictPolicy?: string | null },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      const role = await resolveExpertWorkspaceRole(context.workspaceId, account.id)
+      if (role === null) {
+        throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+      }
+      const branch = await getProjectRecord(args.sourceBranchId)
+      if (branch === null || branch.kind !== 'branch' || branch.parentProjectId === null) {
+        throw new GraphQLError('分支不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      await requireVisibleProject(branch.parentProjectId, context)
+      await requireVisibleProject(branch.id, context)
+      const result = await mergeBranchProjectConfig(args.sourceBranchId, {
+        dryRun: args.dryRun === true,
+        conflictPolicy: args.conflictPolicy ?? 'merge',
+        actor: { userId: account.id, role, auditActor: audit },
+      })
+      if (result.applied) {
+        await refreshLinksIndexSafe()
+        await publishWorkspaceOrgChange()
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'project.branch.config_merged',
+        targetType: 'project',
+        targetId: branch.parentProjectId,
+        workspaceId: context.workspaceId,
+        detail: `branch=${args.sourceBranchId}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}`,
+      })
+      if (result.applied) {
+        emitBranchWebhook(context, 'project_branch.config_merged', branch.id, {
+          branchId: branch.id,
+          mainProjectId: branch.parentProjectId,
+          created: result.created,
+          updated: result.updated,
+          skipped: result.skipped,
+        })
+      }
+      return result
     },
     updateProjectOverview: async (
       _parent: unknown,

@@ -33,6 +33,16 @@ export const WEBHOOK_EVENT_TYPES = [
   'agent_run.cancelled',
   'agent_run.waiting_approval',
   'agent_run.waiting_input',
+  'project_branch.created',
+  'project_branch.abandoned',
+  'project_branch.merge_requested',
+  'project_branch.merged',
+  'project_branch.rejected',
+  'project_branch.rollback_applied',
+  'project_branch.reopened',
+  'project_branch.rebased',
+  'project_branch.snapshot_restored',
+  'project_branch.config_merged',
 ] as const
 
 export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number]
@@ -45,6 +55,7 @@ export const WEBHOOK_EVENT_PREFIXES = [
   'proposal',
   'document',
   'agent_run',
+  'project_branch',
 ] as const
 
 export const WEBHOOK_TEST_EVENT = 'webhook.test'

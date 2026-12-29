@@ -1298,3 +1298,112 @@ export async function importProjectConfig(
 
   return summarize(true, true)
 }
+
+/* --------------------------- 阶段 4：分支配置对比 / 合并 --------------------------- */
+
+export interface BranchConfigDiffEntry {
+  path: string
+  branchValue: unknown
+  mainValue: unknown
+}
+
+export interface BranchConfigDiffResult {
+  sourceBranchId: string
+  targetProjectId: string
+  entries: BranchConfigDiffEntry[]
+}
+
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, item]) => item !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b))
+  return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function diffConfigValues(
+  branchValue: unknown,
+  mainValue: unknown,
+  path: string,
+  out: BranchConfigDiffEntry[],
+): void {
+  if (canonicalJson(branchValue) === canonicalJson(mainValue)) return
+  if (isPlainObject(branchValue) && isPlainObject(mainValue)) {
+    const keys = [...new Set([...Object.keys(branchValue), ...Object.keys(mainValue)])].sort()
+    for (const key of keys) {
+      diffConfigValues(
+        branchValue[key],
+        mainValue[key],
+        path.length > 0 ? `${path}.${key}` : key,
+        out,
+      )
+    }
+    return
+  }
+  out.push({ path, branchValue: branchValue ?? null, mainValue: mainValue ?? null })
+}
+
+/** 从分支导出配置并与 main 对比（排除项目身份元信息，聚焦工作流/视图/规则/自动化/专家/Skill）。 */
+export async function compareBranchProjectConfig(
+  branchId: string,
+): Promise<BranchConfigDiffResult> {
+  const branchExport = await exportProjectConfig(branchId)
+  const org = await getWorkspaceOrg()
+  const branch = org.projects.find((project) => project.id === branchId)
+  if (branch === undefined || branch.kind !== 'branch' || branch.parentProjectId === null) {
+    throw new Error('分支不存在或无权访问')
+  }
+  const mainExport = await exportProjectConfig(branch.parentProjectId)
+  const branchConfig = structuredClone(branchExport.config)
+  const mainConfig = structuredClone(mainExport.config)
+  // 项目身份元信息（名称/说明/概览/估算）不参与分支配置合并，避免分支名覆盖 main。
+  for (const config of [branchConfig, mainConfig]) {
+    delete (config.project as Partial<typeof config.project>).name
+    delete (config.project as Partial<typeof config.project>).description
+    delete (config.project as Partial<typeof config.project>).overview
+    delete (config.project as Partial<typeof config.project>).estimateSystem
+  }
+  const entries: BranchConfigDiffEntry[] = []
+  diffConfigValues(branchConfig, mainConfig, '', entries)
+  return {
+    sourceBranchId: branchId,
+    targetProjectId: branch.parentProjectId,
+    entries: entries.slice(0, 500),
+  }
+}
+
+/** 将分支配置安全合并到 main（复用 importProjectConfig；保留 main 项目身份元信息）。 */
+export async function mergeBranchProjectConfig(
+  branchId: string,
+  options: {
+    dryRun?: boolean
+    conflictPolicy?: string | null
+    actor: ProjectConfigImportActor
+  },
+): Promise<ProjectConfigImportResult> {
+  const org = await getWorkspaceOrg()
+  const branch = org.projects.find((project) => project.id === branchId)
+  if (branch === undefined || branch.kind !== 'branch' || branch.parentProjectId === null) {
+    throw new Error('分支不存在或无权访问')
+  }
+  const [branchExport, mainExport] = await Promise.all([
+    exportProjectConfig(branchId),
+    exportProjectConfig(branch.parentProjectId),
+  ])
+  const pkg = structuredClone(branchExport.config)
+  pkg.project.name = mainExport.config.project.name
+  pkg.project.description = mainExport.config.project.description
+  pkg.project.overview = mainExport.config.project.overview
+  pkg.project.estimateSystem = mainExport.config.project.estimateSystem
+  const payload = stringifyYaml(pkg)
+  return importProjectConfig(branch.parentProjectId, payload, {
+    dryRun: options.dryRun === true,
+    conflictPolicy: options.conflictPolicy ?? 'merge',
+    actor: options.actor,
+  })
+}

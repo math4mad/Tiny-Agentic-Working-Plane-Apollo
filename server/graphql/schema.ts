@@ -663,6 +663,8 @@ export const typeDefs = /* GraphQL */ `
     baseRevisionHash: String!
     status: ProjectBranchStatus!
     purpose: String!
+    """关联的 Proposal id（从 Proposal 创建分支时记录；合并时回写）。"""
+    proposalId: ID
     createdBy: ID!
     createdAt: String!
     updatedAt: String!
@@ -799,6 +801,7 @@ export const typeDefs = /* GraphQL */ `
     targetRevisionId: ID
     mergedRevisionId: ID!
     appliedChanges: JSON!
+    proposalId: ID
     approvedBy: ID!
     mergedBy: ID!
     mergedAt: String!
@@ -878,6 +881,20 @@ export const typeDefs = /* GraphQL */ `
     appliedFields: Int!
   }
 
+  """分支配置与 main 配置的差异项。"""
+  type BranchProjectConfigDiffEntry {
+    path: String!
+    branchValue: JSON
+    mainValue: JSON
+  }
+
+  """分支配置对比结果（排除项目身份元信息）。"""
+  type BranchProjectConfigDiff {
+    sourceBranchId: ID!
+    targetProjectId: ID!
+    entries: [BranchProjectConfigDiffEntry!]!
+  }
+
   """工作区内的 Project（任务归属容器 / 项目分支）。"""
   type Project {
     id: ID!
@@ -914,6 +931,8 @@ export const typeDefs = /* GraphQL */ `
     name: String!
     """分支用途说明（≤1000 字符）。"""
     purpose: String
+    """关联 Proposal id（可选；从 Proposal 创建分支，默认只复制该 Proposal 的任务）。"""
+    proposalId: ID
     """是否复制 main 任务（默认 true）；提供 taskIds 时以 taskIds 为准。"""
     copyTasks: Boolean = true
     """只复制指定的 main 任务 id 列表（可选）。"""
@@ -4035,6 +4054,8 @@ export const typeDefs = /* GraphQL */ `
     rollbackRecords(projectId: ID!): [RollbackRecord!]!
     """预览分支相对 main 的完整 diff（创建 MR 前的分支对比视图；需分支可见）。"""
     projectBranchDiff(branchId: ID!): MergeDiff!
+    """对比分支与 main 的项目配置（工作流/guidance/视图/规则/自动化/专家/Skill；需分支与 main 可见）。"""
+    compareBranchProjectConfig(sourceBranchId: ID!): BranchProjectConfigDiff!
     """服务端 Agent 角色列表与当前模型配置（不含密钥）。"""
     agentRoles: [AgentRoleInfo!]!
     """Agent 运行记录（token / 耗时 / traceId / 记忆键）；可按 taskId 过滤，默认最近 20 条。"""
@@ -4352,6 +4373,8 @@ export const typeDefs = /* GraphQL */ `
     rebaseProjectBranch(id: ID!): RebaseProjectBranchResult!
     """恢复 main 项目到指定历史快照（生成新 revision 保留历史；仅 Human 项目管理员/所有者）。"""
     restoreProjectSnapshot(projectId: ID!, revisionId: ID!): ProjectRevision!
+    """将分支项目配置安全合并到 main（复用配置包导入；保留 main 身份元信息；仅 Human owner/admin）。"""
+    mergeBranchProjectConfig(sourceBranchId: ID!, dryRun: Boolean = false, conflictPolicy: ConfigConflictPolicy = merge): ProjectConfigImportResult!
     """更新项目 Overview 概览文字（Markdown，≤20000 字符）。"""
     updateProjectOverview(projectId: ID!, overview: String!): Project!
     """更新项目级 Estimate 估算系统（none 关闭 / points / categories / time；需 WORKSPACE_WRITE）。"""

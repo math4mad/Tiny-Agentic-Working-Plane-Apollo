@@ -29,6 +29,7 @@ import {
   type RollbackRecord,
 } from '../src/domain/projectBranch'
 import { cloneProjectTaskConfig } from './customFields'
+import { getProposal } from './proposals'
 import {
   enqueue,
   getDataDir,
@@ -142,7 +143,9 @@ export interface CreateProjectBranchInput {
   projectId: string
   name: string
   purpose?: string | null
-  /** 是否复制任务（默认 true，复制全部 main 任务）。 */
+  /** 关联的 Proposal id（可选；从 Proposal 创建分支并回写合并结果）。 */
+  proposalId?: string | null
+  /** 是否复制任务（默认 true，复制全部 main 任务 / Proposal 任务）。 */
   copyTasks?: boolean | null
   /** 只复制指定 main 任务 id 列表（非空时优先于 copyTasks）。 */
   taskIds?: string[] | null
@@ -162,6 +165,10 @@ export async function createProjectBranch(
   if (mainProjectId.length === 0) throw new Error('项目不存在或无权访问')
   const name = validateBranchName(input.name)
   const purpose = validateBranchPurpose(input.purpose)
+  const requestedProposalId =
+    typeof input.proposalId === 'string' && input.proposalId.trim().length > 0
+      ? input.proposalId.trim()
+      : null
   const selectedIds =
     Array.isArray(input.taskIds) && input.taskIds.length > 0
       ? [...new Set(input.taskIds.map((id) => id.trim()).filter((id) => id.length > 0))]
@@ -189,6 +196,12 @@ export async function createProjectBranch(
   if (slugs.has(slugifyBranchName(name))) {
     throw new Error('该主项目下已存在同名分支')
   }
+  if (requestedProposalId !== null) {
+    const proposal = await getProposal(requestedProposalId)
+    if (proposal === null || proposal.projectId !== mainProjectId) {
+      throw new Error('Proposal 不存在或不属于当前主项目')
+    }
+  }
 
   const now = new Date().toISOString()
   const branchProjectId = crypto.randomUUID()
@@ -200,6 +213,7 @@ export async function createProjectBranch(
     baseRevisionHash: '',
     status: 'active',
     purpose,
+    proposalId: requestedProposalId,
     createdBy: actorId,
     createdAt: now,
     updatedAt: now,
@@ -273,7 +287,10 @@ export async function createProjectBranch(
       const selectedSet = new Set(selectedIds)
       sourceTasks = currentMainTasks.filter((task) => selectedSet.has(task.id))
     } else if (copyTasks) {
-      sourceTasks = currentMainTasks
+      sourceTasks =
+        requestedProposalId !== null
+          ? currentMainTasks.filter((task) => task.proposalId === requestedProposalId)
+          : currentMainTasks
     } else {
       sourceTasks = []
     }

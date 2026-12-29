@@ -1,0 +1,8 @@
+mutation RebaseProjectBranch($id: ID!) {
+  rebaseProjectBranch(id: $id) {
+    branch { id parentProjectId branch { baseRevisionId baseRevisionHash updatedAt } }
+    revision { id projectId parentRevisionId source summary hash createdAt }
+    appliedTasks
+    appliedFields
+  }
+}

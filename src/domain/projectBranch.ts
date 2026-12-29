@@ -44,6 +44,8 @@ export interface ProjectBranchMeta {
   baseRevisionHash: string
   status: ProjectBranchStatus
   purpose: string
+  /** 分支来源 / 关联的 Proposal id（可选；用于从 Proposal 创建分支与合并回写）。 */
+  proposalId: string | null
   createdBy: string
   createdAt: string
   updatedAt: string
@@ -152,6 +154,10 @@ export function normalizeProjectBranchMeta(raw: unknown): ProjectBranchMeta | nu
     baseRevisionHash: typeof item.baseRevisionHash === 'string' ? item.baseRevisionHash : '',
     status: normalizeProjectBranchStatus(item.status),
     purpose: typeof item.purpose === 'string' ? item.purpose : '',
+    proposalId:
+      typeof item.proposalId === 'string' && item.proposalId.length > 0
+        ? item.proposalId
+        : null,
     createdBy: typeof item.createdBy === 'string' ? item.createdBy : '',
     createdAt,
     updatedAt,
@@ -438,6 +444,8 @@ export interface MergeRecord {
   baseRevisionId: string
   targetRevisionId: string | null
   mergedRevisionId: string
+  /** 冲销 / 回写的关联 Proposal id（来自分支 meta.proposalId）。 */
+  proposalId: string | null
   appliedChanges: {
     tasksCreated: MergeAppliedChangeCreated[]
     tasksUpdated: MergeAppliedChangeUpdated[]
@@ -736,6 +744,10 @@ export function normalizeMergeRecord(raw: unknown): MergeRecord | null {
         ? item.targetRevisionId
         : null,
     mergedRevisionId: item.mergedRevisionId,
+    proposalId:
+      typeof item.proposalId === 'string' && item.proposalId.length > 0
+        ? item.proposalId
+        : null,
     appliedChanges: {
       tasksCreated,
       tasksUpdated,

@@ -376,12 +376,20 @@ export function normalizeAutomationCapabilities(raw: unknown): AutomationCapabil
 
 /** 任务事件是否命中自动化触发器（纯函数）。 */
 export function taskEventMatchesAutomation(
-  automation: Pick<Automation, 'trigger' | 'enabled'>,
+  automation: Pick<Automation, 'trigger' | 'enabled'> & { projectId?: string | null },
   event: AutomationTaskEvent,
 ): boolean {
   if (!automation.enabled) return false
   if (automation.trigger.type !== 'task_event') return false
   if (automation.trigger.event !== event.type) return false
+  // 分支作用域：自动化只接受所属项目的任务事件（分支自动化不会响应 main 任务，反之亦然）。
+  if (
+    automation.projectId !== undefined &&
+    automation.projectId !== null &&
+    event.task.projectId !== automation.projectId
+  ) {
+    return false
+  }
   // 防循环：Agent 触发的事件不再触发 Agent（Automation 运行本身也不会再触发 task_event 递归）。
   if (event.actorKind === 'agent') return false
   if (event.type === 'assigned_to_agent' && event.task.delegate === null) return false

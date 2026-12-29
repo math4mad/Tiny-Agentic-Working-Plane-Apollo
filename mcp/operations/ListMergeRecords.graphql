@@ -1,0 +1,16 @@
+query ListMergeRecords($projectId: ID!) {
+  mergeRecords(projectId: $projectId) {
+    id
+    sourceBranchId
+    targetProjectId
+    baseRevisionId
+    targetRevisionId
+    mergedRevisionId
+    proposalId
+    appliedChanges
+    approvedBy
+    mergedBy
+    mergedAt
+    previousMergeId
+  }
+}

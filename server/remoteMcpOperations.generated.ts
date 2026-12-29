@@ -4,6 +4,10 @@
  */
 export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string }> = [
   {
+    "name": "AbandonProjectBranch",
+    "source": "mutation AbandonProjectBranch($id: ID!) {\n  abandonProjectBranch(id: $id) {\n    id\n    name\n    kind\n    parentProjectId\n    branch { status updatedAt }\n  }\n}"
+  },
+  {
     "name": "AcceptTriageTask",
     "source": "mutation AcceptTriageTask($id: ID!) {\n  acceptTriageTask(id: $id) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    trackedMinutes\n    updatedAt\n    version\n  }\n}"
   },
@@ -36,6 +40,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query AgentRuns($taskId: ID, $limit: Int) {\n  agentRuns(taskId: $taskId, limit: $limit) {\n    runId\n    taskId\n    role\n    actorName\n    model\n    status\n    startedAt\n    endedAt\n    durationMs\n    inputTokens\n    outputTokens\n    totalTokens\n    traceId\n    spanId\n    resourceId\n    threadId\n    changedFiles\n    error\n    memoId\n    submissionId\n    reviewId\n  }\n}"
   },
   {
+    "name": "ApproveMergeRequest",
+    "source": "mutation ApproveMergeRequest($id: ID!, $comment: String, $expectedVersion: Int) {\n  approveMergeRequest(id: $id, comment: $comment, expectedVersion: $expectedVersion) {\n    id\n    status\n    approvals { actorId at comment }\n    version\n  }\n}"
+  },
+  {
     "name": "BatchUpdateTasks",
     "source": "mutation BatchUpdateTasks($input: BatchUpdateTasksInput!) {\n  batchUpdateTasks(input: $input) {\n    updated {\n      id\n      title\n      status\n      priority\n      assigneeId\n      projectId\n      proposalId\n      tags\n      version\n    }\n    failed { id error }\n  }\n}"
   },
@@ -54,6 +62,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ClipReference",
     "source": "mutation ClipReference($id: ID!) {\n  clipReference(id: $id) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    snapshot {\n      status\n      title\n      finalUrl\n      fetchedAt\n      bytes\n      hash\n      error\n      contentUrl\n    }\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "CompareBranchProjectConfig",
+    "source": "query CompareBranchProjectConfig($sourceBranchId: ID!) {\n  compareBranchProjectConfig(sourceBranchId: $sourceBranchId) {\n    sourceBranchId\n    targetProjectId\n    entries { path branchValue mainValue }\n  }\n}"
   },
   {
     "name": "CompleteCycle",
@@ -104,6 +116,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateMemory($input: CreateMemoryInput!) {\n  createMemory(input: $input) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n  }\n}"
   },
   {
+    "name": "CreateMergeRequest",
+    "source": "mutation CreateMergeRequest($input: CreateMergeRequestInput!) {\n  createMergeRequest(input: $input) {\n    id\n    sourceBranchId\n    targetProjectId\n    title\n    status\n    version\n    diff {\n      addedTasks { taskId title }\n      modifiedTasks { taskId title fields { field } }\n      conflicts { taskId field resolved }\n    }\n  }\n}"
+  },
+  {
     "name": "CreateMilestone",
     "source": "mutation CreateMilestone($input: CreateMilestoneInput!) {\n  createMilestone(input: $input) {\n    id\n    projectId\n    title\n    description\n    targetDate\n    order\n    version\n  }\n}"
   },
@@ -114,6 +130,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "CreateProject",
     "source": "mutation CreateProject($input: CreateProjectInput!) {\n  createProject(input: $input) {\n    id\n    name\n    areaId\n    description\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "CreateProjectBranch",
+    "source": "mutation CreateProjectBranch($input: CreateProjectBranchInput!) {\n  createProjectBranch(input: $input) {\n    id\n    name\n    kind\n    parentProjectId\n    uri\n    branch {\n      name\n      slug\n      status\n      purpose\n      proposalId\n      baseRevisionId\n      baseRevisionHash\n    }\n  }\n}"
   },
   {
     "name": "CreateProjectCustomField",
@@ -380,6 +400,14 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetMemory($id: ID!) {\n  memory(id: $id) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n  }\n}"
   },
   {
+    "name": "GetMergeDiff",
+    "source": "query GetMergeDiff($branchId: ID!) {\n  projectBranchDiff(branchId: $branchId) {\n    addedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }\n    modifiedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }\n    removedTasks\n    conflicts {\n      taskId\n      originTaskId\n      title\n      field\n      baseValue\n      mainValue\n      branchValue\n      resolved\n      resolution\n      resolutionValue\n    }\n  }\n}"
+  },
+  {
+    "name": "GetMergeRequest",
+    "source": "query GetMergeRequest($id: ID!) {\n  mergeRequest(id: $id) {\n    id\n    sourceBranchId\n    targetProjectId\n    title\n    description\n    baseRevisionId\n    targetRevisionId\n    status\n    createdBy\n    approvals { actorId at comment }\n    diff {\n      addedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }\n      modifiedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }\n      removedTasks\n      conflicts {\n        taskId\n        originTaskId\n        title\n        field\n        baseValue\n        mainValue\n        branchValue\n        resolved\n        resolution\n        resolutionValue\n      }\n    }\n    mergedBy\n    mergedAt\n    rejectedBy\n    rejectedAt\n    rejectReason\n    version\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
     "name": "GetModule",
     "source": "query GetModule($id: ID!) {\n  module(id: $id) {\n    id\n    projectId\n    title\n    description\n    leadId\n    memberIds\n    status\n    startDate\n    targetDate\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
   },
@@ -504,6 +532,22 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ListMemories($filter: MemoryFilterInput) {\n  memories(filter: $filter) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n  }\n}"
   },
   {
+    "name": "ListMergeRecords",
+    "source": "query ListMergeRecords($projectId: ID!) {\n  mergeRecords(projectId: $projectId) {\n    id\n    sourceBranchId\n    targetProjectId\n    baseRevisionId\n    targetRevisionId\n    mergedRevisionId\n    proposalId\n    appliedChanges\n    approvedBy\n    mergedBy\n    mergedAt\n    previousMergeId\n  }\n}"
+  },
+  {
+    "name": "ListMergeRequests",
+    "source": "query ListMergeRequests($projectId: ID!) {\n  mergeRequests(projectId: $projectId) {\n    id\n    sourceBranchId\n    targetProjectId\n    title\n    description\n    baseRevisionId\n    targetRevisionId\n    status\n    createdBy\n    reviewers\n    approvals { actorId at comment }\n    diff {\n      addedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }\n      modifiedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }\n      removedTasks\n      conflicts {\n        taskId\n        originTaskId\n        title\n        field\n        baseValue\n        mainValue\n        branchValue\n        resolved\n        resolution\n        resolutionValue\n      }\n    }\n    mergedBy\n    mergedAt\n    rejectedBy\n    rejectedAt\n    rejectReason\n    version\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "ListProjectBranches",
+    "source": "query ListProjectBranches($projectId: ID!) {\n  projectBranches(projectId: $projectId) {\n    id\n    name\n    kind\n    parentProjectId\n    uri\n    branch {\n      name\n      slug\n      status\n      purpose\n      proposalId\n      baseRevisionId\n      baseRevisionHash\n      reopenedCount\n      previousMergeId\n      lastRollbackId\n    }\n  }\n}"
+  },
+  {
+    "name": "ListProjectRevisions",
+    "source": "query ListProjectRevisions($projectId: ID!) {\n  projectRevisions(projectId: $projectId) {\n    id\n    projectId\n    parentRevisionId\n    source\n    summary\n    hash\n    createdBy\n    createdAt\n  }\n}"
+  },
+  {
     "name": "ListProjectUpdates",
     "source": "query ListProjectUpdates($projectId: ID!) {\n  projectUpdates(projectId: $projectId) {\n    id\n    projectId\n    health\n    body\n    authorId\n    authorName\n    createdAt\n    updatedAt\n    version\n  }\n}"
   },
@@ -526,6 +570,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ListReviewQueue",
     "source": "query ListReviewQueue($filter: ReviewQueueFilterInput) {\n  reviewQueue(filter: $filter) {\n    state\n    activeRunId\n    reviewCount\n    lastReviewAt\n    lastReviewer { kind name modelId }\n    task { id title status priority reviewStatus projectId updatedAt }\n    latestSubmission { id hash machine note prUrl commitUrl branch createdAt }\n    codeLinks { submissionId prUrl commitUrl branch createdAt }\n  }\n}"
+  },
+  {
+    "name": "ListRollbackRecords",
+    "source": "query ListRollbackRecords($projectId: ID!) {\n  rollbackRecords(projectId: $projectId) {\n    id\n    targetProjectId\n    targetMergeId\n    targetRevisionId\n    mode\n    inverseChanges\n    conflicts\n    forced\n    reason\n    requestedBy\n    approvedBy\n    appliedBy\n    appliedAt\n    resultRevisionId\n  }\n}"
   },
   {
     "name": "ListSavedViews",
@@ -584,8 +632,16 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation MarkTriageDuplicate($id: ID!, $primaryTaskId: ID!) {\n  markTriageDuplicate(id: $id, primaryTaskId: $primaryTaskId) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    trackedMinutes\n    updatedAt\n    version\n  }\n}"
   },
   {
+    "name": "MergeBranchProjectConfig",
+    "source": "mutation MergeBranchProjectConfig($sourceBranchId: ID!, $dryRun: Boolean, $conflictPolicy: ConfigConflictPolicy) {\n  mergeBranchProjectConfig(sourceBranchId: $sourceBranchId, dryRun: $dryRun, conflictPolicy: $conflictPolicy) {\n    projectId\n    valid\n    applied\n    dryRun\n    conflictPolicy\n    changes { resource key action reason }\n    warnings\n    errors\n    created\n    updated\n    skipped\n  }\n}"
+  },
+  {
     "name": "MergeDuplicateTasks",
     "source": "mutation MergeDuplicateTasks($duplicateTaskId: ID!, $primaryTaskId: ID!) {\n  mergeDuplicateTasks(duplicateTaskId: $duplicateTaskId, primaryTaskId: $primaryTaskId) {\n    movedActivity\n    duplicate { id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version }\n    primary { id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version }\n    relation { id\n    taskId\n    relatedTaskId\n    type\n    direction\n    createdBy\n    createdAt }\n  }\n}"
+  },
+  {
+    "name": "MergeProjectBranch",
+    "source": "mutation MergeProjectBranch($id: ID!, $expectedVersion: Int) {\n  mergeProjectBranch(id: $id, expectedVersion: $expectedVersion) {\n    mergeRequest { id status mergedBy mergedAt version }\n    mergeRecord {\n      id\n      sourceBranchId\n      targetProjectId\n      mergedRevisionId\n      proposalId\n      appliedChanges\n      approvedBy\n      mergedBy\n      mergedAt\n    }\n    revision { id projectId source summary hash createdAt }\n  }\n}"
   },
   {
     "name": "ProbeMcpConnector",
@@ -636,8 +692,20 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ReadReviewBody($id: ID!) {\n  reviewBody(id: $id)\n}"
   },
   {
+    "name": "RebaseProjectBranch",
+    "source": "mutation RebaseProjectBranch($id: ID!) {\n  rebaseProjectBranch(id: $id) {\n    branch { id parentProjectId branch { baseRevisionId baseRevisionHash updatedAt } }\n    revision { id projectId parentRevisionId source summary hash createdAt }\n    appliedTasks\n    appliedFields\n  }\n}"
+  },
+  {
     "name": "RedeliverWebhookDelivery",
     "source": "mutation RedeliverWebhookDelivery($id: ID!) {\n  redeliverWebhookDelivery(id: $id) {\n    id\n    endpointId\n    eventId\n    event\n    status\n    attempts\n    lastStatusCode\n    lastError\n    nextAttemptAt\n    createdAt\n    completedAt\n  }\n}"
+  },
+  {
+    "name": "RefreshMergeRequest",
+    "source": "mutation RefreshMergeRequest($id: ID!, $expectedVersion: Int) {\n  refreshMergeRequest(id: $id, expectedVersion: $expectedVersion) {\n    id\n    status\n    version\n    diff {\n      addedTasks { taskId title }\n      modifiedTasks { taskId title fields { field } }\n      conflicts { taskId field resolved }\n    }\n  }\n}"
+  },
+  {
+    "name": "RejectMergeRequest",
+    "source": "mutation RejectMergeRequest($id: ID!, $reason: String, $expectedVersion: Int) {\n  rejectMergeRequest(id: $id, reason: $reason, expectedVersion: $expectedVersion) {\n    id\n    status\n    rejectReason\n    version\n  }\n}"
   },
   {
     "name": "ReleaseTask",
@@ -652,6 +720,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation RemoveProjectMember($projectId: ID!, $userId: ID!) {\n  removeProjectMember(projectId: $projectId, userId: $userId)\n}"
   },
   {
+    "name": "ReopenProjectBranch",
+    "source": "mutation ReopenProjectBranch($id: ID!) {\n  reopenProjectBranch(id: $id) {\n    id\n    name\n    kind\n    parentProjectId\n    branch { status reopenedCount previousMergeId updatedAt }\n  }\n}"
+  },
+  {
     "name": "RequestAgentInput",
     "source": "mutation RequestAgentInput($runId: ID!, $prompt: String!) {\n  requestAgentInput(runId: $runId, prompt: $prompt) {\n    runId\n    taskId\n    role\n    lifecycleState\n    status\n    startedAt\n  }\n}"
   },
@@ -660,8 +732,16 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ResolveEntity($uri: String!) {\n  resolveEntity(uri: $uri) {\n    uri\n    kind\n    id\n    title\n    summary\n    exists\n    dangling\n    webPath\n  }\n}"
   },
   {
+    "name": "ResolveMergeConflict",
+    "source": "mutation ResolveMergeConflict($input: ResolveMergeConflictInput!, $expectedVersion: Int) {\n  resolveMergeConflict(input: $input, expectedVersion: $expectedVersion) {\n    id\n    status\n    version\n    diff {\n      conflicts { taskId field resolved resolution resolutionValue }\n    }\n  }\n}"
+  },
+  {
     "name": "RestoreDocumentVersion",
     "source": "mutation RestoreDocumentVersion($documentId: ID!, $version: Int!, $expectedVersion: Int) {\n  restoreDocumentVersion(documentId: $documentId, version: $version, expectedVersion: $expectedVersion) {\n    id\n    scope\n    projectId\n    title\n    body\n    tags\n    version\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "RestoreProjectSnapshot",
+    "source": "mutation RestoreProjectSnapshot($projectId: ID!, $revisionId: ID!) {\n  restoreProjectSnapshot(projectId: $projectId, revisionId: $revisionId) {\n    id\n    projectId\n    parentRevisionId\n    source\n    summary\n    hash\n    createdBy\n    createdAt\n  }\n}"
   },
   {
     "name": "RetryAgentRun",
@@ -674,6 +754,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "RevokeShareLink",
     "source": "mutation RevokeShareLink($id: ID!) {\n  revokeShareLink(id: $id) {\n    id\n    workspaceId\n    resourceKind\n    resourceId\n    token\n    expiresAt\n    revokedAt\n    createdAt\n    createdBy\n    lastViewedAt\n    viewCount\n    active\n  }\n}"
+  },
+  {
+    "name": "RollbackProjectMerge",
+    "source": "mutation RollbackProjectMerge($id: ID!, $input: RollbackProjectMergeInput!) {\n  rollbackProjectMerge(id: $id, input: $input) {\n    rollbackRecord {\n      id\n      targetMergeId\n      mode\n      inverseChanges\n      conflicts\n      forced\n      reason\n      resultRevisionId\n    }\n    revision { id projectId source summary hash createdAt }\n    branch { id name kind parentProjectId branch { status reopenedCount lastRollbackId } }\n  }\n}"
   },
   {
     "name": "RotateDocumentPublicLink",
@@ -822,6 +906,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateMemory",
     "source": "mutation UpdateMemory($input: UpdateMemoryInput!) {\n  updateMemory(input: $input) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "UpdateMergeSelection",
+    "source": "mutation UpdateMergeSelection($id: ID!, $selection: MergeSelectionInput!, $expectedVersion: Int) {\n  updateMergeSelection(id: $id, selection: $selection, expectedVersion: $expectedVersion) {\n    id\n    status\n    version\n    selection { addedTaskIds modified }\n    diff {\n      addedTasks { taskId title }\n      modifiedTasks { taskId title fields { field } }\n      conflicts { taskId field resolved }\n    }\n  }\n}"
   },
   {
     "name": "UpdateMilestone",

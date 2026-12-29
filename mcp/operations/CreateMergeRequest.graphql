@@ -1,0 +1,15 @@
+mutation CreateMergeRequest($input: CreateMergeRequestInput!) {
+  createMergeRequest(input: $input) {
+    id
+    sourceBranchId
+    targetProjectId
+    title
+    status
+    version
+    diff {
+      addedTasks { taskId title }
+      modifiedTasks { taskId title fields { field } }
+      conflicts { taskId field resolved }
+    }
+  }
+}

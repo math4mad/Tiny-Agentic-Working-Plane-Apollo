@@ -64,6 +64,12 @@ const HUMAN_ONLY_TOOLS = new Set<string>([
   'CreateInitiative',
   'UpdateInitiative',
   'DeleteInitiative',
+  'ApproveMergeRequest',
+  'RejectMergeRequest',
+  'MergeProjectBranch',
+  'RollbackProjectMerge',
+  'RestoreProjectSnapshot',
+  'MergeBranchProjectConfig',
 ])
 
 const WRITE_SCOPES: readonly AgentScope[] = ['TASKS_WRITE', 'ACTIVITY_WRITE', 'WORKSPACE_WRITE']
@@ -169,6 +175,14 @@ const WORKSPACE_READ_TOOLS = new Set([
   'CreateInitiative',
   'UpdateInitiative',
   'DeleteInitiative',
+  'ListProjectBranches',
+  'ListProjectRevisions',
+  'ListMergeRequests',
+  'GetMergeRequest',
+  'ListMergeRecords',
+  'ListRollbackRecords',
+  'GetMergeDiff',
+  'CompareBranchProjectConfig',
 ])
 const TASK_WRITE_TOOLS = new Set([
   'CreateTask',
@@ -289,6 +303,20 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'RotateDocumentShareToken',
   'RagSync',
   'ClipReference',
+  'CreateProjectBranch',
+  'AbandonProjectBranch',
+  'CreateMergeRequest',
+  'RefreshMergeRequest',
+  'ResolveMergeConflict',
+  'UpdateMergeSelection',
+  'ReopenProjectBranch',
+  'RebaseProjectBranch',
+  'ApproveMergeRequest',
+  'RejectMergeRequest',
+  'MergeProjectBranch',
+  'RollbackProjectMerge',
+  'RestoreProjectSnapshot',
+  'MergeBranchProjectConfig',
 ])
 
 /** 返回某操作需要的 scope 列表（基于 resolver 权限约定）。 */

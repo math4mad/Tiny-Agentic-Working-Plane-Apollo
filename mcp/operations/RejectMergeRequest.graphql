@@ -1,0 +1,8 @@
+mutation RejectMergeRequest($id: ID!, $reason: String, $expectedVersion: Int) {
+  rejectMergeRequest(id: $id, reason: $reason, expectedVersion: $expectedVersion) {
+    id
+    status
+    rejectReason
+    version
+  }
+}

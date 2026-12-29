@@ -1,0 +1,9 @@
+mutation ReopenProjectBranch($id: ID!) {
+  reopenProjectBranch(id: $id) {
+    id
+    name
+    kind
+    parentProjectId
+    branch { status reopenedCount previousMergeId updatedAt }
+  }
+}

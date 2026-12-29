@@ -1,0 +1,19 @@
+query GetMergeDiff($branchId: ID!) {
+  projectBranchDiff(branchId: $branchId) {
+    addedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }
+    modifiedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }
+    removedTasks
+    conflicts {
+      taskId
+      originTaskId
+      title
+      field
+      baseValue
+      mainValue
+      branchValue
+      resolved
+      resolution
+      resolutionValue
+    }
+  }
+}

@@ -1,0 +1,9 @@
+mutation AbandonProjectBranch($id: ID!) {
+  abandonProjectBranch(id: $id) {
+    id
+    name
+    kind
+    parentProjectId
+    branch { status updatedAt }
+  }
+}

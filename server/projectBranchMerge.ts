@@ -867,6 +867,7 @@ export async function mergeProjectBranch(
     }
     const branchId = branchProject.id
     const mainProjectId = mr.targetProjectId
+    const linkedProposalId = branchProject.branch.proposalId ?? null
     const { diff: fullDiff, branchTaskById, mapping } = computeMergeDiff({
       branchProject,
       mainProjectId,
@@ -961,7 +962,7 @@ export async function mergeProjectBranch(
         typeId: fields.typeId as string | null,
         customFields: fields.customFields as CustomFieldValues,
         blockedBy,
-        proposalId: null,
+        proposalId: linkedProposalId,
         parentId,
         milestoneId: null,
         cycleId: null,
@@ -1140,6 +1141,7 @@ export async function mergeProjectBranch(
       baseRevisionId: mr.baseRevisionId,
       targetRevisionId: mr.targetRevisionId,
       mergedRevisionId: newRevId,
+      proposalId: linkedProposalId,
       appliedChanges: {
         tasksCreated: createdChanges,
         tasksUpdated: updatedChanges,
