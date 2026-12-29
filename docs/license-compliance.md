@@ -12,9 +12,10 @@
 | 根目录 NOTICE 写入项目名、版权年份、版权人 | ✅ 已完成 | [NOTICE](../NOTICE)：`Tiny-Agentic-Working-Plane-Apollo` / `Copyright 2026 math4mad` |
 | package.json `license` 字段设为 `Apache-2.0` | ✅ 已完成 | 根 `package.json` 与子包 `app/package.json` 均已设置；仓库仅这两个 package.json（`site/` 无独立 package.json） |
 | README 顶部添加许可证标识 | ✅ 已完成 | README 标题下 Apache 2.0 徽章 + 「许可证」章节 |
-| 确认原型代码版权归属 | ⏳ 需 Human 确认 | 工具无法验证；需项目所有者确认代码为个人独立创作或已获授权以 Apache-2.0 发布（唯一潜在许可风险，见 §5） |
+| 确认原型代码版权归属 | ✅ 已完成 | 项目负责人确认：代码为独立构思与创作，无公司/集体依赖，有权以 Apache-2.0 发布（2026-12-29） |
 | 依赖许可证兼容性扫描并留记录 | ✅ 已完成 | 见 §2–§4（`pnpm licenses list` 全量扫描） |
-| 成熟度声明（外部建议附带） | ⏳ 待确认 | 是否在 README 添加「早期阶段 / 原型」声明及措辞请项目负责人确认 |
+| 成熟度声明（外部建议附带） | ✅ 已完成 | README 顶部已添加「项目状态：原型 / 早期阶段」声明 |
+| 生成第三方声明文件 | ✅ 已完成 | [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)（`scripts/generate-third-party-notices.mjs` 生成：404 个生产依赖实例 / 178 份许可证明细） |
 
 ## 2. 扫描方法
 
@@ -88,15 +89,17 @@ pnpm licenses list --json
 ## 4. 兼容性结论与分发注意事项
 
 1. **总体结论**：当前依赖树与 Apache-2.0 许可兼容，未发现阻止以 Apache-2.0 发布的强 Copyleft 依赖。
-2. **需要保留的声明**：MIT / ISC / BSD-2/3-Clause / Apache-2.0 / BlueOak / Python-2.0 等要求在再分发（包括前端 bundle 与服务端 bundle）中保留版权与许可声明。当前 `pnpm build` 产出的 `dist/assets/*.js` 与 `dist-server/index.mjs` 打包了第三方代码，**公开发布二进制/构建产物前建议生成 `THIRD_PARTY_NOTICES.md`（依赖名 + 版本 + 许可证 + 版权行/许可全文）**；源码仓库分发保留 `pnpm-lock.yaml` 与 `LICENSE`/`NOTICE` 即可。
+2. **需要保留的声明**：MIT / ISC / BSD-2/3-Clause / Apache-2.0 / BlueOak / Python-2.0 等要求在再分发（包括前端 bundle 与服务端 bundle）中保留版权与许可声明。当前 `pnpm build` 产出的 `dist/assets/*.js` 与 `dist-server/index.mjs` 打包了第三方代码，**已生成根目录 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)**（生产依赖 404 个 name@version 实例、178 份去重许可证文本；16 个 npm 发布物缺少独立 LICENSE 文件的包使用 package.json 声明的标准许可证文本补齐并标注，见文件末尾「说明」）；可由 `node scripts/generate-third-party-notices.mjs` 在依赖变更后重新生成。分发二进制/构建产物时请将 `THIRD_PARTY_NOTICES.md` 与 `LICENSE` / `NOTICE` 一并随包附带；源码仓库分发保留 `pnpm-lock.yaml` 与 `LICENSE`/`NOTICE` 即可。
 3. **MPL-2.0 的 `lightningcss`**：仅在 dev 构建链中，不进入最终运行产物；不要将修改后的 `lightningcss` 源文件混入仓库分发；如需严格留痕可在 `THIRD_PARTY_NOTICES.md` 一并列出。
 4. **Apache-2.0 项目自身**：分发时保留根目录 `LICENSE`、`NOTICE`，修改文件时保留显著变更说明（Apache 2.0 §4(b)）；本项目为源码仓库 + 构建产物，建议在发布包中附 `LICENSE` 与 `NOTICE`。
 
-## 5. 待 Human 确认的手动项
+## 5. Human 确认记录（2026-12-29）
 
-1. **版权归属确认（高风险/唯一法律前置项）**：请项目所有者确认仓库代码为个人独立创作或已获得有权以 Apache-2.0 发布的授权（未使用雇主资源、合作方代码或未授权第三方代码）。本扫描只能检查依赖许可证，不能确认代码版权归属。
-2. **成熟度声明**：外部建议提到可在 README 顶部补充项目成熟度/原型阶段声明；如需添加，请确认措辞后加入。
-3. **THIRD_PARTY_NOTICES.md**：如近期发布构建产物/Docker 镜像或 npm 包，建议生成并随包附带第三方声明（可基于 `pnpm licenses list --long` 生成）。
+1. **版权归属**：项目负责人确认——代码为独立构思与创作，无公司/集体依赖，有权以 Apache 2.0 发布全部内容。该确认已同步写入 README「许可证」章节。
+2. **成熟度声明**：已在 README 顶部（徽章下）添加「项目状态：原型 / 早期阶段」声明。
+3. **THIRD_PARTY_NOTICES.md**：已生成并纳入仓库根目录；后续依赖变更后运行 `node scripts/generate-third-party-notices.mjs` 重新生成，并在分发构建产物 / Docker 镜像时随包附带。
+
+> 说明：`pnpm licenses list` 按包名聚合统计（生产 396 条），`THIRD_PARTY_NOTICES.md` 按 name@version 展开到已安装实例（404 个），两者差异为同一包的多版本/多路径实例；无许可证缺失或冲突项。
 
 ## 6. 复现命令（后续更新依赖后重跑）
 

@@ -2,6 +2,8 @@
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
+> **项目状态：原型 / 早期阶段** —— 本项目处于原型探索与快速迭代阶段，功能、GraphQL API、数据格式与部署方式可能随时调整；尚未经过生产级安全、性能与大规模验证，请勿直接用于关键生产环境。
+
 基于 **Apollo Server + Apollo Client + GraphQL Subscriptions** 的多人（Human + Agent）协作工作平面，使用 Task Card 作为任务与上下文交接单元。
 
 ## 特性
@@ -168,7 +170,8 @@ pnpm site:preview    # 本地预览构建产物: http://localhost:4180
 
 - 许可证全文：[LICENSE](./LICENSE)
 - 版权与归属声明：[NOTICE](./NOTICE)（Tiny-Agentic-Working-Plane-Apollo，Copyright 2026 math4mad）
-- 第三方依赖保留其各自许可证；分发时请保留本项目的 `LICENSE` 与 `NOTICE` 文件。
+- 版权归属：项目代码为作者独立构思与创作，不依赖公司或集体资源；Copyright 2026 math4mad。
+- 第三方依赖声明：[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)（由 `node scripts/generate-third-party-notices.mjs` 生成，覆盖生产依赖）；分发时请保留本项目的 `LICENSE`、`NOTICE` 与第三方声明文件。
 - 依赖许可证扫描记录与兼容性结论：[docs/license-compliance.md](./docs/license-compliance.md)
 
 ## 目录结构
