@@ -18,6 +18,7 @@ import { CardStack } from '@/components/CardStack'
 import { TaskDetail } from '@/components/TaskDetail'
 import { COLUMNS, DONE_PREVIEW, KanbanCard, ProgressRing, Stat } from '@/components/project/ProjectBoardParts'
 import { ProjectTabBar } from '@/components/project/ProjectTabBar'
+import { ProjectBranchBar } from '@/components/project/ProjectBranchBar'
 import { TaskViewBar } from '@/components/TaskViewBar'
 
 // 项目页签面板按需加载：降低首屏主包体积，切换页签时再拉取对应 chunk。
@@ -528,6 +529,8 @@ export function ProjectPage() {
               {t('{{n}} 项任务', { n: summary.total })}
             </span>
           </div>
+
+          <ProjectBranchBar project={project} />
 
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
             <div className="flex items-center gap-4">

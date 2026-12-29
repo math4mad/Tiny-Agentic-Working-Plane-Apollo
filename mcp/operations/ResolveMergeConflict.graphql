@@ -1,0 +1,10 @@
+mutation ResolveMergeConflict($input: ResolveMergeConflictInput!, $expectedVersion: Int) {
+  resolveMergeConflict(input: $input, expectedVersion: $expectedVersion) {
+    id
+    status
+    version
+    diff {
+      conflicts { taskId field resolved resolution resolutionValue }
+    }
+  }
+}

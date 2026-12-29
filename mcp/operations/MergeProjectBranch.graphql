@@ -1,0 +1,17 @@
+mutation MergeProjectBranch($id: ID!, $expectedVersion: Int) {
+  mergeProjectBranch(id: $id, expectedVersion: $expectedVersion) {
+    mergeRequest { id status mergedBy mergedAt version }
+    mergeRecord {
+      id
+      sourceBranchId
+      targetProjectId
+      mergedRevisionId
+      proposalId
+      appliedChanges
+      approvedBy
+      mergedBy
+      mergedAt
+    }
+    revision { id projectId source summary hash createdAt }
+  }
+}

@@ -1,0 +1,16 @@
+mutation RollbackProjectMerge($id: ID!, $input: RollbackProjectMergeInput!) {
+  rollbackProjectMerge(id: $id, input: $input) {
+    rollbackRecord {
+      id
+      targetMergeId
+      mode
+      inverseChanges
+      conflicts
+      forced
+      reason
+      resultRevisionId
+    }
+    revision { id projectId source summary hash createdAt }
+    branch { id name kind parentProjectId branch { status reopenedCount lastRollbackId } }
+  }
+}

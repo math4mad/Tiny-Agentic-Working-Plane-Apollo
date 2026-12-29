@@ -1,0 +1,12 @@
+mutation RestoreProjectSnapshot($projectId: ID!, $revisionId: ID!) {
+  restoreProjectSnapshot(projectId: $projectId, revisionId: $revisionId) {
+    id
+    projectId
+    parentRevisionId
+    source
+    summary
+    hash
+    createdBy
+    createdAt
+  }
+}

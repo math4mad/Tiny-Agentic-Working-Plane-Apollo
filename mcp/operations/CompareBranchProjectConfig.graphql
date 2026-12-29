@@ -1,0 +1,7 @@
+query CompareBranchProjectConfig($sourceBranchId: ID!) {
+  compareBranchProjectConfig(sourceBranchId: $sourceBranchId) {
+    sourceBranchId
+    targetProjectId
+    entries { path branchValue mainValue }
+  }
+}

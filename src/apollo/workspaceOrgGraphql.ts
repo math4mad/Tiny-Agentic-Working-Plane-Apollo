@@ -16,6 +16,25 @@ const PROJECT_FIELDS = gql`
     description
     overview
     estimateSystem
+    kind
+    parentProjectId
+    branch {
+      name
+      slug
+      baseRevisionId
+      baseRevisionHash
+      status
+      purpose
+      createdBy
+      createdAt
+      updatedAt
+      mergedRevisionId
+      lastMergeId
+      revertedAt
+      reopenedCount
+      previousMergeId
+      lastRollbackId
+    }
     createdAt
   }
 `
@@ -80,6 +99,26 @@ export const UPDATE_PROJECT_ESTIMATE_SYSTEM_MUTATION = gql`
   ${PROJECT_FIELDS}
   mutation UpdateProjectEstimateSystem($projectId: ID!, $estimateSystem: EstimateSystem!) {
     updateProjectEstimateSystem(projectId: $projectId, estimateSystem: $estimateSystem) {
+      ...ProjectFields
+    }
+  }
+`
+
+/** 从 main 项目创建项目分支。 */
+export const CREATE_PROJECT_BRANCH_MUTATION = gql`
+  ${PROJECT_FIELDS}
+  mutation CreateProjectBranch($input: CreateProjectBranchInput!) {
+    createProjectBranch(input: $input) {
+      ...ProjectFields
+    }
+  }
+`
+
+/** 放弃项目分支。 */
+export const ABANDON_PROJECT_BRANCH_MUTATION = gql`
+  ${PROJECT_FIELDS}
+  mutation AbandonProjectBranch($id: ID!) {
+    abandonProjectBranch(id: $id) {
       ...ProjectFields
     }
   }

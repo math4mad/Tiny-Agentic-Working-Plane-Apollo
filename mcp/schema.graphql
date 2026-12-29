@@ -234,8 +234,35 @@ type Task {
   """未删除的任务评论数量（只读派生；不改变 Task.version）。"""
   commentCount: Int!
 
+  """项目分支溯源（分支任务 / 合并来源 / 回滚标记）；普通任务为 null。"""
+  branchMeta: TaskBranchMeta
+
   """稳定 URI：workingplane://workspace/<workspaceId>/task/<taskId>。"""
   uri: String!
+}
+
+"""任务的项目分支溯源信息。"""
+type TaskBranchMeta {
+  """派生自 main 的任务 id；分支新增任务为 null。"""
+  originTaskId: ID
+
+  """分支创建时 main 任务的 version。"""
+  baseVersion: Int
+
+  """合并进 main 的来源分支项目 id。"""
+  mergedFromBranchId: ID
+
+  """来源分支任务 id（main 任务侧溯源）。"""
+  mergedFromTaskId: ID
+
+  """合并后对应的 main 任务 id（分支任务侧溯源）。"""
+  mergedIntoTaskId: ID
+
+  """最近一次合并对应的 revision id。"""
+  mergedRevisionId: ID
+
+  """最近一次回滚记录 id。"""
+  rolledBackBy: ID
 }
 
 """实例账号角色：实例所有者 / 实例管理员 / 普通成员。"""
@@ -688,7 +715,283 @@ type Area {
   uri: String!
 }
 
-"""工作区内的 Project（任务归属容器）。"""
+"""项目类型：main 主线项目 / branch 项目分支。"""
+enum ProjectKind {
+  main
+  branch
+}
+
+"""项目分支状态。"""
+enum ProjectBranchStatus {
+  active
+  merge_requested
+  merged
+  reverted
+  abandoned
+}
+
+"""项目版本快照来源。"""
+enum ProjectRevisionSource {
+  branch_created
+  merge
+  rollback
+  rebase
+  restore_snapshot
+  manual_checkpoint
+}
+
+"""分支项目元信息（base revision / 状态 / 用途等）。"""
+type ProjectBranchMeta {
+  name: String!
+  slug: String!
+  baseRevisionId: ID!
+  baseRevisionHash: String!
+  status: ProjectBranchStatus!
+  purpose: String!
+
+  """关联的 Proposal id（从 Proposal 创建分支时记录；合并时回写）。"""
+  proposalId: ID
+  createdBy: ID!
+  createdAt: String!
+  updatedAt: String!
+  mergedRevisionId: ID
+  lastMergeId: ID
+  revertedAt: String
+  reopenedCount: Int!
+  previousMergeId: ID
+  lastRollbackId: ID
+}
+
+"""项目版本快照（分支创建 / 合并 / 回滚检查点）。"""
+type ProjectRevision {
+  id: ID!
+  projectId: ID!
+  parentRevisionId: ID
+  source: ProjectRevisionSource!
+  summary: String!
+  hash: String!
+  createdBy: ID
+  createdAt: String!
+}
+
+"""合并请求状态。"""
+enum MergeRequestStatus {
+  draft
+  open
+  approved
+  merged
+  rejected
+  closed
+}
+
+"""回滚模式。"""
+enum RollbackMode {
+  revert_merge
+  restore_snapshot
+  revert_task
+  revert_field
+}
+
+"""单个任务字段的三方 diff 值。"""
+type TaskFieldDiff {
+  field: String!
+  baseValue: JSON
+  mainValue: JSON
+  branchValue: JSON
+}
+
+"""分支任务在合并请求中的变更摘要。"""
+type MergeTaskChange {
+  taskId: ID!
+  originTaskId: ID
+  title: String!
+  fields: [TaskFieldDiff!]!
+}
+
+"""任务字段冲突（base/main/branch 三方值不同）。"""
+type MergeConflict {
+  taskId: ID!
+  originTaskId: ID
+  title: String!
+  field: String!
+  baseValue: JSON
+  mainValue: JSON
+  branchValue: JSON
+
+  """是否已通过 resolution 解决。"""
+  resolved: Boolean!
+
+  """解决方式：main / branch / manual；未解决为 null。"""
+  resolution: String
+
+  """手动解决时提供的值（choice=manual）。"""
+  resolutionValue: JSON
+}
+
+"""合并请求 diff。"""
+type MergeDiff {
+  addedTasks: [MergeTaskChange!]!
+  modifiedTasks: [MergeTaskChange!]!
+  removedTasks: [ID!]!
+  conflicts: [MergeConflict!]!
+}
+
+"""合并审批记录。"""
+type MergeApproval {
+  actorId: ID!
+  at: String!
+  comment: String!
+}
+
+"""Cherry-pick 选择范围（null 表示全部）。"""
+type MergeSelection {
+  addedTaskIds: [ID!]
+
+  """taskId -> 选中字段列表（JSON 对象）；null 表示全部修改任务。"""
+  modified: JSON
+}
+
+input MergeSelectionInput {
+  addedTaskIds: [ID!]
+
+  """taskId -> 选中字段列表（JSON 对象）；省略/null 表示全部修改任务。"""
+  modified: JSON
+}
+
+"""合并请求（PR 式）。"""
+type MergeRequest {
+  id: ID!
+  sourceBranchId: ID!
+  targetProjectId: ID!
+  title: String!
+  description: String!
+  baseRevisionId: ID!
+  targetRevisionId: ID
+  status: MergeRequestStatus!
+  createdBy: ID!
+  reviewers: [ID!]!
+  approvals: [MergeApproval!]!
+  diff: MergeDiff!
+  selection: MergeSelection!
+  mergedBy: ID
+  mergedAt: String
+  rejectedBy: ID
+  rejectedAt: String
+  rejectReason: String
+  version: Int!
+  createdAt: String!
+  updatedAt: String!
+}
+
+"""项目分支合并记录。"""
+type MergeRecord {
+  id: ID!
+  sourceBranchId: ID!
+  targetProjectId: ID!
+  baseRevisionId: ID!
+  targetRevisionId: ID
+  mergedRevisionId: ID!
+  appliedChanges: JSON!
+  proposalId: ID
+  approvedBy: ID!
+  mergedBy: ID!
+  mergedAt: String!
+  previousMergeId: ID
+}
+
+"""项目分支回滚记录。"""
+type RollbackRecord {
+  id: ID!
+  targetProjectId: ID!
+  targetMergeId: ID!
+  targetRevisionId: ID
+  mode: RollbackMode!
+  inverseChanges: JSON!
+  conflicts: JSON!
+  forced: Boolean!
+  reason: String!
+  requestedBy: ID!
+  approvedBy: ID!
+  appliedBy: ID!
+  appliedAt: String!
+  resultRevisionId: ID!
+}
+
+"""合并结果。"""
+type MergeProjectBranchResult {
+  mergeRequest: MergeRequest!
+  mergeRecord: MergeRecord!
+  revision: ProjectRevision!
+}
+
+"""回滚结果。"""
+type RollbackProjectMergeResult {
+  rollbackRecord: RollbackRecord!
+  revision: ProjectRevision!
+  branch: Project!
+  mergeRequest: MergeRequest
+}
+
+input CreateMergeRequestInput {
+  sourceBranchId: ID!
+  title: String
+  description: String
+  selection: MergeSelectionInput
+}
+
+input ResolveMergeConflictInput {
+  mergeRequestId: ID!
+  taskId: ID!
+  field: String!
+
+  """解决方式：main / branch / manual。"""
+  choice: String!
+
+  """choice=manual 时提供的值（JSON）。"""
+  value: JSON
+}
+
+input RollbackTargetInput {
+  taskId: ID!
+  fields: [String!]
+}
+
+input RollbackProjectMergeInput {
+  reason: String
+
+  """合并后 main 又被修改时是否强制回滚（记录冲突并恢复合并前值）。"""
+  force: Boolean = false
+
+  """回滚模式：revert_merge（默认整次）/ revert_task / revert_field。"""
+  mode: RollbackMode = revert_merge
+
+  """局部回滚目标（mode=revert_task/revert_field 时必填）。"""
+  targets: [RollbackTargetInput!]
+}
+
+"""Rebase / sync 分支结果。"""
+type RebaseProjectBranchResult {
+  branch: Project!
+  revision: ProjectRevision!
+  appliedTasks: Int!
+  appliedFields: Int!
+}
+
+"""分支配置与 main 配置的差异项。"""
+type BranchProjectConfigDiffEntry {
+  path: String!
+  branchValue: JSON
+  mainValue: JSON
+}
+
+"""分支配置对比结果（排除项目身份元信息）。"""
+type BranchProjectConfigDiff {
+  sourceBranchId: ID!
+  targetProjectId: ID!
+  entries: [BranchProjectConfigDiffEntry!]!
+}
+
+"""工作区内的 Project（任务归属容器 / 项目分支）。"""
 type Project {
   id: ID!
   name: String!
@@ -700,6 +1003,15 @@ type Project {
 
   """项目级可选 Estimate 估算系统（none 表示关闭，默认）。"""
   estimateSystem: EstimateSystem!
+
+  """项目类型：main 或 branch（旧数据默认 main）。"""
+  kind: ProjectKind!
+
+  """分支所属 main 项目 id；main 项目为 null。"""
+  parentProjectId: ID
+
+  """分支元信息；main 项目为 null。"""
+  branch: ProjectBranchMeta
   createdAt: String!
 
   """稳定 URI：workingplane://workspace/<workspaceId>/project/<id>。"""
@@ -711,6 +1023,27 @@ input CreateProjectInput {
   areaId: ID
   description: String
   estimateSystem: EstimateSystem
+}
+
+"""创建项目分支（从 main 项目签出）。"""
+input CreateProjectBranchInput {
+  """main 项目 id。"""
+  projectId: ID!
+
+  """分支名称（1–64 字符，同一主项目下唯一 slug）。"""
+  name: String!
+
+  """分支用途说明（≤1000 字符）。"""
+  purpose: String
+
+  """关联 Proposal id（可选；从 Proposal 创建分支，默认只复制该 Proposal 的任务）。"""
+  proposalId: ID
+
+  """是否复制 main 任务（默认 true）；提供 taskIds 时以 taskIds 为准。"""
+  copyTasks: Boolean = true
+
+  """只复制指定的 main 任务 id 列表（可选）。"""
+  taskIds: [ID!]
 }
 
 """提案状态。"""
@@ -3930,6 +4263,30 @@ type Query {
   """按 id 读取单个提案；不存在返回 null。"""
   proposal(id: ID!): Proposal
 
+  """main 项目下的项目分支列表（需项目可见；Agent Token 按 allowedProjectIds 过滤）。"""
+  projectBranches(projectId: ID!): [Project!]!
+
+  """项目的版本快照列表（新 → 旧；需项目可见）。"""
+  projectRevisions(projectId: ID!): [ProjectRevision!]!
+
+  """合并请求列表（target 或 source 为指定项目，按更新时间倒序；需项目可见）。"""
+  mergeRequests(projectId: ID!): [MergeRequest!]!
+
+  """按 id 读取合并请求（需 source 或 target 项目可见）。"""
+  mergeRequest(id: ID!): MergeRequest
+
+  """合并记录列表（target 项目，按合并时间倒序；需项目可见）。"""
+  mergeRecords(projectId: ID!): [MergeRecord!]!
+
+  """回滚记录列表（target 项目，按应用时间倒序；需项目可见）。"""
+  rollbackRecords(projectId: ID!): [RollbackRecord!]!
+
+  """预览分支相对 main 的完整 diff（创建 MR 前的分支对比视图；需分支可见）。"""
+  projectBranchDiff(branchId: ID!): MergeDiff!
+
+  """对比分支与 main 的项目配置（工作流/guidance/视图/规则/自动化/专家/Skill；需分支与 main 可见）。"""
+  compareBranchProjectConfig(sourceBranchId: ID!): BranchProjectConfigDiff!
+
   """服务端 Agent 角色列表与当前模型配置（不含密钥）。"""
   agentRoles: [AgentRoleInfo!]!
 
@@ -4371,6 +4728,54 @@ type Mutation {
 
   """新建 Project（工作区内任务容器）。"""
   createProject(input: CreateProjectInput!): Project!
+
+  """从 main 项目创建项目分支（继承配置并按范围复制任务；审计 project.branch.created）。"""
+  createProjectBranch(input: CreateProjectBranchInput!): Project!
+
+  """
+  放弃项目分支（active / merge_requested → abandoned；不影响 main；审计 project.branch.abandoned）。
+  """
+  abandonProjectBranch(id: ID!): Project!
+
+  """
+  创建合并请求（计算三方 diff 与冲突；分支置 merge_requested；审计 project.branch.merge_requested）。
+  """
+  createMergeRequest(input: CreateMergeRequestInput!): MergeRequest!
+
+  """刷新合并请求 diff（main/branch 变化后重算，清空冲突解决与审批，回到 open）。"""
+  refreshMergeRequest(id: ID!, expectedVersion: Int): MergeRequest!
+
+  """批准合并请求（仅 Human 项目 admin/owner；要求冲突清零且 main/branch 未变化）。"""
+  approveMergeRequest(id: ID!, comment: String, expectedVersion: Int): MergeRequest!
+
+  """拒绝合并请求（仅 Human 项目 admin/owner；分支回到 active）。"""
+  rejectMergeRequest(id: ID!, reason: String, expectedVersion: Int): MergeRequest!
+
+  """解决合并冲突（main / branch / manual；已批准 MR 回到 open 并清空审批）。"""
+  resolveMergeConflict(input: ResolveMergeConflictInput!, expectedVersion: Int): MergeRequest!
+
+  """执行合并（要求 approved 且无未解决冲突；仅 Human；审计 project.branch.merged）。"""
+  mergeProjectBranch(id: ID!, expectedVersion: Int): MergeProjectBranchResult!
+
+  """
+  回滚整次合并（revert_merge；仅 Human 项目 admin/owner；审计 project.branch.rollback_applied）。
+  """
+  rollbackProjectMerge(id: ID!, input: RollbackProjectMergeInput!): RollbackProjectMergeResult!
+
+  """重新打开已合并/已回滚的分支（merged/reverted → active；审计 project.branch.reopened）。"""
+  reopenProjectBranch(id: ID!): Project!
+
+  """更新合并请求 cherry-pick 选择范围（重算 diff，清空冲突解决与审批）。"""
+  updateMergeSelection(id: ID!, selection: MergeSelectionInput!, expectedVersion: Int): MergeRequest!
+
+  """同步 main 变更到分支（rebase）：应用 main 单边修改并更新 base revision；冲突时报错不写入。"""
+  rebaseProjectBranch(id: ID!): RebaseProjectBranchResult!
+
+  """恢复 main 项目到指定历史快照（生成新 revision 保留历史；仅 Human 项目管理员/所有者）。"""
+  restoreProjectSnapshot(projectId: ID!, revisionId: ID!): ProjectRevision!
+
+  """将分支项目配置安全合并到 main（复用配置包导入；保留 main 身份元信息；仅 Human owner/admin）。"""
+  mergeBranchProjectConfig(sourceBranchId: ID!, dryRun: Boolean = false, conflictPolicy: ConfigConflictPolicy = merge): ProjectConfigImportResult!
 
   """更新项目 Overview 概览文字（Markdown，≤20000 字符）。"""
   updateProjectOverview(projectId: ID!, overview: String!): Project!

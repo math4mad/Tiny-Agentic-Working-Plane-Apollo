@@ -1,0 +1,18 @@
+mutation CreateProjectBranch($input: CreateProjectBranchInput!) {
+  createProjectBranch(input: $input) {
+    id
+    name
+    kind
+    parentProjectId
+    uri
+    branch {
+      name
+      slug
+      status
+      purpose
+      proposalId
+      baseRevisionId
+      baseRevisionHash
+    }
+  }
+}

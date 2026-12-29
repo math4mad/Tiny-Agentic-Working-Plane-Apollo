@@ -1,0 +1,12 @@
+query ListProjectRevisions($projectId: ID!) {
+  projectRevisions(projectId: $projectId) {
+    id
+    projectId
+    parentRevisionId
+    source
+    summary
+    hash
+    createdBy
+    createdAt
+  }
+}

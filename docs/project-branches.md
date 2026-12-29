@@ -1,6 +1,6 @@
 # 项目分支与回滚（Project Branch / Merge / Rollback）设计草稿
 
-> 状态：**设计草稿（未实现）**，用于讨论与拆解实现，不代表当前已落地能力。
+> 状态：**设计草稿 + 阶段 1（分支容器）+ 阶段 2（合并与回滚主干）+ 阶段 3（精细控制）+ 阶段 4（深度集成）已实现**（实现位于 `feature/project-branch` 分支，待 Human 评审后合并 main）。
 > 来源：Asana 体验讨论（对「main project + feature project」的隔离与合并设想 + 「必要时也可以回滚」）。
 > 关联调研：[Asana 功能调研报告](../.agentworkingplane/Research/research-asana-app.md)。
 
@@ -498,3 +498,218 @@ Agent 治理补充：
 - **跨模块权限泄露风险**：分支聚合/统计/搜索/Workload/RAG/Share Links/导出必须继续遵守 `canViewTask`、private 任务、项目角色与 Agent Token 范围；任何新查询都按查看者过滤。
 - **数据量增长**：快照/修订/合并/回滚记录会持续累积；实现前需明确保留策略、压缩与索引方案，并在压力基线上验证列表/合并 diff 性能。
 - **范围控制**：先做 Task/字段/证据的闭环，避免同时改造 Automations、Documents、Attachments、Agent Runtime 导致战线过长。
+
+
+---
+
+## 15. 实现记录
+
+### 15.1 阶段 1：项目分支容器（已实现）
+
+实现分支：`feature/project-branch`。范围对应第 12 节阶段 1，未实现合并/回滚（阶段 2+ 待做）。
+
+**领域模型**
+- `src/domain/projectBranch.ts`：`ProjectKind`（main / branch）、`ProjectBranchStatus`（active / merge_requested / merged / reverted / abandoned）、`ProjectRevisionSource`、`ProjectBranchMeta`、`ProjectRevision`、`ProjectBranchConfigMapping`，以及名称/slug/元信息归一化与校验纯函数。
+- `Project` 新增字段：`kind`、`parentProjectId`、`branch`（旧 `projects.json` 自动归一化为 main / null / null）。
+- `Task` 新增 `branchMeta`：`originTaskId / baseVersion / mergedFromBranchId / mergedFromTaskId / mergedIntoTaskId / mergedRevisionId / rolledBackBy`（旧任务归一化为 null）。
+
+**存储**
+- 分支项目仍写入 `<dataDir>/projects.json`（`kind='branch'`、`parentProjectId=mainId`、`branch` 元信息）。
+- 版本快照写入 `<dataDir>/project-branches.json`：`{ revisions: ProjectRevision[] }`；分支创建时生成 main 的 `branch_created` base revision（`snapshot.tasks` 为分支复制时任务初始状态，按 `originTaskId` 键回写 id）。
+- 分支任务仍写入 `<dataDir>/tasks.json`，分支任务 `id` 独立分配、`projectId=branchId`、`branchMeta.originTaskId=mainTaskId`；复制时映射 `parentId / blockedBy`，清空 `proposalId / milestoneId / cycleId / moduleIds / duplicateOf` 等 main 专属引用。
+
+**服务（`server/projectBranches.ts`）**
+- `createProjectBranch(input, actorId)`：
+  - 仅允许在 main 项目上创建（当前不支持分支嵌套）；同一 main 下 slug 唯一；
+  - 继承 main 项目元信息（name / description / overview / estimateSystem / areaId）；
+  - 克隆任务类型、自定义字段（`cloneProjectTaskConfig`，新 id 并记录 branch→main 映射）与项目工作流设置；
+  - 任务复制范围：`copyTasks` 默认 true 复制全部任务；`taskIds` 非空时只复制选中 main 任务；`copyTasks=false` 且无 `taskIds` 时只建空分支容器；
+  - 写 `branch_created` revision（sha256 hash）并回写分支 `baseRevisionId / baseRevisionHash / configMapping`。
+- `abandonProjectBranch(branchId)`：active / merge_requested → abandoned（幂等；merged/reverted 拒绝直接放弃）；只修改分支项目元信息，不影响 main。
+- `listProjectBranches(mainId)`、`listProjectRevisions(projectId)`、`getProject(projectId)`、`latestRevisionId(projectId)`。
+- 配置克隆：`server/customFields.ts` 新增 `cloneProjectTaskConfig(sourceProjectId, targetProjectId)`。
+
+**GraphQL**
+- Query：`projectBranches(projectId: ID!): [Project!]!`、`projectRevisions(projectId: ID!): [ProjectRevision!]!`。
+- Mutation：`createProjectBranch(input: CreateProjectBranchInput!): Project!`、`abandonProjectBranch(id: ID!): Project!`。
+- `Project` 类型新增 `kind / parentProjectId / branch{...}`；`Task` 类型新增 `branchMeta{...}`。
+- 审计：`project.branch.created`、`project.branch.abandoned`；发布 `workspaceOrgChanged` 实时事件。
+
+**权限与可见性**
+- 分支创建/放弃使用项目 `write_project_content` 能力；`projectBranches/projectRevisions` 需项目可见并按 Agent Token `allowedProjectIds` 过滤。
+- 项目成员角色随 main 继承到分支（`server/projectMembers.ts` 在生成访问快照时展开 main → 分支成员关系），guest/commenter 等隔离继续生效。
+
+**前端（最小可用）**
+- `ProjectBranchBar`：main 项目显示分支切换器与「创建分支」弹窗（名称 / 用途 / 是否复制任务）；分支项目显示分支徽标、状态、base revision、返回 main 链接与「放弃分支」。
+- 分支项目复用现有项目页 / 视图 / 任务详情；侧栏不再把分支平铺为顶层项目（通过分支切换器访问）。
+- Apollo `ProjectFields` 片段与 workspaceOrg API 同步分支字段；`createProjectBranch / abandonProjectBranch` 客户端方法。
+
+**测试**
+- `tests/server/projectBranches.test.ts`：分支创建 + 配置克隆 + 任务复制/溯源/映射、空分支与选中任务、同名/非法参数、abandon 幂等与 main 不受影响、GraphQL 字段与权限、guest/commenter 继承、旧项目归一化、配置克隆映射。
+
+**与设计草稿的差异（阶段 1 说明）**
+- 分支 URI 当前沿用 `workingplane://workspace/<ws>/project/<branchProjectId>`（分支自身 `projectId`），尚未使用 `.../project/<mainId>/branch/<branchId>` 语义路径；后续阶段可加别名/规范 URI。
+- 分支项目独立拥有克隆后的任务类型 / 自定义字段 / 工作流设置；SavedView / Triage 规则 / Automation / Documents / Milestones / Cycles / Modules 的复制或合并留待后续阶段。
+- 分支复制时清空 milestone / cycle / module / proposal 引用；合并/回滚语义（阶段 2）尚未实现。
+
+
+### 15.2 阶段 2：合并与回滚主干（已实现）
+
+范围对应第 12 节阶段 2，实现分支 `feature/project-branch`。
+
+**领域模型（`src/domain/projectBranch.ts`）**
+- 新增 `MergeRequestStatus`（draft/open/approved/merged/rejected/closed）、`RollbackMode`（revert_merge/restore_snapshot/revert_task/revert_field）、`MergeableTaskField`（title/notes/priority/bucket/status/dueDate/tags/assigneeId/estimate/delegate/typeId/customFields/blockedBy）。
+- 新增 `TaskFieldDiff`、`MergeTaskChange`、`MergeConflict`、`MergeConflictResolution`、`MergeDiffSnapshot`、`MergeApproval`、`MergeRequest`、`MergeRecord`（含 appliedChanges.tasksCreated/tasksUpdated 的 before/after 值）、`RollbackConflict`、`RollbackRecord` 及归一化函数。
+
+**存储（`<dataDir>/project-branches.json`）**
+- 扩展为 `{ revisions, mergeRequests, mergeRecords, rollbackRecords }`；旧文件缺少新数组时自动补空。
+
+**服务（`server/projectBranchMerge.ts`）**
+- 三方 diff `computeMergeDiff`：base = 分支创建 base revision 快照，main = 当前 main 任务，branch = 当前分支任务；按字段比较；分支变更自动应用，main/branch 同字段不同变更进入冲突；分支新增任务（`originTaskId=null`）进入 added；`__missingInMain` 处理主项目任务被删除的冲突；已合并且未回滚的分支新增任务在 reopen 后跳过重复合并。
+- `createMergeRequest`：校验分支状态（active/merge_requested）、无进行中 MR；计算 diff、targetStateHash（main 状态 hash）、sourceStateHash（分支状态 hash）、baseRevisionId、targetRevisionId；写入 open MR，分支状态 → merge_requested。
+- `refreshMergeRequest`：重算 diff/双 hash/targetRevision，清空 conflicts resolutions 与审批并回到 open；支持 expectedVersion。
+- `resolveMergeConflict`：校验冲突存在，choice=main/branch/manual（manual 必须带 value）；记录 resolution（谁/何时/值）；已批准 MR 回到 open 并清空审批；支持 expectedVersion。
+- `approveMergeRequest`：要求无未解决冲突且 main/branch 状态 hash 未变；追加 approvals；状态 → approved。
+- `rejectMergeRequest`：状态 → rejected，分支回到 active。
+- `mergeProjectBranch`：要求 approved + expectedVersion + 未解决冲突清零 + target/source state hash 未变；应用新增任务（创建 main 任务、记录 `mergedFrom...` 与 `mergedIntoTaskId`、映射 customFields/typeId/blockedBy、`evidence` 不覆盖）、字段更新（`applyTaskPatch` 更新 main 任务并记录 before/after）、写 branch 任务 mergedInto 溯源；生成 `merge` revision、`MergeRecord`；分支状态 → merged；返回 `MergeProjectBranchResult`。
+- `rollbackProjectMerge`：revert_merge 撤销整次合并：
+  - 本次合入的新增 main 任务：若合并后未被修改（无 force）则删除，并清理分支任务 mergedIntoTaskId/记录 rolledBackBy；被修改则产生 conflict，需 `force: true`；
+  - 本次合入的字段修改：恢复合并前值（before）；若合并后 main 又修改则 conflict，需 force；
+  - 写 `rollback` revision、`RollbackRecord`（inverseChanges/conflicts/forced/reason/resultRevisionId）；分支状态 → reverted；不可重复回滚。
+- `reopenProjectBranch`：merged/reverted → active，reopenedCount++，记录 previousMergeId。
+- 查询：`listMergeRequests(projectId)`（target 或 source）、`getMergeRequest(id)`、`listMergeRecords(projectId)`、`getMergeRecord(id)`、`listRollbackRecords(projectId)`；`enrichMergeRequest` 派生 conflict 的 resolved/resolution。
+- 状态 hash 比较避免使用旧 MR 合并：main 或 branch 在 MR 创建/刷新后被修改时，批准/合并会返回「main 已更新/分支已更新，请先刷新合并请求」。
+- 回滚 MVP 说明：本次合入的新增 main 任务采用从 tasks 数组删除的方式撤销（RollbackRecord 保留 inverseChanges 与分支侧证据）；未实现软 tombstone / 部分回滚 / 快照恢复（留待阶段 3）。
+
+**GraphQL**
+- Query：`mergeRequests(projectId)`、`mergeRequest(id)`、`mergeRecords(projectId)`、`rollbackRecords(projectId)`。
+- Mutation：`createMergeRequest(input)`、`refreshMergeRequest(id, expectedVersion)`、`resolveMergeConflict(input, expectedVersion)`、`approveMergeRequest(id, comment, expectedVersion)`、`rejectMergeRequest(id, reason, expectedVersion)`、`mergeProjectBranch(id, expectedVersion)`、`rollbackProjectMerge(id, input{reason, force})`、`reopenProjectBranch(id)`。
+- 类型：`MergeRequestStatus`、`RollbackMode`、`TaskFieldDiff`、`MergeTaskChange`、`MergeConflict`、`MergeDiff`、`MergeApproval`、`MergeRequest`、`MergeRecord`、`RollbackRecord`、`MergeProjectBranchResult`、`RollbackProjectMergeResult` 及对应输入。
+- 权限门禁：
+  - create/refresh/resolve/reopen：需项目可见 + 分支 `write_project_content`；Agent/Human 均可（reopen 需 WORKSPACE_WRITE）。
+  - approve/reject：仅 Human，且需 target main 项目 `manage_project_members`（项目 admin / 工作区 owner/admin）。
+  - mergeProjectBranch：仅 Human，需 target main 项目 `write_project_content`（必须已有 Human 审批）。
+  - rollbackProjectMerge：仅 Human，需 target main 项目 `manage_project_members`。
+- 审计事件：`project.branch.merge_requested`、`refresh`、`conflict_resolved`、`merge_request_approved`、`merge_request_rejected`、`merged`、`rollback_applied`、`reopened`；合并/回滚后刷新 Context Links 索引并发布 `workspaceOrgChanged`。
+
+**前端最小 UI**
+- `src/api/projectBranches.ts`：MergeRequest / MergeRecord / RollbackRecord 的 Apollo 查询与变更封装。
+- `src/components/project/ProjectBranchPanel.tsx`：分支与合并面板（创建/刷新/批准/拒绝/合并请求、diff 新增任务/字段 old → new/冲突解决 main·branch·manual、合并历史、撤销此次合并（冲突时可 confirm 强制回滚）、回滚记录、重新打开分支）。
+- `ProjectBranchBar` 增加「分支与合并」入口；操作完成刷新 workspaceOrg 与任务列表。
+
+**测试**
+- `tests/server/projectBranchMerge.test.ts` 7 项：合入新增任务与字段更新 + 溯源 + 证据不被覆盖、冲突解决（main/branch/manual）与审批门禁、main/branch 变化 stale 检测与 refresh、回滚（force/冲突/证据与状态恢复/reopen 再合并）、拒绝合并回 active、GraphQL 权限（Agent/contributor 不能审批/合并/回滚，Human owner 可）、自定义字段/类型 clone 映射合并与回滚恢复。
+
+**与阶段 2 设计差异 / 后续**
+- 合并/回滚暂无 Inbox 通知与 Webhook 事件（阶段 4 统一深度集成时补）。
+- 合并/回滚暂不处理 Documents/Attachments/Research/Milestones/Cycles/Modules 的合并映射；当前合并只覆盖任务字段与溯源。
+- 回滚为整次合并 revert_merge（MVP）；cherry-pick、rebase、restore_snapshot、revert_task/field 留待阶段 3。
+
+
+### 15.3 阶段 3：精细控制（已实现）
+
+范围对应第 12 节阶段 3，实现分支 `feature/project-branch`。
+
+**Cherry-pick / 选择合并**
+- `MergeSelection`（`addedTaskIds: string[] | null`、`modified: Record<taskId, fields[]> | null`；null 表示全部）领域模型 + 归一化；`MergeRequest.selection` 持久化。
+- `createMergeRequest(input.selection?)` 与 `updateMergeSelection(id, selection, expectedVersion)`：按选择范围过滤完整三方 diff（新增任务、修改任务、冲突），更新 diff/hash/清空 resolutions 与 approvals 并回到 open。
+- `mergeProjectBranch` 在合并时按 MR `selection` 过滤 diff，只应用被选中的新增任务/字段；本地状态 hash 校验与冲突检查仍针对完整分支/主线状态。
+- GraphQL：`MergeSelectionInput`、`MergeRequest.selection { addedTaskIds modified }`、`updateMergeSelection` mutation。
+
+**局部回滚（cherry-revert）**
+- `RollbackProjectMergeInput` 增加 `mode`（默认 `revert_merge`，支持 `revert_task` / `revert_field`）与 `targets: [{ taskId, fields? }]`。
+- `rollbackProjectMerge` 支持：
+  - `revert_task`：按目标任务（main 任务 id 或分支任务 id）撤销本次合入的新增任务（删除）或恢复该任务全部合并字段；
+  - `revert_field`：只恢复指定任务的指定字段（from → to）；
+  - 局部回滚记录 `RollbackRecord.mode = revert_task/revert_field`，分支状态保持 `merged`（仅记录 lastRollbackId 与任务 rolledBackBy）；目标无匹配/无 fields 报错；合并后被改仍走冲突/force；
+  - 整次 `revert_merge` 仍分支状态 → `reverted`，重复整次回滚仍拒绝。
+- GraphQL：`RollbackTargetInput`、`RollbackProjectMergeInput.mode/targets`。
+
+**Rebase / sync 分支**
+- 领域枚举 `ProjectRevisionSource` 增加 `rebase`、`restore_snapshot`。
+- `rebaseProjectBranch(branchId, actorId)`：
+  - 要求分支状态 active / merge_requested；
+  - 对每个派生分支任务按字段比较 base/main/branch：main 单边修改且分支未改 → 将 main 值转换到分支空间（typeId / customFields / blockedBy 映射）后应用到分支任务；分支未改 main 已改才应用；
+  - main 与分支同时修改同字段且不同 → 收集冲突并报错「rebase 存在冲突…」，不写入（原子失败）；
+  - 成功后将当前 main 任务投影为分支空间的新 base 快照，写入 `projectId = branchId` 的 `rebase` revision，更新分支 `baseRevisionId/baseRevisionHash`；返回 `RebaseProjectBranchResult { branch, revision, appliedTasks, appliedFields }`；
+  - GraphQL mutation `rebaseProjectBranch(id)`，审计 `project.branch.rebased`。
+
+**Restore Snapshot**
+- `restoreProjectSnapshot(projectId, revisionId, actorId)`：
+  - 仅 main 项目 + 目标 revision 必须属于该项目；
+  - 按快照任务恢复 main 任务（同 id 覆盖字段并递增 version；快照缺失的当前 main 任务被移除；快照存在但当前缺失的任务被恢复）；其他项目任务与证据（Memo/Submission/Review/Acceptance/Comments）不动；
+  - 生成新的 `restore_snapshot` revision（parent = 最新 main revision），保留全部历史；
+  - GraphQL mutation `restoreProjectSnapshot(projectId, revisionId)`：仅 Human 项目 admin/owner（`manage_project_members`）；审计 `project.branch.snapshot_restored`。
+- `ProjectRevisionSource` GraphQL enum 增加 `rebase` / `restore_snapshot`。
+
+**分支对比视图**
+- `getBranchDiffPreview(branchId)` 计算完整 diff（不应用 selection；冲突 resolved=false）；GraphQL Query `projectBranchDiff(branchId)`。
+- 前端 `ProjectBranchPanel` 增加：当前分支对比 main 预览（新增/修改/冲突）、同步 main（Rebase）按钮、历史快照列表与「恢复此快照」按钮。
+- 前端 API `src/api/projectBranches.ts` 增加 `fetchProjectRevisions`、`fetchProjectBranchDiff`、`updateMergeSelection`、`rebaseProjectBranchApi`、`restoreProjectSnapshotApi`。
+
+**只读快照与归档策略**
+- `assertProjectBranchWritable(projectId)`：分支状态为 `merged / reverted / abandoned` 时拒绝对其任务进行创建、更新、状态转换、认领/释放、删除（`server/tasks.ts` 统一守卫）。
+- `reopenProjectBranch` 后状态回到 active 恢复可写；已合并/已回滚/已放弃分支保持只读快照（不提供物理清理/删除接口，避免破坏引用与审计；后续可加归档清理策略）。
+
+**测试**
+- `tests/server/projectBranchAdvanced.test.ts` 6 项：cherry-pick 选择（新增任务 + 字段）与 updateMergeSelection、局部回滚 revert_task / revert_field、rebase 应用 main 单边变更 + 冲突中止 + base revision 更新、restore snapshot 恢复与历史保留、只读快照与 reopen 恢复可写、GraphQL projectBranchDiff / rebaseProjectBranch / restoreProjectSnapshot 权限 / 局部回滚。
+
+**与阶段 3 设计的差异 / 后续**
+- Rebase 冲突为「检测到即中止并提示」，暂不提供自动冲突标记写入分支或强制选择策略；需要先解决冲突再 rebase。
+- Restore snapshot 仅支持 main 项目、无独立 RollbackRecord（以 restore_snapshot revision + 审计记录）；不清理其他项目/分支任务。
+- 分支清理/归档暂无物理删除或配额策略；仍以状态（merged/reverted/abandoned）作为只读快照。
+- Inbox/Webhook 通知、Agent 在分支内受限运行、RAG/Documents/Config 合并留待阶段 4。
+
+
+### 15.4 阶段 4：深度集成（已实现）
+
+范围对应第 12 节阶段 4，实现分支 `feature/project-branch`。
+
+**分支作用域 Automations / Webhook / Audit**
+- Automations（`src/domain/automation.ts`、`server/automations.ts`）：
+  - `taskEventMatchesAutomation` 增加项目作用域：`automation.projectId` 非空时仅匹配同项目任务事件（分支自动化不会响应 main 任务事件，main 自动化也不会响应分支任务事件）；
+  - `runAutomation` 解析目标任务所属项目：自动化 `projectId` 与目标任务项目不一致时拒绝（「自动化仅作用于所属项目」）；目标项目属于 merged / reverted / abandoned 分支时经 `assertProjectBranchWritable` 拒绝（只读快照不再触发自动化）；
+  - 分支任务运行仍复用 Agent Runtime / Expert / 预算账本（`AgentRunRecord.projectId` / usage ledger `projectId` 记录分支 projectId，天然按分支归集）。
+- Webhook v2（`src/domain/webhook.ts` + resolvers）：
+  - 新增事件前缀 `project_branch`，事件：`project_branch.created / abandoned / merge_requested / merged / rejected / rollback_applied / reopened / rebased / snapshot_restored / config_merged`；
+  - 分支相关 mutation 成功后 `emitBranchWebhook` 发送事件，data 统一带 `branchId`、`mainProjectId`、`mergeRequestId / revisionId / proposalId` 等与 actor；
+  - `emitWebhookEventSafe` 的 `projectId` 在分支操作取分支 id，合并/回滚/恢复 main 操作取 main id，供 Webhook 端点 `projectIds` 过滤。
+- Audit：原有 `project.branch.*` 审计事件保留（含 branch.created/abandoned/merge_requested/merged/rollback_applied/reopened/rebased/snapshot_restored/config_merged 等）；Webhook 与审计均记录分支与主项目上下文。
+
+**Agent 在分支内运行**
+- 分支任务可通过既有 Task/Team/delegate/Expert/Agent Runtime 运行（`AgentRunRecord.projectId = branchId`、usage ledger projectId = branchId，预算/审计按分支归集）；
+- Agent Token 对分支的访问仍需 `allowedProjectIds` / scope / 项目角色校验；分支成员角色由 main 继承（阶段 1）。
+- Agent 可经 GraphQL/MCP 创建 MergeRequest / refresh / resolve / rebase（需 WORKSPACE_WRITE + 分支 write_project_content）；但不能批准、拒绝、合并、回滚 main 或恢复快照：
+  - GraphQL resolver `requireHumanOperator` + target main `manage_project_members` / `write_project_content` 门禁；
+  - 远程 MCP `HUMAN_ONLY_TOOLS` 隐藏 `ApproveMergeRequest / RejectMergeRequest / MergeProjectBranch / RollbackProjectMerge / RestoreProjectSnapshot / MergeBranchProjectConfig`。
+
+**RAG / Documents / Research 分支隔离（`server/rag.ts`）**
+- `collectSharedRagSources` 读取工作区项目列表，识别分支项目：
+  - 未合并/已回滚/已放弃分支（active / merge_requested / reverted / abandoned）的 Documents、Research 附件、Proposals、Memo 不进入工作区共享 RAG 源；
+  - 分支任务副本（projectId 为分支）始终跳过（合并后的任务已写入 main，避免重复）；已合并（merged）分支的文档/研究附件可被共享检索（合并即显式同步）；
+  - 本地关键词回退与 LightRAG 共用同一 `collectSharedRagSources`，隔离一致；私有任务/文档继续排除。
+
+**Project Config 分支对比与合并（`server/projectConfig.ts` + GraphQL/MCP）**
+- `compareBranchProjectConfig(branchId)`：分别导出分支与 main 配置包，排除项目身份元信息（name/description/overview/estimateSystem）后做递归 diff，返回 `entries: [{ path, branchValue, mainValue }]`（最多 500 项）；
+- `mergeBranchProjectConfig(branchId, { dryRun, conflictPolicy, actor })`：导出分支配置 → 保留 main 项目身份元信息（避免分支名覆盖 main name）→ 通过 `importProjectConfig` 校验/合并到 main（支持 dryRun / skip|merge|overwrite；敏感字段校验、不覆盖运行时任务与活动）；
+- GraphQL：Query `compareBranchProjectConfig(sourceBranchId)`；Mutation `mergeBranchProjectConfig(sourceBranchId, dryRun, conflictPolicy)`（仅 Human 工作区 owner/admin；审计 `project.branch.config_merged`；应用成功刷新 links 并发布 workspaceOrgChanged + Webhook `project_branch.config_merged`）。
+
+**Proposal / Initiative 联动**
+- `ProjectBranchMeta.proposalId`（可选）：`CreateProjectBranchInput.proposalId` 校验 Proposal 属于 main 项目；创建分支时默认（未传 taskIds 且 copyTasks=true）只复制该 Proposal 名下任务；分支 meta 持久化 `proposalId`；
+- `MergeRecord.proposalId` 记录来源 Proposal；合并创建的新 main 任务自动写入 `proposalId = 分支 proposalId`，使 Proposal 进度/任务列表自动包含合并结果；回滚整次合并会移除新增任务，Proposal 进度同步回退；
+- GraphQL：`ProjectBranchMeta.proposalId`、`MergeRecord.proposalId`、`CreateProjectBranchInput.proposalId`；`getProposal` / Proposal 进度沿用现有实时推导。
+
+**MCP 工具面（`mcp/operations/*.graphql` + `server/remoteMcp.ts` + 重新生成 schema）**
+- 新增操作（共 22 个，已重新生成 `mcp/schema.graphql` 与 `server/remoteMcpOperations.generated.ts`）：
+  - Query：`ListProjectBranches`、`ListProjectRevisions`、`ListMergeRequests`、`GetMergeRequest`、`GetMergeDiff`、`ListMergeRecords`、`ListRollbackRecords`、`CompareBranchProjectConfig`；
+  - Mutation：`CreateProjectBranch`、`AbandonProjectBranch`、`CreateMergeRequest`、`RefreshMergeRequest`、`ResolveMergeConflict`、`UpdateMergeSelection`、`ApproveMergeRequest`、`RejectMergeRequest`、`MergeProjectBranch`、`RollbackProjectMerge`、`ReopenProjectBranch`、`RebaseProjectBranch`、`RestoreProjectSnapshot`、`MergeBranchProjectConfig`；
+- Scope 映射：读取类 → `WORKSPACE_READ`；创建/放弃分支、创建/刷新/解决冲突/选择更新/重开/rebase → `WORKSPACE_WRITE`；Human-only 操作（approve/reject/merge/rollback/restore/config merge）加入远程 MCP `HUMAN_ONLY_TOOLS`，Agent 无法经远程 MCP 看到，且本地/GraphQL resolver 仍强制 Human 门禁；`ResolveMergeConflict` 等受分支项目 `write_project_content` 与 Agent `allowedProjectIds` 限制。
+
+**测试**
+- `tests/server/projectBranchIntegration.test.ts` 5 项：自动化项目/分支作用域与只读分支拒绝、RAG 分支文档/任务隔离与合并后文档可见、分支配置对比与安全合并（保留 main 身份）、Proposal 创建分支 + 合并回写/回滚、分支 Webhook 事件与 MCP 操作/Scope 清单。
+- 累计测试：81 文件 / 403 项全部通过。
+
+**阶段 4 说明 / 未做项**
+- 分支任务在 Agent Runtime/预算账本中已按 `projectId = branchId` 归集，未新增独立「分支预算」字段（沿用现有 Expert / Agent Token / usage ledger 归集方式）。
+- `Rebase` 冲突仍为中止式（不自动写入冲突标记）；Config 合并复用 `importProjectConfig` 的校验与安全边界，不单独做字段/任务类型配置合并（当前配置包覆盖工作流/guidance/视图/规则/自动化/专家/Skill）。
+- 未实现 Documents/Research 的自动合并/链接同步动作；当前以「merged 分支文档进入共享 RAG」作为显式合并后的知识同步，其他文档迁移可通过手动创建/复制处理。

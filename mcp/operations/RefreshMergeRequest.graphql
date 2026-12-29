@@ -1,0 +1,12 @@
+mutation RefreshMergeRequest($id: ID!, $expectedVersion: Int) {
+  refreshMergeRequest(id: $id, expectedVersion: $expectedVersion) {
+    id
+    status
+    version
+    diff {
+      addedTasks { taskId title }
+      modifiedTasks { taskId title fields { field } }
+      conflicts { taskId field resolved }
+    }
+  }
+}

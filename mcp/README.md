@@ -190,5 +190,6 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 - Inbox / 专家管理 / 记忆删除等仅 Human 操作不会暴露给远程 MCP；OAuth 2.1 暂未实现。
 - 重新生成远程操作清单：新增或修改 `mcp/operations/*.graphql` 后运行 `node scripts/generate-remote-mcp-operations.mjs`。
 
+- 项目分支与回滚（阶段 1–4）：读取 `ListProjectBranches`、`ListProjectRevisions`、`ListMergeRequests`、`GetMergeRequest`、`GetMergeDiff`、`ListMergeRecords`、`ListRollbackRecords`、`CompareBranchProjectConfig`（`WORKSPACE_READ`）；写入 `CreateProjectBranch`、`AbandonProjectBranch`、`CreateMergeRequest`、`RefreshMergeRequest`、`ResolveMergeConflict`、`UpdateMergeSelection`、`ReopenProjectBranch`、`RebaseProjectBranch`（`WORKSPACE_WRITE`）；Human-only 远程隐藏：`ApproveMergeRequest`、`RejectMergeRequest`、`MergeProjectBranch`、`RollbackProjectMerge`、`RestoreProjectSnapshot`、`MergeBranchProjectConfig`（resolver 同样强制 Human 项目 admin/owner 门禁）；详见 `docs/project-branches.md`
 权限补充：`SearchWorkspace / GetInsights / ListReviewQueue / ListTriageQueue / TaskRelations` 等读取需 `TASKS_READ`；`GetTriageRules / GetProjectWorkflowSettings / ListAutomations / AgentGuidance / McpConnectors / Documents` 读取需 `WORKSPACE_READ`；Triage 动作、关系、批量更新需 `TASKS_WRITE`；文档 / Automation / 规则 / guidance / connector 写操作由 resolver 校验工作区所有者 / 管理员（或对应写 scope）并写审计。
 

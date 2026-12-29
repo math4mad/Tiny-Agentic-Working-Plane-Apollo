@@ -1,0 +1,8 @@
+mutation ApproveMergeRequest($id: ID!, $comment: String, $expectedVersion: Int) {
+  approveMergeRequest(id: $id, comment: $comment, expectedVersion: $expectedVersion) {
+    id
+    status
+    approvals { actorId at comment }
+    version
+  }
+}

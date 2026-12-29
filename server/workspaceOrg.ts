@@ -13,6 +13,10 @@ import {
   type EstimateSystem,
 } from '../src/domain/estimate'
 import {
+  normalizeProjectBranchMeta,
+  normalizeProjectKind,
+} from '../src/domain/projectBranch'
+import {
   enqueue,
   getDataDir,
   getDefaultWorkspaceRuntime,
@@ -35,6 +39,9 @@ const SEED_PROJECTS: Project[] = [
     description: 'Human-Agent 协作工作台',
     overview: '',
     estimateSystem: 'none',
+    kind: 'main',
+    parentProjectId: null,
+    branch: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   },
 ]
@@ -66,12 +73,21 @@ function isProject(value: unknown): value is Project {
   )
 }
 
-/** 兼容旧 projects.json：缺失 overview 时补空字符串，缺失 estimateSystem 时默认 none。 */
+/** 兼容旧 projects.json：补齐 overview / estimateSystem 与项目分支字段。 */
 function normalizeProject(project: Project): Project {
+  const kind = normalizeProjectKind((project as Partial<Project>).kind)
+  const parentProjectId =
+    typeof project.parentProjectId === 'string' && project.parentProjectId.length > 0
+      ? project.parentProjectId
+      : null
+  const branch = kind === 'branch' ? normalizeProjectBranchMeta(project.branch) : null
   return {
     ...project,
     overview: typeof project.overview === 'string' ? project.overview : '',
     estimateSystem: normalizeEstimateSystem(project.estimateSystem),
+    kind: kind === 'branch' && (parentProjectId === null || branch === null) ? 'main' : kind,
+    parentProjectId: kind === 'branch' ? parentProjectId : null,
+    branch: kind === 'branch' ? branch : null,
   }
 }
 
@@ -98,6 +114,9 @@ async function defaultOrgFile(): Promise<OrgFile> {
         description: '',
         overview: '',
         estimateSystem: 'none',
+        kind: 'main',
+        parentProjectId: null,
+        branch: null,
         createdAt,
       },
     ],
@@ -119,6 +138,18 @@ async function readOrgFile(): Promise<OrgFile> {
 
 async function writeOrgFile(file: OrgFile): Promise<void> {
   await writeTextAtomic(orgPath(), `${JSON.stringify(file, null, 2)}\n`)
+}
+
+/**
+ * 原始组织文件读写（供需要跨文件原子写的事务型服务在 enqueue 内使用；
+ * 调用方负责串行化，不要在 enqueue 外直接调用写入）。
+ */
+export async function readWorkspaceOrgFile(): Promise<OrgFile> {
+  return readOrgFile()
+}
+
+export async function writeWorkspaceOrgFile(file: OrgFile): Promise<void> {
+  await writeOrgFile(file)
 }
 
 /** 读取当前工作区的 Area / Project（含服务端 workspaceId 与工作区名称）。 */
@@ -179,6 +210,9 @@ export async function createProject(input: {
       description,
       overview: '',
       estimateSystem,
+      kind: 'main',
+      parentProjectId: null,
+      branch: null,
       createdAt: new Date().toISOString(),
     }
     file.projects.push(project)

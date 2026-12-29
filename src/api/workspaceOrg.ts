@@ -3,7 +3,9 @@
  */
 import { apolloClient } from '@/apollo/client'
 import {
+  ABANDON_PROJECT_BRANCH_MUTATION,
   CREATE_AREA_MUTATION,
+  CREATE_PROJECT_BRANCH_MUTATION,
   CREATE_PROJECT_MUTATION,
   UPDATE_PROJECT_ESTIMATE_SYSTEM_MUTATION,
   UPDATE_PROJECT_OVERVIEW_MUTATION,
@@ -63,6 +65,34 @@ export async function createWorkspaceProject(input: {
   })
   const project = result.data?.createProject
   if (!project) throw new Error('创建项目失败')
+  return project
+}
+
+/** 从 main 项目创建项目分支。 */
+export async function createProjectBranch(input: {
+  projectId: string
+  name: string
+  purpose?: string | null
+  copyTasks?: boolean | null
+  taskIds?: string[] | null
+}): Promise<Project> {
+  const result = await apolloClient.mutate<{ createProjectBranch: Project }, { input: typeof input }>({
+    mutation: CREATE_PROJECT_BRANCH_MUTATION,
+    variables: { input },
+  })
+  const project = result.data?.createProjectBranch
+  if (!project) throw new Error('创建项目分支失败')
+  return project
+}
+
+/** 放弃项目分支。 */
+export async function abandonProjectBranch(id: string): Promise<Project> {
+  const result = await apolloClient.mutate<{ abandonProjectBranch: Project }, { id: string }>({
+    mutation: ABANDON_PROJECT_BRANCH_MUTATION,
+    variables: { id },
+  })
+  const project = result.data?.abandonProjectBranch
+  if (!project) throw new Error('放弃项目分支失败')
   return project
 }
 

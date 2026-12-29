@@ -170,9 +170,10 @@ export async function loadProjectAccessSnapshot(
   workspaceId: string,
   options: { userId: string | null; isAgent: boolean },
 ): Promise<ProjectAccessSnapshot> {
-  const [record, index] = await Promise.all([
+  const [record, index, org] = await Promise.all([
     getWorkspaceRecord(workspaceId),
     readIndex(),
+    getWorkspaceOrg(),
   ])
   const userId = options.isAgent ? null : options.userId
   let workspaceRole: ProjectAccessSnapshot['workspaceRole'] = null
@@ -186,11 +187,38 @@ export async function loadProjectAccessSnapshot(
       workspaceRole = 'member'
     }
   }
-  const memberships = userId === null
-    ? []
-    : index.members
-        .filter((member) => member.userId === userId)
-        .map((member) => ({ projectId: member.projectId, role: member.role }))
+  const ownMemberships =
+    userId === null
+      ? []
+      : index.members
+          .filter((member) => member.userId === userId)
+          .map((member) => ({ projectId: member.projectId, role: member.role }))
+  // 项目分支继承 main 项目的成员角色（guest / commenter / contributor / admin 随分支生效）。
+  const branchChildrenByParent = new Map<string, Array<{ projectId: string; role: ProjectRole }>>()
+  for (const project of org.projects) {
+    if (project.kind === 'branch' && project.parentProjectId !== null) {
+      const list = branchChildrenByParent.get(project.parentProjectId) ?? []
+      list.push({ projectId: project.id, role: 'contributor' })
+      branchChildrenByParent.set(project.parentProjectId, list)
+    }
+  }
+  const membershipByProject = new Map<string, ProjectRole>()
+  for (const membership of ownMemberships) {
+    membershipByProject.set(membership.projectId, membership.role as ProjectRole)
+  }
+  for (const membership of ownMemberships) {
+    const branchProjects = branchChildrenByParent.get(membership.projectId)
+    if (branchProjects === undefined) continue
+    for (const branch of branchProjects) {
+      if (!membershipByProject.has(branch.projectId)) {
+        membershipByProject.set(branch.projectId, membership.role as ProjectRole)
+      }
+    }
+  }
+  const memberships = [...membershipByProject.entries()].map(([projectId, role]) => ({
+    projectId,
+    role,
+  }))
   return {
     userId,
     workspaceRole,

@@ -1,0 +1,13 @@
+mutation UpdateMergeSelection($id: ID!, $selection: MergeSelectionInput!, $expectedVersion: Int) {
+  updateMergeSelection(id: $id, selection: $selection, expectedVersion: $expectedVersion) {
+    id
+    status
+    version
+    selection { addedTaskIds modified }
+    diff {
+      addedTasks { taskId title }
+      modifiedTasks { taskId title fields { field } }
+      conflicts { taskId field resolved }
+    }
+  }
+}

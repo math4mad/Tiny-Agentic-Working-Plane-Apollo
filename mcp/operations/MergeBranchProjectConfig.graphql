@@ -1,0 +1,15 @@
+mutation MergeBranchProjectConfig($sourceBranchId: ID!, $dryRun: Boolean, $conflictPolicy: ConfigConflictPolicy) {
+  mergeBranchProjectConfig(sourceBranchId: $sourceBranchId, dryRun: $dryRun, conflictPolicy: $conflictPolicy) {
+    projectId
+    valid
+    applied
+    dryRun
+    conflictPolicy
+    changes { resource key action reason }
+    warnings
+    errors
+    created
+    updated
+    skipped
+  }
+}

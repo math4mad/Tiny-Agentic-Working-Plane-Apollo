@@ -24,8 +24,10 @@ import {
   enqueue,
   getDataDir,
   readJsonOrNull,
+  readTasks,
   writeTextAtomic,
 } from './storage'
+import { assertProjectBranchWritable } from './projectBranches'
 import { getWorkspaceOrg } from './workspaceOrg'
 import { isAgentRole, type AgentRole } from './agent/config'
 import { appendAuditEvent, systemAuditActor } from './audit'
@@ -308,6 +310,20 @@ export async function runAutomation(
   if (taskId === null && projectId === null) {
     throw new Error('自动化缺少任务或项目目标')
   }
+  // 分支作用域：自动化只作用于所属项目；已合并/回滚/放弃的分支快照不再触发。
+  let targetProjectId = projectId
+  if (taskId !== null) {
+    const tasks = await readTasks()
+    targetProjectId = tasks.find((task) => task.id === taskId)?.projectId ?? null
+  }
+  if (
+    automation.projectId !== null &&
+    targetProjectId !== null &&
+    targetProjectId !== automation.projectId
+  ) {
+    throw new Error('自动化仅作用于所属项目（projectId 不匹配）')
+  }
+  if (targetProjectId !== null) await assertProjectBranchWritable(targetProjectId)
   const runner = options.runner ?? (await loadDefaultRunner())
   const result = await runner({
     taskId,

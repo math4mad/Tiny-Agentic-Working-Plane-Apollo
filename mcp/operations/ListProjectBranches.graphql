@@ -1,0 +1,21 @@
+query ListProjectBranches($projectId: ID!) {
+  projectBranches(projectId: $projectId) {
+    id
+    name
+    kind
+    parentProjectId
+    uri
+    branch {
+      name
+      slug
+      status
+      purpose
+      proposalId
+      baseRevisionId
+      baseRevisionHash
+      reopenedCount
+      previousMergeId
+      lastRollbackId
+    }
+  }
+}
