@@ -92,6 +92,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateProject($input: CreateProjectInput!) {\n  createProject(input: $input) {\n    id\n    name\n    areaId\n    description\n    createdAt\n  }\n}"
   },
   {
+    "name": "CreateProjectCustomField",
+    "source": "mutation CreateProjectCustomField($input: CreateProjectCustomFieldInput!) {\n  createProjectCustomField(input: $input) {\n    id\n    projectId\n    name\n    type\n    options\n    required\n    defaultValue\n    appliesToTypeIds\n    version\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
     "name": "CreateProjectUpdate",
     "source": "mutation CreateProjectUpdate($input: CreateProjectUpdateInput!) {\n  createProjectUpdate(input: $input) {\n    id\n    projectId\n    health\n    body\n    authorId\n    authorName\n    createdAt\n    updatedAt\n    version\n  }\n}"
   },
@@ -125,7 +129,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "CreateTask",
-    "source": "mutation CreateTask($input: CreateTaskInput!) {\n  createTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    dueDate\n    tags\n    pinned\n    createdAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+    "source": "mutation CreateTask($input: CreateTaskInput!) {\n  createTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    typeId\n    customFields\n    dueDate\n    tags\n    pinned\n    createdAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
     "name": "CreateTaskComment",
@@ -134,6 +138,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "CreateTaskRelation",
     "source": "mutation CreateTaskRelation($input: CreateTaskRelationInput!) {\n  createTaskRelation(input: $input) {\n    id\n    taskId\n    relatedTaskId\n    type\n    direction\n    createdBy\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "CreateTaskType",
+    "source": "mutation CreateTaskType($input: CreateTaskTypeInput!) {\n  createTaskType(input: $input) {\n    id\n    projectId\n    name\n    icon\n    color\n    isDefault\n    version\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
     "name": "CreateTriageRule",
@@ -188,6 +196,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation DeleteModule($id: ID!) {\n  deleteModule(id: $id)\n}"
   },
   {
+    "name": "DeleteProjectCustomField",
+    "source": "mutation DeleteProjectCustomField($id: ID!) {\n  deleteProjectCustomField(id: $id)\n}"
+  },
+  {
     "name": "DeleteProjectUpdate",
     "source": "mutation DeleteProjectUpdate($id: ID!) {\n  deleteProjectUpdate(id: $id)\n}"
   },
@@ -218,6 +230,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteTaskRelation",
     "source": "mutation DeleteTaskRelation($id: ID!) {\n  deleteTaskRelation(id: $id)\n}"
+  },
+  {
+    "name": "DeleteTaskType",
+    "source": "mutation DeleteTaskType($id: ID!) {\n  deleteTaskType(id: $id)\n}"
   },
   {
     "name": "DeleteTriageRule",
@@ -292,6 +308,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetModule($id: ID!) {\n  module(id: $id) {\n    id\n    projectId\n    title\n    description\n    leadId\n    memberIds\n    status\n    startDate\n    targetDate\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
   },
   {
+    "name": "GetProjectCustomField",
+    "source": "query GetProjectCustomField($id: ID!) {\n  projectCustomField(id: $id) {\n    id\n    projectId\n    name\n    type\n    options\n    required\n    defaultValue\n    appliesToTypeIds\n    version\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
     "name": "GetProjectWorkflowSettings",
     "source": "query GetProjectWorkflowSettings($projectId: ID!) {\n  projectWorkflowSettings(projectId: $projectId) {\n    projectId\n    triageEnabled\n    autoCompleteChildrenOnParentDone\n    autoCompleteParentOnAllChildrenDone\n    statusDisplay { status category label color order }\n    updatedAt\n    version\n  }\n}"
   },
@@ -305,7 +325,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "GetTask",
-    "source": "query GetTask($id: ID!) {\n  task(id: $id) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+    "source": "query GetTask($id: ID!) {\n  task(id: $id) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    typeId\n    customFields\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
     "name": "GetTaskAcceptances",
@@ -314,6 +334,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "GetTaskAgentSession",
     "source": "query GetTaskAgentSession($taskId: ID!) {\n  taskAgentSession(taskId: $taskId) {\n    taskId\n    state\n    activeRunId\n    delegate {\n      kind\n      id\n      name\n      modelId\n    }\n    latestRun {\n      runId\n      role\n      model\n      lifecycleState\n      startedAt\n      endedAt\n      errorSummary\n    }\n    runs {\n      runId\n      role\n      model\n      lifecycleState\n      startedAt\n      endedAt\n    }\n  }\n}"
+  },
+  {
+    "name": "GetTaskType",
+    "source": "query GetTaskType($id: ID!) {\n  taskType(id: $id) {\n    id\n    projectId\n    name\n    icon\n    color\n    isDefault\n    version\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
     "name": "GetTriageRules",
@@ -425,7 +449,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "ListTasks",
-    "source": "query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {\n  tasks(status: $status, bucket: $bucket, view: $view) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+    "source": "query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {\n  tasks(status: $status, bucket: $bucket, view: $view) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    typeId\n    customFields\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
     "name": "ListTriageQueue",
@@ -468,6 +492,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ProbeMcpConnector($id: ID!) {\n  probeMcpConnector(id: $id) {\n    allowed\n    denied { name reason }\n    tools { name description inputSchema readOnlyHint }\n  }\n}"
   },
   {
+    "name": "ProjectCustomFields",
+    "source": "query ProjectCustomFields($projectId: ID!) {\n  projectCustomFields(projectId: $projectId) {\n    id\n    projectId\n    name\n    type\n    options\n    required\n    defaultValue\n    appliesToTypeIds\n    version\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
     "name": "ProjectCycles",
     "source": "query ProjectCycles($projectId: ID!) {\n  projectCycles(projectId: $projectId) {\n    id\n    projectId\n    title\n    description\n    startDate\n    endDate\n    status\n    leadId\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
   },
@@ -478,6 +506,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ProjectModules",
     "source": "query ProjectModules($projectId: ID!) {\n  projectModules(projectId: $projectId) {\n    id\n    projectId\n    title\n    description\n    leadId\n    memberIds\n    status\n    startDate\n    targetDate\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
+  },
+  {
+    "name": "ProjectTaskTypes",
+    "source": "query ProjectTaskTypes($projectId: ID!) {\n  projectTaskTypes(projectId: $projectId) {\n    id\n    projectId\n    name\n    icon\n    color\n    isDefault\n    version\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
     "name": "RagSearch",
@@ -636,6 +668,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation UpdateModule($input: UpdateModuleInput!) {\n  updateModule(input: $input) {\n    id\n    projectId\n    title\n    description\n    leadId\n    memberIds\n    status\n    startDate\n    targetDate\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
   },
   {
+    "name": "UpdateProjectCustomField",
+    "source": "mutation UpdateProjectCustomField($input: UpdateProjectCustomFieldInput!) {\n  updateProjectCustomField(input: $input) {\n    id\n    projectId\n    name\n    type\n    options\n    required\n    defaultValue\n    appliesToTypeIds\n    version\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
     "name": "UpdateProjectOverview",
     "source": "mutation UpdateProjectOverview($projectId: ID!, $overview: String!) {\n  updateProjectOverview(projectId: $projectId, overview: $overview) {\n    id\n    name\n    areaId\n    description\n    overview\n    createdAt\n  }\n}"
   },
@@ -665,11 +701,15 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "UpdateTask",
-    "source": "mutation UpdateTask($input: UpdateTaskInput!) {\n  updateTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    dueDate\n    tags\n    pinned\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+    "source": "mutation UpdateTask($input: UpdateTaskInput!) {\n  updateTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    typeId\n    customFields\n    dueDate\n    tags\n    pinned\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
     "name": "UpdateTaskComment",
     "source": "mutation UpdateTaskComment($input: UpdateTaskCommentInput!) {\n  updateTaskComment(input: $input) {\n    id\n    taskId\n    parentCommentId\n    authorId\n    authorKind\n    authorName\n    body\n    mentions\n    version\n    createdAt\n    updatedAt\n    deletedAt\n  }\n}"
+  },
+  {
+    "name": "UpdateTaskType",
+    "source": "mutation UpdateTaskType($input: UpdateTaskTypeInput!) {\n  updateTaskType(input: $input) {\n    id\n    projectId\n    name\n    icon\n    color\n    isDefault\n    version\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
     "name": "UpdateTriageRule",

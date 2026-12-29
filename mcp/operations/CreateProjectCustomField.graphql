@@ -1,0 +1,15 @@
+mutation CreateProjectCustomField($input: CreateProjectCustomFieldInput!) {
+  createProjectCustomField(input: $input) {
+    id
+    projectId
+    name
+    type
+    options
+    required
+    defaultValue
+    appliesToTypeIds
+    version
+    createdAt
+    updatedAt
+  }
+}

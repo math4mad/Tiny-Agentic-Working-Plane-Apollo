@@ -1,0 +1,15 @@
+query GetProjectCustomField($id: ID!) {
+  projectCustomField(id: $id) {
+    id
+    projectId
+    name
+    type
+    options
+    required
+    defaultValue
+    appliesToTypeIds
+    version
+    createdAt
+    updatedAt
+  }
+}

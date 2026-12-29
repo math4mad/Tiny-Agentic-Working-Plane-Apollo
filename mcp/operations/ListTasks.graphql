@@ -11,6 +11,8 @@ query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {
     parentId
     cycleId
     moduleIds
+    typeId
+    customFields
     reviewStatus
     reviewedBy {
       kind

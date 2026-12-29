@@ -4,6 +4,10 @@ import * as A from 'fp-ts/Array'
 import * as Ord from 'fp-ts/Ord'
 import { compareIso, todayIso, type IsoDate } from './date'
 import type { Actor } from './activity'
+import {
+  normalizeTaskCustomFields,
+  type CustomFieldValues,
+} from './customField'
 import { normalizeTeam, type TeamRole, type TeamRoleDraft } from './team'
 
 /** 任务标识（服务端/本地生成的 UUID）。 */
@@ -162,6 +166,10 @@ export interface Task {
   cycleId: string | null
   /** 所属交付模块（Module）id 列表（同项目，可多个）；未加入模块为空数组。 */
   moduleIds: string[]
+  /** 所属任务类型（TaskType）id（同项目，最多一个）；未指定为 null。 */
+  typeId: string | null
+  /** 项目自定义字段值（字段 id → JSON 值）；旧任务/未填为空对象。 */
+  customFields: CustomFieldValues
   /** 被委派的 Agent / 专家；与 Human 负责人 assigneeId 分离。 */
   delegate: TaskDelegate | null
   /** 独立验收/审查状态（与任务生命周期 status 分离）。 */
@@ -233,6 +241,10 @@ export interface TaskDraft {
   cycleId?: string | null
   /** 所属交付模块（Module）id 列表（可选；同项目、可多个）。 */
   moduleIds?: string[]
+  /** 所属任务类型（TaskType）id（可选；同项目）。 */
+  typeId?: string | null
+  /** 自定义字段值（可选；由 resolver 按项目字段校验）。 */
+  customFields?: CustomFieldValues | null
   /** 被委派的 Agent / 专家（可选）。 */
   delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
@@ -268,6 +280,10 @@ export interface TaskPatch {
   cycleId?: string | null
   /** 变更所属模块列表；传 [] 可解除全部模块关联。 */
   moduleIds?: string[]
+  /** 变更任务类型；传 null 可清除类型。 */
+  typeId?: string | null
+  /** 变更自定义字段值（整体替换）；传 {} 可清空。 */
+  customFields?: CustomFieldValues | null
   /** 变更委派；传 null 可取消委派。 */
   delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
@@ -348,6 +364,9 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
     cycleId:
       typeof draft.cycleId === 'string' && draft.cycleId.length > 0 ? draft.cycleId : null,
     moduleIds: normalizeTaskModuleIds(draft.moduleIds),
+    typeId:
+      typeof draft.typeId === 'string' && draft.typeId.length > 0 ? draft.typeId : null,
+    customFields: normalizeTaskCustomFields(draft.customFields),
     delegate: normalizeTaskDelegate(draft.delegate),
     reviewStatus: 'pending',
     reviewedBy: null,
@@ -395,7 +414,10 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
   const defined = Object.fromEntries(
     Object.entries(patch).filter(([, value]) => value !== undefined),
   ) as TaskPatch
-  const { team, ...rest } = defined
+  const { team } = defined
+  const rest: Omit<TaskPatch, 'team' | 'customFields'> = { ...defined }
+  delete (rest as TaskPatch).team
+  delete (rest as TaskPatch).customFields
   const next: Task = {
     ...task,
     team: task.team ?? [],
@@ -430,6 +452,13 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
   }
   if (patch.moduleIds !== undefined) {
     next.moduleIds = normalizeTaskModuleIds(patch.moduleIds)
+  }
+  if (patch.typeId !== undefined) {
+    next.typeId =
+      typeof patch.typeId === 'string' && patch.typeId.length > 0 ? patch.typeId : null
+  }
+  if (patch.customFields !== undefined) {
+    next.customFields = normalizeTaskCustomFields(patch.customFields)
   }
   if (patch.delegate !== undefined) {
     next.delegate = normalizeTaskDelegate(patch.delegate)
@@ -568,6 +597,8 @@ export function normalizeTask(task: Task): Task {
     cycleId:
       typeof task.cycleId === 'string' && task.cycleId.length > 0 ? task.cycleId : null,
     moduleIds: normalizeTaskModuleIds(task.moduleIds),
+    typeId: typeof task.typeId === 'string' && task.typeId.length > 0 ? task.typeId : null,
+    customFields: normalizeTaskCustomFields(task.customFields),
     delegate: normalizeTaskDelegate(task.delegate),
     reviewStatus: isReviewStatus(task.reviewStatus) ? task.reviewStatus : 'pending',
     reviewedBy: normalizeReviewActor(task.reviewedBy),

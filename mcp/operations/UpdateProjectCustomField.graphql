@@ -1,0 +1,15 @@
+mutation UpdateProjectCustomField($input: UpdateProjectCustomFieldInput!) {
+  updateProjectCustomField(input: $input) {
+    id
+    projectId
+    name
+    type
+    options
+    required
+    defaultValue
+    appliesToTypeIds
+    version
+    createdAt
+    updatedAt
+  }
+}

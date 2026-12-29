@@ -15,6 +15,8 @@ const TASK_FIELDS = gql`
     milestoneId
     cycleId
     moduleIds
+    typeId
+    customFields
     delegate {
       kind
       id

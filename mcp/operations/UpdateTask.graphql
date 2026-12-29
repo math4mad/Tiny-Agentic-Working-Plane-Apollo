@@ -11,6 +11,8 @@ mutation UpdateTask($input: UpdateTaskInput!) {
     parentId
     cycleId
     moduleIds
+    typeId
+    customFields
     dueDate
     tags
     pinned

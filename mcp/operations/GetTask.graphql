@@ -11,6 +11,8 @@ query GetTask($id: ID!) {
     parentId
     cycleId
     moduleIds
+    typeId
+    customFields
     reviewStatus
     reviewedBy {
       kind

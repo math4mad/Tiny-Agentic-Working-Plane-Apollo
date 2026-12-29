@@ -1,0 +1,3 @@
+mutation DeleteTaskType($id: ID!) {
+  deleteTaskType(id: $id)
+}

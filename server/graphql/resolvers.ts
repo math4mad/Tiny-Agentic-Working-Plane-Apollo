@@ -1,4 +1,4 @@
-import { GraphQLError } from 'graphql'
+import { GraphQLError, GraphQLScalarType, Kind, type ValueNode } from 'graphql'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore graphql-upload 18 仅带 JSDoc 类型；部分 TS 组合不会采用 vendor.d.ts 的 ambient 声明
 import GraphQLUpload from 'graphql-upload/GraphQLUpload.mjs'
@@ -224,6 +224,21 @@ import {
   updateModule,
 } from '../modules'
 import type { Module } from '../../src/domain/module'
+import {
+  createCustomField,
+  createTaskType,
+  deleteCustomField,
+  deleteTaskType,
+  getCustomField,
+  getTaskType,
+  listCustomFields,
+  listTaskTypes,
+  resolveCreateTaskTypeFields,
+  resolveUpdatedTaskTypeFields,
+  updateCustomField,
+  updateTaskType,
+} from '../customFields'
+import { normalizeTaskCustomFields } from '../../src/domain/customField'
 import {
   proposalUri,
   type Proposal,
@@ -1420,8 +1435,39 @@ async function filterContextMapForContext(
   return { ...map, entries, links }
 }
 
+function parseJsonLiteral(ast: ValueNode): unknown {
+  switch (ast.kind) {
+    case Kind.STRING:
+    case Kind.BOOLEAN:
+      return ast.value
+    case Kind.INT:
+      return Number.parseInt(ast.value, 10)
+    case Kind.FLOAT:
+      return Number.parseFloat(ast.value)
+    case Kind.NULL:
+      return null
+    case Kind.LIST:
+      return ast.values.map(parseJsonLiteral)
+    case Kind.OBJECT:
+      return Object.fromEntries(
+        ast.fields.map((field) => [field.name.value, parseJsonLiteral(field.value)]),
+      )
+    default:
+      return null
+  }
+}
+
+const JSONScalar = new GraphQLScalarType({
+  name: 'JSON',
+  description: 'Arbitrary JSON value',
+  serialize: (value) => value,
+  parseValue: (value) => value,
+  parseLiteral: parseJsonLiteral,
+})
+
 export const resolvers = {
   Upload: GraphQLUpload,
+  JSON: JSONScalar,
   User: {
     isInstanceAdmin: (user: { role?: UserRole | null; isInstanceAdmin?: boolean }) =>
       typeof user.isInstanceAdmin === 'boolean'
@@ -1900,6 +1946,42 @@ export const resolvers = {
       if (module === null) return null
       await requireVisibleProject(module.projectId, context)
       return module
+    },
+    projectTaskTypes: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      return listTaskTypes(args.projectId)
+    },
+    taskType: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const taskType = await getTaskType(args.id)
+      if (taskType === null) return null
+      await requireVisibleProject(taskType.projectId, context)
+      return taskType
+    },
+    projectCustomFields: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      return listCustomFields(args.projectId)
+    },
+    projectCustomField: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const field = await getCustomField(args.id)
+      if (field === null) return null
+      await requireVisibleProject(field.projectId, context)
+      return field
     },
     projectUpdates: async (
       _parent: unknown,
@@ -2840,12 +2922,22 @@ export const resolvers = {
           throw toGraphQLError(cause, 'BAD_USER_INPUT')
         }
       }
+      let typeFields: Awaited<ReturnType<typeof resolveCreateTaskTypeFields>>
+      try {
+        typeFields = await resolveCreateTaskTypeFields(args.input.projectId ?? null, {
+          typeId: args.input.typeId ?? null,
+          customFields: args.input.customFields,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
       const { delegate: rawDelegate, ...draftInput } = args.input
       const delegate = await resolveTaskDelegateInput(context, rawDelegate)
       let matchedRuleIds: string[] = []
       const task = await createTask(
         {
           ...draftInput,
+          ...typeFields,
           ...(delegate !== undefined ? { delegate } : {}),
           // Agent 创建的任务默认工作区可见，避免 reporterId 为空导致创建者不可见。
           visibility: draftInput.visibility ?? 'workspace',
@@ -2990,6 +3082,17 @@ export const resolvers = {
         nextProjectId !== previous.projectId
       ) {
         patch.moduleIds = []
+      }
+      try {
+        const typeFields = await resolveUpdatedTaskTypeFields({
+          previous,
+          nextProjectId,
+          patch,
+        })
+        if (typeFields.typeId !== undefined) patch.typeId = typeFields.typeId
+        if (typeFields.customFields !== undefined) patch.customFields = typeFields.customFields
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
       let task: Task
       try {
@@ -4660,6 +4763,191 @@ export const resolvers = {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
     },
+    // —— Plane P1-2a：Task Type 与 Project Custom Fields ——
+    createTaskType: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          name: string
+          icon?: string | null
+          color?: string | null
+          isDefault?: boolean | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        await requireVisibleProject(args.input.projectId, context)
+        const taskType = await createTaskType(args.input)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'task_type.created',
+          targetType: 'task_type',
+          targetId: taskType.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${taskType.projectId}; name=${taskType.name}; default=${taskType.isDefault}`,
+        })
+        return taskType
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    updateTaskType: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          name?: string | null
+          icon?: string | null
+          color?: string | null
+          isDefault?: boolean | null
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      try {
+        const existing = await getTaskType(id)
+        if (existing === null) throw new Error('任务类型不存在或已被删除')
+        await requireVisibleProject(existing.projectId, context)
+        const taskType = await updateTaskType(id, patch, {
+          expectedVersion: expectedVersion ?? undefined,
+        })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'task_type.updated',
+          targetType: 'task_type',
+          targetId: taskType.id,
+          workspaceId: context.workspaceId,
+          detail: `version=${taskType.version}; name=${taskType.name}; default=${taskType.isDefault}`,
+        })
+        return taskType
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    deleteTaskType: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const existing = await getTaskType(args.id)
+        if (existing === null) throw new Error('任务类型不存在或已被删除')
+        await requireVisibleProject(existing.projectId, context)
+        await deleteTaskType(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'task_type.deleted',
+          targetType: 'task_type',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${existing.projectId}; name=${existing.name}`,
+        })
+        return true
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    createProjectCustomField: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          name: string
+          type: string
+          options?: string[] | null
+          required?: boolean | null
+          defaultValue?: unknown
+          appliesToTypeIds?: string[] | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        await requireVisibleProject(args.input.projectId, context)
+        const field = await createCustomField(args.input)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'custom_field.created',
+          targetType: 'custom_field',
+          targetId: field.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${field.projectId}; name=${field.name}; type=${field.type}; required=${field.required}`,
+        })
+        return field
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    updateProjectCustomField: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          name?: string | null
+          type?: string | null
+          options?: string[] | null
+          required?: boolean | null
+          defaultValue?: unknown
+          appliesToTypeIds?: string[] | null
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      try {
+        const existing = await getCustomField(id)
+        if (existing === null) throw new Error('自定义字段不存在或已被删除')
+        await requireVisibleProject(existing.projectId, context)
+        const field = await updateCustomField(id, patch, {
+          expectedVersion: expectedVersion ?? undefined,
+        })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'custom_field.updated',
+          targetType: 'custom_field',
+          targetId: field.id,
+          workspaceId: context.workspaceId,
+          detail: `version=${field.version}; name=${field.name}; type=${field.type}; required=${field.required}`,
+        })
+        return field
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    deleteProjectCustomField: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const existing = await getCustomField(args.id)
+        if (existing === null) throw new Error('自定义字段不存在或已被删除')
+        await requireVisibleProject(existing.projectId, context)
+        await deleteCustomField(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'custom_field.deleted',
+          targetType: 'custom_field',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${existing.projectId}; name=${existing.name}`,
+        })
+        return true
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
     // —— Plane P1-1b：项目交付模块（Module） ——
     createModule: async (
       _parent: unknown,
@@ -5890,6 +6178,8 @@ export const resolvers = {
             tags?: string[] | null
             addTags?: string[] | null
             removeTags?: string[] | null
+            typeId?: string | null
+            customFields?: Record<string, unknown> | null
           }
           expectedVersions?: Array<{ id: string; version: number }> | null
         }
@@ -5940,6 +6230,25 @@ export const resolvers = {
               if (!nextTags.some((item) => item.toLowerCase() === tag.toLowerCase())) nextTags.push(tag)
             }
             patch.tags = nextTags
+          }
+          if (inputPatch.typeId !== undefined) {
+            patch.typeId = inputPatch.typeId
+          }
+          if (inputPatch.customFields !== undefined) {
+            patch.customFields = normalizeTaskCustomFields(inputPatch.customFields ?? {})
+          }
+          const batchNextProjectId =
+            patch.projectId !== undefined ? patch.projectId : previous.projectId
+          try {
+            const typeFields = await resolveUpdatedTaskTypeFields({
+              previous,
+              nextProjectId: batchNextProjectId,
+              patch,
+            })
+            if (typeFields.typeId !== undefined) patch.typeId = typeFields.typeId
+            if (typeFields.customFields !== undefined) patch.customFields = typeFields.customFields
+          } catch (cause) {
+            throw toGraphQLError(cause, 'BAD_USER_INPUT')
           }
           const task = await updateTask(id, patch, {
             expectedVersion: expected.get(id),

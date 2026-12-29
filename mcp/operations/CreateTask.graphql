@@ -11,6 +11,8 @@ mutation CreateTask($input: CreateTaskInput!) {
     parentId
     cycleId
     moduleIds
+    typeId
+    customFields
     dueDate
     tags
     pinned

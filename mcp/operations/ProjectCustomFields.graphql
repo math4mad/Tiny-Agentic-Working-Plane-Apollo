@@ -1,0 +1,15 @@
+query ProjectCustomFields($projectId: ID!) {
+  projectCustomFields(projectId: $projectId) {
+    id
+    projectId
+    name
+    type
+    options
+    required
+    defaultValue
+    appliesToTypeIds
+    version
+    createdAt
+    updatedAt
+  }
+}

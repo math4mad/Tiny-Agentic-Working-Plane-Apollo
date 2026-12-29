@@ -1,0 +1,13 @@
+query GetTaskType($id: ID!) {
+  taskType(id: $id) {
+    id
+    projectId
+    name
+    icon
+    color
+    isDefault
+    version
+    createdAt
+    updatedAt
+  }
+}

@@ -144,6 +144,12 @@ type Task {
   """所属交付模块（Module）id 列表（同项目，可多个）；未加入模块为空数组。"""
   moduleIds: [ID!]!
 
+  """所属任务类型（TaskType）id（同项目，最多一个）；未指定为 null。"""
+  typeId: ID
+
+  """项目自定义字段值（字段 id → JSON 值）；旧任务/未填为空对象。"""
+  customFields: JSON!
+
   """被委派的 Agent / 专家（与 Human 负责人 assigneeId 分离）；未委派为 null。"""
   delegate: TaskDelegate
 
@@ -348,6 +354,12 @@ input CreateTaskInput {
   """所属交付模块（Module）id 列表（可选；同项目、可多个）。"""
   moduleIds: [ID!]
 
+  """所属任务类型（TaskType）id（可选；同项目；省略时自动套用项目默认类型）。"""
+  typeId: ID
+
+  """项目自定义字段值（字段 id → JSON 值；按项目字段定义校验）。"""
+  customFields: JSON
+
   """被委派的 Agent / 专家（可选；与 Human 负责人分离）。"""
   delegate: TaskDelegateInput
   dueDate: String
@@ -387,6 +399,12 @@ input UpdateTaskInput {
 
   """所属交付模块（Module）id 列表；传 [] 可解除全部模块归属。"""
   moduleIds: [ID!]
+
+  """所属任务类型（TaskType）id；传 null 可清除类型。"""
+  typeId: ID
+
+  """项目自定义字段值（整体替换；传 {} 可清空）。"""
+  customFields: JSON
 
   """被委派的 Agent / 专家；传 null 可取消委派。"""
   delegate: TaskDelegateInput
@@ -2313,6 +2331,86 @@ input UpdateModuleInput {
   expectedVersion: Int
 }
 
+"""任意 JSON 值（用于任务自定义字段值）。"""
+scalar JSON
+
+"""项目级任务类型（Work item type）。"""
+type TaskType {
+  id: ID!
+  projectId: ID!
+  name: String!
+  icon: String!
+  color: String!
+  isDefault: Boolean!
+  version: Int!
+  createdAt: String!
+  updatedAt: String!
+}
+
+input CreateTaskTypeInput {
+  projectId: ID!
+  name: String!
+  icon: String
+  color: String
+  isDefault: Boolean
+}
+
+input UpdateTaskTypeInput {
+  id: ID!
+  name: String
+  icon: String
+  color: String
+  isDefault: Boolean
+  expectedVersion: Int
+}
+
+enum CustomFieldType {
+  text
+  number
+  date
+  select
+  multi_select
+  boolean
+  member
+  url
+}
+
+"""项目级自定义字段定义（Task.customFields 的 schema）。"""
+type ProjectCustomField {
+  id: ID!
+  projectId: ID!
+  name: String!
+  type: CustomFieldType!
+  options: [String!]!
+  required: Boolean!
+  defaultValue: JSON
+  appliesToTypeIds: [ID!]!
+  version: Int!
+  createdAt: String!
+  updatedAt: String!
+}
+
+input CreateProjectCustomFieldInput {
+  projectId: ID!
+  name: String!
+  type: CustomFieldType!
+  options: [String!]
+  required: Boolean
+  defaultValue: JSON
+  appliesToTypeIds: [ID!]
+}
+
+input UpdateProjectCustomFieldInput {
+  id: ID!
+  name: String
+  type: CustomFieldType
+  options: [String!]
+  required: Boolean
+  defaultValue: JSON
+  appliesToTypeIds: [ID!]
+  expectedVersion: Int
+}
+
 type ProjectUpdate {
   id: ID!
   projectId: ID!
@@ -2786,6 +2884,8 @@ input BatchUpdateTaskPatchInput {
   tags: [String!]
   addTags: [String!]
   removeTags: [String!]
+  typeId: ID
+  customFields: JSON
 }
 
 input TaskVersionInput {
@@ -3348,6 +3448,18 @@ type Query {
   """按 id 读取交付模块（含实时进度；遵守项目可见性）。"""
   module(id: ID!): Module
 
+  """项目任务类型（TaskType）列表（默认类型排前；遵守项目可见性）。"""
+  projectTaskTypes(projectId: ID!): [TaskType!]!
+
+  """按 id 读取任务类型（遵守项目可见性）。"""
+  taskType(id: ID!): TaskType
+
+  """项目自定义字段定义列表（遵守项目可见性）。"""
+  projectCustomFields(projectId: ID!): [ProjectCustomField!]!
+
+  """按 id 读取自定义字段定义（遵守项目可见性）。"""
+  projectCustomField(id: ID!): ProjectCustomField
+
   """项目的健康更新列表（新 → 旧）。"""
   projectUpdates(projectId: ID!): [ProjectUpdate!]!
 
@@ -3688,6 +3800,24 @@ type Mutation {
 
   """删除项目交付模块并从任务 moduleIds 中移除（需 WORKSPACE_WRITE）。"""
   deleteModule(id: ID!): Boolean!
+
+  """新建项目任务类型（TaskType；需 WORKSPACE_WRITE）。"""
+  createTaskType(input: CreateTaskTypeInput!): TaskType!
+
+  """更新项目任务类型（支持 expectedVersion；需 WORKSPACE_WRITE）。"""
+  updateTaskType(input: UpdateTaskTypeInput!): TaskType!
+
+  """删除项目任务类型并清空任务 typeId 与字段适用范围引用（需 WORKSPACE_WRITE）。"""
+  deleteTaskType(id: ID!): Boolean!
+
+  """新建项目自定义字段定义（需 WORKSPACE_WRITE）。"""
+  createProjectCustomField(input: CreateProjectCustomFieldInput!): ProjectCustomField!
+
+  """更新项目自定义字段定义（支持 expectedVersion；需 WORKSPACE_WRITE）。"""
+  updateProjectCustomField(input: UpdateProjectCustomFieldInput!): ProjectCustomField!
+
+  """删除项目自定义字段定义并从任务 customFields 中移除对应值（需 WORKSPACE_WRITE）。"""
+  deleteProjectCustomField(id: ID!): Boolean!
 
   """新建项目健康更新（health + Markdown 正文；需 WORKSPACE_WRITE）。"""
   createProjectUpdate(input: CreateProjectUpdateInput!): ProjectUpdate!

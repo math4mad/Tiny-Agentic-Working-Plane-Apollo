@@ -1,0 +1,13 @@
+mutation UpdateTaskType($input: UpdateTaskTypeInput!) {
+  updateTaskType(input: $input) {
+    id
+    projectId
+    name
+    icon
+    color
+    isDefault
+    version
+    createdAt
+    updatedAt
+  }
+}

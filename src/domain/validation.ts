@@ -13,6 +13,7 @@ import {
   type TaskPriority,
   type TaskVisibility,
 } from './task'
+import { normalizeTaskCustomFields, type CustomFieldValues } from './customField'
 import { normalizeTeam, validateTeam, type TeamRole } from './team'
 
 /** 可能校验失败的字段名。 */
@@ -45,6 +46,8 @@ export interface NormalizedTaskDraft {
   milestoneId: string | null
   cycleId: string | null
   moduleIds: string[]
+  typeId: string | null
+  customFields: CustomFieldValues
   delegate: TaskDelegate | null
   dueDate: IsoDate | null
   tags: string[]
@@ -110,6 +113,11 @@ export function validateTaskDraft(
         ),
       ]
     : []
+  const typeId =
+    typeof draft.typeId === 'string' && draft.typeId.trim().length > 0
+      ? draft.typeId.trim()
+      : null
+  const customFields = normalizeTaskCustomFields(draft.customFields)
   const delegate =
     draft.delegate !== undefined && draft.delegate !== null
       ? {
@@ -173,6 +181,8 @@ export function validateTaskDraft(
     milestoneId,
     cycleId,
     moduleIds,
+    typeId,
+    customFields,
     delegate,
     dueDate: bucket === 'pending' ? null : dueDate,
     tags,

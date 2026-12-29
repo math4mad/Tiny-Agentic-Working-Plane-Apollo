@@ -1,0 +1,13 @@
+mutation CreateTaskType($input: CreateTaskTypeInput!) {
+  createTaskType(input: $input) {
+    id
+    projectId
+    name
+    icon
+    color
+    isDefault
+    version
+    createdAt
+    updatedAt
+  }
+}
