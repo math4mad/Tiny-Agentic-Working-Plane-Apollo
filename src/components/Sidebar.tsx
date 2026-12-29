@@ -7,6 +7,7 @@ import { motion } from 'motion/react'
 import {
   Briefcase,
   CalendarDays,
+  Flag,
   CheckCircle2,
   Clock3,
   Folder,
@@ -366,6 +367,19 @@ export function Sidebar() {
         >
           <Briefcase className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
           {!collapsed && <span className="truncate">{tText('组合视图')}</span>}
+        </Link>
+        <Link
+          to="/goals"
+          title={collapsed ? tText('Goals / OKR') : undefined}
+          aria-label={collapsed ? tText('Goals / OKR') : undefined}
+          className={cn(
+            'relative flex items-center rounded-[7px] text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
+            collapsed ? 'h-9 w-full justify-center px-0' : 'h-8 gap-2.5 px-2.5 text-[13.5px]',
+            pathname === '/goals' && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+          )}
+        >
+          <Flag className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
+          {!collapsed && <span className="truncate">{tText('Goals / OKR')}</span>}
         </Link>
 
         <div

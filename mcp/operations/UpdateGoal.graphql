@@ -1,0 +1,7 @@
+mutation UpdateGoal($input: UpdateGoalInput!) {
+  updateGoal(input: $input) {
+    id title description status priority ownerId periodStart periodEnd parentId
+    projectIds milestoneIds initiativeIds progress createdAt updatedAt version
+    keyResults { id title current target unit percent }
+  }
+}

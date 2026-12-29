@@ -1,0 +1,7 @@
+query GetGoal($id: ID!) {
+  goal(id: $id) {
+    id title description status priority ownerId periodStart periodEnd parentId
+    projectIds milestoneIds initiativeIds progress createdAt updatedAt version
+    keyResults { id title current target unit percent }
+  }
+}

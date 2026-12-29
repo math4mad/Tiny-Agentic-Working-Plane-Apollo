@@ -6,6 +6,9 @@ import { isViewId } from '@/domain/views'
 const ViewPage = lazy(() =>
   import('@/routes/ViewPage').then((module) => ({ default: module.ViewPage })),
 )
+const GoalsPage = lazy(() =>
+  import('@/routes/GoalsPage').then((module) => ({ default: module.GoalsPage })),
+)
 const PortfolioPage = lazy(() =>
   import('@/routes/PortfolioPage').then((module) => ({ default: module.PortfolioPage })),
 )
@@ -146,7 +149,13 @@ const portfolioRoute = createRoute({
   component: lazyRoute(PortfolioPage),
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, viewRoute, projectRoute, notificationsRoute, workloadRoute, templatesRoute, portfolioRoute])
+const goalsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/goals',
+  component: lazyRoute(GoalsPage),
+})
+
+const routeTree = rootRoute.addChildren([indexRoute, viewRoute, projectRoute, notificationsRoute, workloadRoute, templatesRoute, portfolioRoute, goalsRoute])
 
 /** 全局唯一的路由实例，`main.tsx` 与组件内的 navigate 共用。 */
 export const router = createRouter({

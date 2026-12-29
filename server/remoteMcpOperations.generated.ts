@@ -96,6 +96,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateExpert($input: CreateExpertInput!) {\n  createExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
+    "name": "CreateGoal",
+    "source": "mutation CreateGoal($input: CreateGoalInput!) {\n  createGoal(input: $input) {\n    id title description status priority ownerId periodStart periodEnd parentId\n    projectIds milestoneIds initiativeIds progress createdAt updatedAt version\n    keyResults { id title current target unit percent }\n  }\n}"
+  },
+  {
     "name": "CreateInitiative",
     "source": "mutation CreateInitiative($input: CreateInitiativeInput!) {\n  createInitiative(input: $input) { id title description status priority ownerId targetDate projectIds parentId version createdAt updatedAt createdBy projects { id name } }\n}"
   },
@@ -234,6 +238,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteExpert",
     "source": "mutation DeleteExpert($id: ID!) {\n  deleteExpert(id: $id)\n}"
+  },
+  {
+    "name": "DeleteGoal",
+    "source": "mutation DeleteGoal($id: ID!) {\n  deleteGoal(id: $id)\n}"
   },
   {
     "name": "DeleteInitiative",
@@ -384,6 +392,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetExpert($id: ID!) {\n  expert(id: $id) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
+    "name": "GetGoal",
+    "source": "query GetGoal($id: ID!) {\n  goal(id: $id) {\n    id title description status priority ownerId periodStart periodEnd parentId\n    projectIds milestoneIds initiativeIds progress createdAt updatedAt version\n    keyResults { id title current target unit percent }\n  }\n}"
+  },
+  {
     "name": "GetInitiative",
     "source": "query GetInitiative($id: ID!) {\n  initiative(id: $id) { id title description status priority ownerId targetDate projectIds parentId version createdAt updatedAt createdBy projects { id name } }\n}"
   },
@@ -486,6 +498,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "GetWebhookEndpoint",
     "source": "query GetWebhookEndpoint($id: ID!) {\n  webhookEndpoint(id: $id) {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n  }\n}"
+  },
+  {
+    "name": "Goals",
+    "source": "query Goals($projectId: ID) {\n  goals(projectId: $projectId) {\n    id title description status priority ownerId periodStart periodEnd parentId\n    projectIds milestoneIds initiativeIds progress createdAt updatedAt version\n    keyResults { id title current target unit percent }\n  }\n}"
   },
   {
     "name": "ImportProjectConfig",
@@ -914,6 +930,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateExpert",
     "source": "mutation UpdateExpert($input: UpdateExpertInput!) {\n  updateExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+  },
+  {
+    "name": "UpdateGoal",
+    "source": "mutation UpdateGoal($input: UpdateGoalInput!) {\n  updateGoal(input: $input) {\n    id title description status priority ownerId periodStart periodEnd parentId\n    projectIds milestoneIds initiativeIds progress createdAt updatedAt version\n    keyResults { id title current target unit percent }\n  }\n}"
   },
   {
     "name": "UpdateInitiative",

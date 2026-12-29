@@ -2926,6 +2926,91 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Asana 吸纳 P1-9：Goals / OKR 轻量实体 ——
+
+  enum GoalStatus {
+    draft
+    active
+    paused
+    completed
+  }
+
+  enum GoalPriority {
+    high
+    medium
+    low
+  }
+
+  type KeyResult {
+    id: ID!
+    title: String!
+    current: Float!
+    target: Float!
+    unit: String!
+    percent: Int!
+  }
+
+  type Goal {
+    id: ID!
+    title: String!
+    description: String!
+    status: GoalStatus!
+    priority: GoalPriority!
+    ownerId: ID
+    periodStart: String
+    periodEnd: String
+    parentId: ID
+    projectIds: [ID!]!
+    milestoneIds: [ID!]!
+    initiativeIds: [ID!]!
+    keyResults: [KeyResult!]!
+    progress: Int!
+    createdBy: ID!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input KeyResultInput {
+    id: ID
+    title: String!
+    current: Float
+    target: Float!
+    unit: String
+  }
+
+  input CreateGoalInput {
+    title: String!
+    description: String
+    status: GoalStatus
+    priority: GoalPriority
+    ownerId: ID
+    periodStart: String
+    periodEnd: String
+    parentId: ID
+    projectIds: [ID!]
+    milestoneIds: [ID!]
+    initiativeIds: [ID!]
+    keyResults: [KeyResultInput!]
+  }
+
+  input UpdateGoalInput {
+    id: ID!
+    expectedVersion: Int
+    title: String
+    description: String
+    status: GoalStatus
+    priority: GoalPriority
+    ownerId: ID
+    periodStart: String
+    periodEnd: String
+    parentId: ID
+    projectIds: [ID!]
+    milestoneIds: [ID!]
+    initiativeIds: [ID!]
+    keyResults: [KeyResultInput!]
+  }
+
   # —— Asana 吸纳 P1-8：Portfolio / Program 只读组合视图 ——
 
   type PortfolioProjectSummary {
@@ -4368,6 +4453,10 @@ export const typeDefs = /* GraphQL */ `
     workload(from: String, to: String, projectId: ID): WorkloadReport!
     """Portfolio / Program 只读组合视图（按项目可见性与 canViewTask 聚合）。"""
     portfolio(initiativeId: ID, projectIds: [ID!]): PortfolioReport!
+    """Goals / OKR 列表（按项目可见性过滤；可按 projectId 过滤）。"""
+    goals(projectId: ID): [Goal!]!
+    """按 id 读取 Goal（遵守项目可见性）。"""
+    goal(id: ID!): Goal
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""
@@ -4685,6 +4774,12 @@ export const typeDefs = /* GraphQL */ `
     updateWorkloadCapacity(input: UpdateWorkloadCapacityInput!): WorkloadCapacity!
     """从内置项目模板一键创建项目并应用配置（仅 Human 工作区所有者 / 管理员）。"""
     createProjectFromTemplate(input: CreateProjectFromTemplateInput!): CreateProjectFromTemplateResult!
+    """创建 Goal（仅 Human 工作区所有者 / 管理员；审计 goal.created）。"""
+    createGoal(input: CreateGoalInput!): Goal!
+    """更新 Goal（支持 expectedVersion；仅 Human 工作区所有者 / 管理员；审计 goal.updated）。"""
+    updateGoal(input: UpdateGoalInput!): Goal!
+    """删除 Goal（子目标解除父级；仅 Human 工作区所有者 / 管理员；审计 goal.deleted）。"""
+    deleteGoal(id: ID!): Boolean!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

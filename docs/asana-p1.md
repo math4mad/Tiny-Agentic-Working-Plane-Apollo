@@ -9,3 +9,11 @@
 - **GraphQL / MCP**：Query `portfolio(initiativeId, projectIds): PortfolioReport!`（需 `WORKSPACE_READ`）；MCP `Portfolio`。
 - **前端**：Sidebar「组合视图」→ `/portfolio`（`src/routes/PortfolioPage.tsx`）展示汇总 KPI、项目卡片、健康度徽标、进度条、里程碑/工时/最近更新与 Initiative 筛选，项目名可跳转项目页。
 - **测试**：`tests/server/asanaPortfolio.test.ts` 2 项通过（可见性/private 排除/里程碑/工时聚合/Agent 项目范围；Initiative 过滤与不可见拒绝）；`pnpm typecheck` 通过。
+
+## P1-9 Goals / OKR 轻量实体
+
+- **领域模型**：`src/domain/goal.ts` 定义 Goal（title/description/status(draft|active|paused|completed)/priority/owner/周期/父子/projectIds/milestoneIds/initiativeIds）与 KeyResult（title/current/target/unit）；`keyResultPercent` 归一化 0–100，`computeGoalProgress` 优先 KR 平均，否则按关联项目完成率平均。
+- **服务与存储**：`server/goals.ts`（`<dataDir>/goals.json`）：创建/更新（expectedVersion 乐观锁）/删除（子目标解除 parentId）；校验父目标存在与父子循环、周期成对且 start<=end、关联项目存在；删除清理父子引用。
+- **GraphQL / MCP**：Query `goals(projectId?)` / `goal(id)`（按项目可见性过滤，guest 无项目关联目标不可见）；Mutation `createGoal / updateGoal / deleteGoal`（仅 Human 工作区 owner/admin，写入 `goal.created/updated/deleted` 审计）。`Goal.progress` 字段解析器按可见任务计算项目完成率（无 KR 时）。MCP `Goals / GetGoal / CreateGoal / UpdateGoal / DeleteGoal`。
+- **前端**：Sidebar「Goals / OKR」→ `/goals`（`src/routes/GoalsPage.tsx`）：创建目标/周期/关联项目/Key Results、列表进度条、状态推进与删除。
+- **测试**：`tests/server/asanaGoals.test.ts` 2 项通过（KR/目标进度纯函数；创建/更新/版本冲突/父子循环/成员权限/项目过滤/删除/审计）；`pnpm typecheck` 通过。

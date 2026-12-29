@@ -482,6 +482,8 @@ import {
   type ProjectWorkflowSettingsPatch,
 } from '../../src/domain/workflowSettings'
 import { getTaskInsights } from '../insights'
+import { createGoal, deleteGoal, getGoal, listGoals, updateGoal } from '../goals'
+import { computeGoalProgress as computeGoalProgressPure, keyResultPercent } from '../../src/domain/goal'
 import { getPortfolioReport } from '../portfolio'
 import {
   generateProjectUpdateDraft,
@@ -1829,6 +1831,32 @@ export const resolvers = {
       isAgentRunRetryable(record),
     uri: (record: { runId: string; workspaceId?: string | null }, _args: unknown, context: GraphQLContext) =>
       agentRunEntityUri(record.workspaceId ?? context.workspaceId, record.runId),
+  },
+  KeyResult: {
+    percent: (keyResult: { current: number; target: number }) => keyResultPercent(keyResult),
+  },
+  Goal: {
+    progress: async (
+      goal: Parameters<typeof computeGoalProgressPure>[0],
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      if (goal.keyResults.length > 0 || goal.projectIds.length === 0) {
+        return computeGoalProgressPure(goal)
+      }
+      const tasks = (await readTasks()).filter((task) => canViewTask(task, context))
+      const progress = new Map<string, number>()
+      for (const projectId of goal.projectIds) {
+        const list = tasks.filter((task) => task.projectId === projectId)
+        progress.set(
+          projectId,
+          list.length === 0
+            ? 0
+            : Math.round((list.filter((task) => task.status === 'completed').length / list.length) * 100),
+        )
+      }
+      return computeGoalProgressPure(goal, progress)
+    },
   },
   IntakeForm: {
     embedSnippet: (form: {
@@ -3415,6 +3443,38 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    goals: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
+      const goals = await listGoals()
+      return goals.filter((goal) => {
+        if (args.projectId !== undefined && args.projectId !== null && args.projectId.length > 0) {
+          if (!goal.projectIds.includes(args.projectId)) return false
+        }
+        if (goal.projectIds.length === 0) return context.projectAccess?.hasGuestMembership !== true
+        return goal.projectIds.some((projectId) =>
+          hasProjectCapabilityNow(context, projectId, 'view_project'),
+        )
+      })
+    },
+    goal: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
+      const goal = await getGoal(args.id)
+      if (goal === null) return null
+      if (goal.projectIds.length === 0) {
+        return context.projectAccess?.hasGuestMembership === true ? null : goal
+      }
+      return goal.projectIds.some((projectId) =>
+        hasProjectCapabilityNow(context, projectId, 'view_project'),
+      )
+        ? goal
+        : null
     },
     projectTemplates: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
@@ -6358,6 +6418,68 @@ export const resolvers = {
         detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
       })
       return result
+    },
+    createGoal: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createGoal>[0] },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      let goal
+      try {
+        goal = await createGoal(args.input, account.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'goal.created',
+        targetType: 'goal',
+        targetId: goal.id,
+        workspaceId: context.workspaceId,
+        detail: `status=${goal.status}; projects=${goal.projectIds.length}; keyResults=${goal.keyResults.length}`,
+      })
+      return goal
+    },
+    updateGoal: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof updateGoal>[1] & { id: string } },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const { id, expectedVersion, ...patch } = args.input
+      let goal
+      try {
+        goal = await updateGoal(id, patch, { expectedVersion: expectedVersion ?? undefined })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'goal.updated',
+        targetType: 'goal',
+        targetId: goal.id,
+        workspaceId: context.workspaceId,
+        detail: `status=${goal.status}; version=${goal.version}`,
+      })
+      return goal
+    },
+    deleteGoal: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let deleted
+      try {
+        deleted = await deleteGoal(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'goal.deleted',
+        targetType: 'goal',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
     },
     createProjectFromTemplate: async (
       _parent: unknown,
