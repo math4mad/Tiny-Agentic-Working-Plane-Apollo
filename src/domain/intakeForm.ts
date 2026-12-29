@@ -14,6 +14,7 @@ export const INTAKE_FIELD_TYPES = [
   'select',
   'checkbox',
   'number',
+  'file',
 ] as const
 export type IntakeFieldType = (typeof INTAKE_FIELD_TYPES)[number]
 
@@ -23,6 +24,28 @@ export const INTAKE_MAX_SUBMISSION_TITLE_LENGTH = 140
 export const INTAKE_MAX_DESCRIPTION_LENGTH = 2000
 export const INTAKE_MAX_NOTES_LENGTH = 4000
 export const INTAKE_MAX_COMPOSED_NOTES_LENGTH = 10000
+export const INTAKE_MAX_CONFIRMATION_LENGTH = 1000
+export const INTAKE_MAX_SHOW_IF_DEPTH = 5
+export const INTAKE_SHOW_IF_OPERATORS = [
+  'equals',
+  'not_equals',
+  'includes',
+  'is_checked',
+  'is_not_empty',
+] as const
+export type IntakeShowIfOperator = (typeof INTAKE_SHOW_IF_OPERATORS)[number]
+
+export interface IntakeFieldShowIf {
+  fieldKey: string
+  operator: IntakeShowIfOperator
+  value: string | boolean | null
+}
+
+export interface IntakeFormBranding {
+  accentColor: string | null
+  backgroundColor: string | null
+  logoText: string | null
+}
 
 const RESERVED_FIELD_KEYS = new Set(['title', 'notes', 'website', 'fields'])
 
@@ -34,6 +57,8 @@ export interface IntakeFormField {
   placeholder: string | null
   options: string[]
   maxLength: number
+  /** 条件显示（分支逻辑）：仅当条件满足时展示与校验该字段。 */
+  showIf: IntakeFieldShowIf | null
 }
 
 export interface IntakeForm {
@@ -44,6 +69,9 @@ export interface IntakeForm {
   title: string
   description: string
   fields: IntakeFormField[]
+  confirmationMessage: string
+  branding: IntakeFormBranding
+  embedEnabled: boolean
   enabled: boolean
   turnstileRequired: boolean
   createdAt: string
@@ -59,6 +87,9 @@ export interface IntakeFormDraft {
   title: string
   description?: string | null
   fields?: IntakeFormField[] | unknown
+  confirmationMessage?: string | null
+  branding?: IntakeFormBranding | unknown
+  embedEnabled?: boolean | null
   enabled?: boolean | null
   turnstileRequired?: boolean | null
 }
@@ -68,6 +99,9 @@ export interface IntakeFormPatch {
   title?: string | null
   description?: string | null
   fields?: IntakeFormField[] | unknown
+  confirmationMessage?: string | null
+  branding?: IntakeFormBranding | unknown
+  embedEnabled?: boolean | null
   enabled?: boolean | null
   turnstileRequired?: boolean | null
   expectedVersion?: number | null
@@ -78,6 +112,8 @@ export interface PublicIntakeFormData {
   title: string
   description: string
   fields: IntakeFormField[]
+  confirmationMessage: string
+  branding: IntakeFormBranding
   turnstileRequired: boolean
 }
 
@@ -141,6 +177,96 @@ export function normalizeIntakeFormDescription(raw: unknown): string {
   return text
 }
 
+/** 归一化确认文案（≤1000 字符；空则使用默认文案）。 */
+export function normalizeIntakeConfirmationMessage(raw: unknown): string {
+  if (raw === undefined || raw === null) return '提交成功'
+  if (typeof raw !== 'string') throw new Error('确认文案不合法')
+  const text = raw.trim()
+  if (text.length === 0) return '提交成功'
+  if (text.length > INTAKE_MAX_CONFIRMATION_LENGTH) {
+    throw new Error(`确认文案不能超过 ${INTAKE_MAX_CONFIRMATION_LENGTH} 个字符`)
+  }
+  return text
+}
+
+function normalizeBrandingColor(raw: unknown, label: string): string | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'string') throw new Error(`${label}不合法`)
+  const text = raw.trim()
+  if (text.length === 0) return null
+  if (!/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(text)) {
+    throw new Error(`${label}必须为 #RGB 或 #RRGGBB 颜色`)
+  }
+  return text
+}
+
+export function normalizeIntakeBranding(raw: unknown): IntakeFormBranding {
+  if (raw === undefined || raw === null) {
+    return { accentColor: null, backgroundColor: null, logoText: null }
+  }
+  if (!isRecord(raw)) throw new Error('品牌化配置不合法')
+  let logoText: string | null = null
+  if (raw.logoText !== undefined && raw.logoText !== null) {
+    if (typeof raw.logoText !== 'string') throw new Error('Logo 文案不合法')
+    const text = normalizeSingleLine(raw.logoText)
+    if (text.length > 40) throw new Error('Logo 文案不能超过 40 个字符')
+    logoText = text.length > 0 ? text : null
+  }
+  return {
+    accentColor: normalizeBrandingColor(raw.accentColor, '强调色'),
+    backgroundColor: normalizeBrandingColor(raw.backgroundColor, '背景色'),
+    logoText,
+  }
+}
+
+function normalizeShowIf(raw: unknown, fieldKey: string): IntakeFieldShowIf | null {
+  if (raw === undefined || raw === null) return null
+  if (!isRecord(raw)) throw new Error(`表单字段「${fieldKey}」showIf 不合法`)
+  if (typeof raw.fieldKey !== 'string' || raw.fieldKey.trim().length === 0) {
+    throw new Error(`表单字段「${fieldKey}」showIf 缺少 fieldKey`)
+  }
+  const fieldKeyRef = raw.fieldKey.trim()
+  if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(fieldKeyRef)) {
+    throw new Error(`表单字段「${fieldKey}」showIf.fieldKey 不合法`)
+  }
+  if (raw.operator !== undefined && raw.operator !== null && !(INTAKE_SHOW_IF_OPERATORS as readonly string[]).includes(String(raw.operator))) {
+    throw new Error(`表单字段「${fieldKey}」showIf.operator 不合法`)
+  }
+  const operator: IntakeShowIfOperator = (raw.operator ?? 'equals') as IntakeShowIfOperator
+  let value: string | boolean | null = null
+  if (operator === 'is_checked') {
+    value = raw.value !== false
+  } else if (operator !== 'is_not_empty') {
+    if (typeof raw.value === 'boolean') value = raw.value
+    else value = typeof raw.value === 'string' ? raw.value.slice(0, 200) : ''
+  }
+  return { fieldKey: fieldKeyRef, operator, value }
+}
+
+/** 校验 showIf 引用 / 自引用 / 环 / 最大嵌套深度（5 层）。 */
+function validateShowIfGraph(fields: readonly IntakeFormField[]): void {
+  const byKey = new Map(fields.map((field) => [field.key.toLowerCase(), field]))
+  for (const field of fields) {
+    if (field.showIf === null) continue
+    const ref = field.showIf.fieldKey.toLowerCase()
+    if (ref === field.key.toLowerCase()) throw new Error(`表单字段「${field.key}」showIf 不能引用自身`)
+    if (!byKey.has(ref)) throw new Error(`表单字段「${field.key}」showIf 引用了不存在的字段：${field.showIf.fieldKey}`)
+    const seen = new Set<string>()
+    let cursor: IntakeFormField | undefined = field
+    let depth = 0
+    while (cursor !== undefined && cursor.showIf !== null) {
+      const key = cursor.key.toLowerCase()
+      if (seen.has(key)) throw new Error(`表单字段 showIf 存在循环依赖：${field.key}`)
+      seen.add(key)
+      depth += 1
+      if (depth > INTAKE_MAX_SHOW_IF_DEPTH) {
+        throw new Error(`表单字段 showIf 嵌套超过 ${INTAKE_MAX_SHOW_IF_DEPTH} 层上限`)
+      }
+      cursor = byKey.get(cursor.showIf.fieldKey.toLowerCase())
+    }
+  }
+}
+
 /** 归一化项目 id（必填非空）。 */
 export function normalizeIntakeProjectId(raw: unknown): string {
   if (typeof raw !== 'string') throw new Error('所属项目不能为空')
@@ -163,6 +289,8 @@ function defaultMaxLengthForType(type: IntakeFieldType): number {
     case 'number':
       return 40
     case 'checkbox':
+      return 0
+    case 'file':
       return 0
   }
 }
@@ -227,7 +355,7 @@ export function normalizeIntakeFormFields(raw: unknown): IntakeFormField[] {
     }
     const options = type === 'select' ? normalizeSelectOptions(label, item.options) : []
     let maxLength = defaultMaxLengthForType(type)
-    if (type !== 'checkbox' && item.maxLength !== undefined && item.maxLength !== null) {
+    if (type !== 'checkbox' && type !== 'file' && item.maxLength !== undefined && item.maxLength !== null) {
       if (
         typeof item.maxLength !== 'number' ||
         !Number.isFinite(item.maxLength) ||
@@ -238,6 +366,7 @@ export function normalizeIntakeFormFields(raw: unknown): IntakeFormField[] {
       }
       maxLength = Math.trunc(item.maxLength)
     }
+    const showIf = normalizeShowIf(item.showIf, key)
     fields.push({
       key,
       label,
@@ -246,8 +375,10 @@ export function normalizeIntakeFormFields(raw: unknown): IntakeFormField[] {
       placeholder,
       options,
       maxLength,
+      showIf,
     })
   }
+  validateShowIfGraph(fields)
   return fields
 }
 
@@ -266,6 +397,18 @@ export function normalizeIntakeFormStored(raw: unknown): IntakeForm | null {
   } catch {
     return null
   }
+  let confirmationMessage = '提交成功'
+  try {
+    confirmationMessage = normalizeIntakeConfirmationMessage(raw.confirmationMessage)
+  } catch {
+    confirmationMessage = '提交成功'
+  }
+  let branding: IntakeFormBranding = { accentColor: null, backgroundColor: null, logoText: null }
+  try {
+    branding = normalizeIntakeBranding(raw.branding)
+  } catch {
+    branding = { accentColor: null, backgroundColor: null, logoText: null }
+  }
   return {
     id: raw.id,
     workspaceId: raw.workspaceId,
@@ -274,6 +417,9 @@ export function normalizeIntakeFormStored(raw: unknown): IntakeForm | null {
     title: normalizeSingleLine(raw.title),
     description: typeof raw.description === 'string' ? raw.description : '',
     fields,
+    confirmationMessage,
+    branding,
+    embedEnabled: raw.embedEnabled === true,
     enabled: raw.enabled !== false,
     turnstileRequired: raw.turnstileRequired === true,
     createdAt: raw.createdAt,
@@ -310,7 +456,10 @@ export function buildPublicIntakeFormData(form: IntakeForm): PublicIntakeFormDat
       placeholder: field.placeholder,
       options: [...field.options],
       maxLength: field.maxLength,
+      showIf: field.showIf === null ? null : { ...field.showIf },
     })),
+    confirmationMessage: form.confirmationMessage,
+    branding: { ...form.branding },
     turnstileRequired: form.turnstileRequired,
   }
 }
@@ -331,6 +480,28 @@ function fieldValueToString(value: unknown): string | null {
   if (typeof value === 'string') return value
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
   return null
+}
+
+/** 计算条件字段是否显示（供公开表单初始渲染 / 服务端校验共用）。 */
+export function matchesIntakeShowIf(
+  condition: IntakeFieldShowIf,
+  rawFields: Record<string, unknown>,
+): boolean {
+  const raw = rawFields[condition.fieldKey]
+  if (condition.operator === 'is_checked') {
+    const checked = parseCheckboxValue(raw) === true
+    return condition.value === false ? !checked : checked
+  }
+  if (condition.operator === 'is_not_empty') {
+    if (typeof raw === 'boolean') return raw
+    if (typeof raw === 'number') return true
+    return typeof raw === 'string' && raw.trim().length > 0
+  }
+  const actual = raw === undefined || raw === null ? '' : Array.isArray(raw) ? raw.join(',') : String(raw)
+  const expected = condition.value === null || condition.value === undefined ? '' : String(condition.value)
+  if (condition.operator === 'equals') return actual === expected
+  if (condition.operator === 'not_equals') return actual !== expected
+  return actual.toLowerCase().includes(expected.toLowerCase())
 }
 
 /**
@@ -386,7 +557,27 @@ export function validateIntakeSubmission(
   }
   const answers: IntakeSubmissionAnswer[] = []
   for (const field of form.fields) {
+    if (field.showIf !== null && !matchesIntakeShowIf(field.showIf, rawFields)) continue
     const value = rawFields[field.key]
+    if (field.type === 'file') {
+      if (value === undefined || value === null || value === '') {
+        if (field.required) fieldErrors[field.key] = '此项必填'
+        continue
+      }
+      let filename = ''
+      if (typeof value === 'string') filename = value.trim()
+      else if (isRecord(value) && typeof value.filename === 'string') filename = value.filename.trim()
+      if (filename.length === 0) {
+        if (field.required) fieldErrors[field.key] = '此项必填'
+        continue
+      }
+      if (filename.length > 255) {
+        fieldErrors[field.key] = '文件名不能超过 255 个字符'
+        continue
+      }
+      answers.push({ key: field.key, label: field.label, type: field.type, value: filename })
+      continue
+    }
     if (field.type === 'checkbox') {
       const checked = parseCheckboxValue(value)
       if (checked === null) {

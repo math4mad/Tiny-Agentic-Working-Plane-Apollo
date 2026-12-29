@@ -55,6 +55,7 @@ const KIND_LABELS: Record<Notification['kind'], string> = {
   agent_run_failed: 'Agent 失败',
   agent_budget_alert: 'Agent 预算告警',
   intake_form_submitted: '表单提交',
+  project_update_reminder: '项目更新提醒',
 }
 
 function relativeTime(iso: string, locale: string, now: Date): string {

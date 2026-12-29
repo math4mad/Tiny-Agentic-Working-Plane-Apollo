@@ -1,0 +1,11 @@
+query GetProjectUpdateDraft($projectId: ID!) {
+  projectUpdateDraft(projectId: $projectId) {
+    projectId
+    health
+    body
+    highlights
+    generatedAt
+    source
+    stats
+  }
+}

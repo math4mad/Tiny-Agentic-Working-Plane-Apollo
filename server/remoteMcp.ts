@@ -188,6 +188,8 @@ const WORKSPACE_READ_TOOLS = new Set([
   'WorkloadCapacity',
   'ListProjectTemplates',
   'GetProjectTemplate',
+  'GetProjectUpdateDraft',
+  'GetProjectUpdateReminder',
 ])
 const TASK_WRITE_TOOLS = new Set([
   'CreateTask',
@@ -242,6 +244,7 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'ImportProjectConfig',
   'UpdateWorkloadCapacity',
   'CreateProjectFromTemplate',
+  'UpdateProjectUpdateReminder',
   'CreateSkill',
   'UpdateSkill',
   'SetSkillEnabled',

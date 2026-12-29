@@ -1,0 +1,11 @@
+query GetProjectUpdateReminder($projectId: ID!) {
+  projectUpdateReminder(projectId: $projectId) {
+    projectId
+    enabled
+    cron
+    timezone
+    lastReminderKey
+    lastRemindedAt
+    updatedAt
+  }
+}

@@ -28,6 +28,7 @@ function makeForm(overrides: Partial<IntakeForm> = {}): IntakeForm {
         placeholder: 'you@example.com',
         options: [],
         maxLength: 254,
+        showIf: null,
       },
       {
         key: 'severity',
@@ -37,6 +38,7 @@ function makeForm(overrides: Partial<IntakeForm> = {}): IntakeForm {
         placeholder: null,
         options: ['low', 'high'],
         maxLength: 100,
+        showIf: null,
       },
       {
         key: 'details',
@@ -46,6 +48,7 @@ function makeForm(overrides: Partial<IntakeForm> = {}): IntakeForm {
         placeholder: null,
         options: [],
         maxLength: 50,
+        showIf: null,
       },
       {
         key: 'consent',
@@ -55,8 +58,12 @@ function makeForm(overrides: Partial<IntakeForm> = {}): IntakeForm {
         placeholder: null,
         options: [],
         maxLength: 0,
+        showIf: null,
       },
     ],
+    confirmationMessage: '提交成功',
+    branding: { accentColor: null, backgroundColor: null, logoText: null },
+    embedEnabled: false,
     enabled: true,
     turnstileRequired: false,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -92,6 +99,7 @@ describe('Intake form domain', () => {
       type: 'email',
       required: true,
       maxLength: 254,
+      showIf: null,
     })
     expect(fields[1]?.options).toEqual(['low', 'high'])
     expect(fields[2]).toMatchObject({ type: 'checkbox', maxLength: 0 })
@@ -120,6 +128,8 @@ describe('Intake form domain', () => {
       title: 'Bug Intake',
       description: 'Submit a bug report',
       fields: form.fields,
+      confirmationMessage: '提交成功',
+      branding: { accentColor: null, backgroundColor: null, logoText: null },
       turnstileRequired: false,
     })
     const serialized = JSON.stringify(publicData)

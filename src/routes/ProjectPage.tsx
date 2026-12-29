@@ -18,6 +18,8 @@ import { CardStack } from '@/components/CardStack'
 import { TaskDetail } from '@/components/TaskDetail'
 import { COLUMNS, DONE_PREVIEW, KanbanCard, ProgressRing, Stat } from '@/components/project/ProjectBoardParts'
 import { ProjectTabBar } from '@/components/project/ProjectTabBar'
+import { ProjectViewSwitcher } from '@/components/project/ProjectViewSwitcher'
+import { DefaultViewGuide } from '@/components/project/DefaultViewGuide'
 import { ProjectBranchBar } from '@/components/project/ProjectBranchBar'
 import { TaskViewBar } from '@/components/TaskViewBar'
 
@@ -129,6 +131,7 @@ import { STATUS_META } from '@/lib/taskMeta'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { useProjectTabs } from '@/hooks/useProjectTabs'
+import { useProjectDefaultView } from '@/hooks/useProjectDefaultView'
 import { todoActions } from '@/store/todoSlice'
 import { selectAllTasks, selectSync } from '@/store/todoSelectors'
 import {
@@ -168,6 +171,8 @@ export function ProjectPage() {
   const [modules, setModules] = useState<Module[]>([])
   const [cycles, setCycles] = useState<Cycle[]>([])
   const { tabs: visibleTabs, addTab, removeTab, moveTab, reorderTabs } = useProjectTabs(projectId)
+  const { defaultView, guideSeen, setDefaultView, markGuideSeen } = useProjectDefaultView(projectId)
+  const [guideDismissed, setGuideDismissed] = useState(false)
   const viewState = useMemo(
     () =>
       parseTaskViewSearch({ f: search.f, g: search.g, s: search.s, layout: search.layout }),
@@ -282,6 +287,13 @@ export function ProjectPage() {
     }
   }, [search.tab, visibleTabs, addTab])
 
+  // 默认视图页签被隐藏时自动补回，确保无 tab 的链接回落到用户默认视图。
+  useEffect(() => {
+    if (defaultView !== null && !visibleTabs.includes(defaultView)) {
+      addTab(defaultView)
+    }
+  }, [defaultView, visibleTabs, addTab])
+
   const proposalMap = useMemo(
     () => new Map(proposals.map((proposal) => [proposal.id, proposal])),
     [proposals],
@@ -327,7 +339,9 @@ export function ProjectPage() {
       ? 'research'
       : requestedTab !== null && visibleTabs.includes(requestedTab)
         ? requestedTab
-        : (visibleTabs[0] ?? 'overview')
+        : defaultView !== null && visibleTabs.includes(defaultView)
+          ? defaultView
+          : (visibleTabs[0] ?? 'overview')
 
   // 布局与当前 Board / List 页签保持一致：直接切换页签时同步 layout，反之 layout 决定页签。
   const layoutFromTab =
@@ -577,6 +591,7 @@ export function ProjectPage() {
           onRemove={removeVisibleTab}
           onMove={moveTab}
           onReorder={reorderTabs}
+          rightSlot={<ProjectViewSwitcher active={tab} onSelect={(view) => switchTab(view)} />}
         />
 
         {(tab === 'board' || tab === 'list') && (
@@ -901,6 +916,21 @@ export function ProjectPage() {
             </Suspense>
           )
         })()}
+      {search.tab === undefined && defaultView === null && !guideSeen && !guideDismissed && (
+        <DefaultViewGuide
+          onSkip={() => {
+            markGuideSeen()
+            setGuideDismissed(true)
+          }}
+          onConfirm={(view) => {
+            if (!visibleTabs.includes(view)) addTab(view)
+            setDefaultView(view)
+            markGuideSeen()
+            setGuideDismissed(true)
+            switchTab(view)
+          }}
+        />
+      )}
     </div>
   )
 }

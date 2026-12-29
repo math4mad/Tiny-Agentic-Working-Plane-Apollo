@@ -2898,6 +2898,34 @@ export const typeDefs = /* GraphQL */ `
     expectedVersion: Int
   }
 
+  """AI / 确定性聚合生成的项目状态更新草稿（不写入存储，可编辑后发布）。"""
+  type ProjectUpdateDraft {
+    projectId: ID!
+    health: ProjectHealth!
+    body: String!
+    highlights: [String!]!
+    generatedAt: String!
+    source: String!
+    stats: JSON!
+  }
+
+  type ProjectUpdateReminder {
+    projectId: ID!
+    enabled: Boolean!
+    cron: String!
+    timezone: String!
+    lastReminderKey: String
+    lastRemindedAt: String
+    updatedAt: String!
+  }
+
+  input UpdateProjectUpdateReminderInput {
+    projectId: ID!
+    enabled: Boolean
+    cron: String
+    timezone: String
+  }
+
   # —— Asana 吸纳 P0-3：Workload / Capacity 轻量视图 ——
 
   enum WorkloadTone {
@@ -2968,6 +2996,7 @@ export const typeDefs = /* GraphQL */ `
     agent_run_failed
     agent_budget_alert
     intake_form_submitted
+    project_update_reminder
   }
 
   enum NotificationPriority {
@@ -3230,6 +3259,19 @@ export const typeDefs = /* GraphQL */ `
     select
     checkbox
     number
+    file
+  }
+
+  type IntakeFieldShowIf {
+    fieldKey: String!
+    operator: String!
+    value: JSON
+  }
+
+  input IntakeFieldShowIfInput {
+    fieldKey: String!
+    operator: String
+    value: JSON
   }
 
   type IntakeFormField {
@@ -3240,6 +3282,8 @@ export const typeDefs = /* GraphQL */ `
     placeholder: String
     options: [String!]!
     maxLength: Int!
+    """条件显示（分支逻辑）；null 表示始终显示。"""
+    showIf: IntakeFieldShowIf
   }
 
   input IntakeFormFieldInput {
@@ -3250,6 +3294,7 @@ export const typeDefs = /* GraphQL */ `
     placeholder: String
     options: [String!]
     maxLength: Int
+    showIf: IntakeFieldShowIfInput
   }
 
   """外部 Intake Form（包含管理端 token；公开端点 /intake/<token> 不经过 GraphQL 鉴权）。"""
@@ -3262,6 +3307,14 @@ export const typeDefs = /* GraphQL */ `
     title: String!
     description: String!
     fields: [IntakeFormField!]!
+    """提交成功后展示的确认文案。"""
+    confirmationMessage: String!
+    """品牌化配置：强调色 / 背景色 / Logo 文案（仅允许安全颜色与文本）。"""
+    branding: JSON!
+    """是否允许 iframe 嵌入公开表单（控制 CSP frame-ancestors）。"""
+    embedEnabled: Boolean!
+    """嵌入片段（未开启嵌入时为空字符串）。"""
+    embedSnippet: String!
     enabled: Boolean!
     turnstileRequired: Boolean!
     createdAt: String!
@@ -3277,6 +3330,9 @@ export const typeDefs = /* GraphQL */ `
     title: String!
     description: String
     fields: [IntakeFormFieldInput!]
+    confirmationMessage: String
+    branding: JSON
+    embedEnabled: Boolean
     enabled: Boolean
     turnstileRequired: Boolean
   }
@@ -3288,6 +3344,9 @@ export const typeDefs = /* GraphQL */ `
     title: String
     description: String
     fields: [IntakeFormFieldInput!]
+    confirmationMessage: String
+    branding: JSON
+    embedEnabled: Boolean
     enabled: Boolean
     turnstileRequired: Boolean
   }
@@ -4264,6 +4323,10 @@ export const typeDefs = /* GraphQL */ `
     projectCustomField(id: ID!): ProjectCustomField
     """项目的健康更新列表（新 → 旧）。"""
     projectUpdates(projectId: ID!): [ProjectUpdate!]!
+    """生成项目状态更新草稿（确定性聚合可见任务/里程碑/历史更新；不落盘）。"""
+    projectUpdateDraft(projectId: ID!): ProjectUpdateDraft!
+    """读取项目状态更新提醒设置。"""
+    projectUpdateReminder(projectId: ID!): ProjectUpdateReminder!
     """Workload / Capacity 只读报告（按成员聚合；严格遵守任务可见性与项目角色）。"""
     workload(from: String, to: String, projectId: ID): WorkloadReport!
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
@@ -4577,6 +4640,8 @@ export const typeDefs = /* GraphQL */ `
     updateProjectUpdate(input: UpdateProjectUpdateInput!): ProjectUpdate!
     """删除项目健康更新（需 WORKSPACE_WRITE）。"""
     deleteProjectUpdate(id: ID!): Boolean!
+    """更新项目状态更新提醒设置（cron + 时区；写审计 project_update.reminder_updated）。"""
+    updateProjectUpdateReminder(input: UpdateProjectUpdateReminderInput!): ProjectUpdateReminder!
     """更新工作区 Workload 容量配置（默认周工时 + 成员覆盖；写审计 workload.capacity_updated）。"""
     updateWorkloadCapacity(input: UpdateWorkloadCapacityInput!): WorkloadCapacity!
     """从内置项目模板一键创建项目并应用配置（仅 Human 工作区所有者 / 管理员）。"""

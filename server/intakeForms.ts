@@ -9,6 +9,8 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
+  normalizeIntakeBranding,
+  normalizeIntakeConfirmationMessage,
   normalizeIntakeFormDescription,
   normalizeIntakeFormFields,
   normalizeIntakeFormStored,
@@ -98,6 +100,8 @@ export async function createIntakeForm(
   const title = validateIntakeFormTitle(draft.title)
   const description = normalizeIntakeFormDescription(draft.description)
   const fields = normalizeIntakeFormFields(draft.fields)
+  const confirmationMessage = normalizeIntakeConfirmationMessage(draft.confirmationMessage)
+  const branding = normalizeIntakeBranding(draft.branding)
   const { workspaceId } = await workspaceInfo()
   const now = new Date().toISOString()
   const form: IntakeForm = {
@@ -108,6 +112,9 @@ export async function createIntakeForm(
     title,
     description,
     fields,
+    confirmationMessage,
+    branding,
+    embedEnabled: draft.embedEnabled === true,
     enabled: draft.enabled !== false,
     turnstileRequired: draft.turnstileRequired === true,
     createdAt: now,
@@ -158,6 +165,16 @@ export async function updateIntakeForm(
           : current.description,
       fields:
         patch.fields !== undefined ? normalizeIntakeFormFields(patch.fields) : current.fields,
+      confirmationMessage:
+        patch.confirmationMessage !== undefined
+          ? normalizeIntakeConfirmationMessage(patch.confirmationMessage)
+          : current.confirmationMessage,
+      branding:
+        patch.branding !== undefined ? normalizeIntakeBranding(patch.branding) : current.branding,
+      embedEnabled:
+        patch.embedEnabled !== undefined && patch.embedEnabled !== null
+          ? patch.embedEnabled === true
+          : current.embedEnabled,
       enabled: patch.enabled !== undefined && patch.enabled !== null ? patch.enabled === true : current.enabled,
       turnstileRequired:
         patch.turnstileRequired !== undefined && patch.turnstileRequired !== null

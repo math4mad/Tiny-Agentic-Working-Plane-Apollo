@@ -424,6 +424,14 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetProjectTemplate($id: String!) {\n  projectTemplate(id: $id) {\n    template {\n      id\n      name\n      category\n      icon\n      description\n      highlights\n      estimateSystem\n      starterTaskCount\n      savedViewCount\n      skillCount\n      workflowSummary\n    }\n    yaml\n    json\n  }\n}"
   },
   {
+    "name": "GetProjectUpdateDraft",
+    "source": "query GetProjectUpdateDraft($projectId: ID!) {\n  projectUpdateDraft(projectId: $projectId) {\n    projectId\n    health\n    body\n    highlights\n    generatedAt\n    source\n    stats\n  }\n}"
+  },
+  {
+    "name": "GetProjectUpdateReminder",
+    "source": "query GetProjectUpdateReminder($projectId: ID!) {\n  projectUpdateReminder(projectId: $projectId) {\n    projectId\n    enabled\n    cron\n    timezone\n    lastReminderKey\n    lastRemindedAt\n    updatedAt\n  }\n}"
+  },
+  {
     "name": "GetProjectWorkflowSettings",
     "source": "query GetProjectWorkflowSettings($projectId: ID!) {\n  projectWorkflowSettings(projectId: $projectId) {\n    projectId\n    triageEnabled\n    autoCompleteChildrenOnParentDone\n    autoCompleteParentOnAllChildrenDone\n    timeTrackingEnabled\n    statusDisplay { status category label color order }\n    updatedAt\n    version\n  }\n}"
   },
@@ -946,6 +954,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateProjectUpdate",
     "source": "mutation UpdateProjectUpdate($input: UpdateProjectUpdateInput!) {\n  updateProjectUpdate(input: $input) {\n    id\n    projectId\n    health\n    body\n    authorId\n    authorName\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "UpdateProjectUpdateReminder",
+    "source": "mutation UpdateProjectUpdateReminder($input: UpdateProjectUpdateReminderInput!) {\n  updateProjectUpdateReminder(input: $input) {\n    projectId\n    enabled\n    cron\n    timezone\n    lastReminderKey\n    lastRemindedAt\n    updatedAt\n  }\n}"
   },
   {
     "name": "UpdateProjectWorkflowSettings",

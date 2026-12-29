@@ -11,14 +11,18 @@
  *   可选 Cloudflare Turnstile 校验；提交只写审计 / Inbox，不向公开响应泄露内部 id。
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { randomBytes } from 'node:crypto'
+import { Readable } from 'node:stream'
 import {
   INTAKE_MAX_NOTES_LENGTH,
   INTAKE_MAX_SUBMISSION_TITLE_LENGTH,
   buildPublicIntakeFormData,
   isValidIntakeTokenShape,
+  matchesIntakeShowIf,
   validateIntakeSubmission,
   type IntakeForm,
 } from '../src/domain/intakeForm'
+import { saveAttachment } from './attachments'
 import { appendAuditEvent } from './audit'
 import {
   notifyTaskEventSafe,
@@ -121,21 +125,33 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;')
 }
 
-function baseHeaders(turnstileRequired = false): Record<string, string> {
-  const csp = [
+function buildIntakeCsp(
+  turnstileRequired: boolean,
+  nonce: string | null,
+  embedEnabled: boolean,
+): string {
+  const scriptSrc = [
+    ...(nonce !== null ? [`'nonce-${nonce}'`] : []),
+    ...(turnstileRequired ? ['https://challenges.cloudflare.com'] : []),
+  ]
+  return [
     "default-src 'none'",
     "style-src 'unsafe-inline'",
     "form-action 'self'",
     "base-uri 'none'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${embedEnabled ? '*' : "'none'"}`,
+    ...(scriptSrc.length > 0 ? [`script-src ${scriptSrc.join(' ')}`] : []),
     ...(turnstileRequired
       ? [
-          'script-src https://challenges.cloudflare.com',
           'frame-src https://challenges.cloudflare.com',
           'connect-src https://challenges.cloudflare.com',
         ]
       : []),
   ].join('; ')
+}
+
+function baseHeaders(turnstileRequired = false): Record<string, string> {
+  const csp = buildIntakeCsp(turnstileRequired, null, false)
   return {
     'cache-control': 'no-store, max-age=0',
     pragma: 'no-cache',
@@ -174,9 +190,11 @@ function sendHtml(
   html: string,
   turnstileRequired = false,
   extraHeaders: Record<string, string> = {},
+  embedEnabled = false,
 ): void {
   const headers = {
     ...baseHeaders(turnstileRequired),
+    'content-security-policy': buildIntakeCsp(turnstileRequired, null, embedEnabled),
     ...extraHeaders,
     'content-type': 'text/html; charset=utf-8',
   }
@@ -193,7 +211,7 @@ function sendError(
   status: number,
   code: string,
   message: string,
-  options: { html?: boolean; turnstileRequired?: boolean; extraHeaders?: Record<string, string> } = {},
+  options: { html?: boolean; turnstileRequired?: boolean; extraHeaders?: Record<string, string>; embedEnabled?: boolean } = {},
 ): void {
   if (options.html === true) {
     sendHtml(
@@ -203,6 +221,7 @@ function sendError(
       renderMessagePage('无法提交表单', message),
       options.turnstileRequired === true,
       options.extraHeaders,
+      options.embedEnabled === true,
     )
     return
   }
@@ -241,13 +260,21 @@ function turnstileSiteKey(): string | null {
   return key && key.length > 0 ? key : null
 }
 
-function renderFieldInput(field: IntakeForm['fields'][number]): string {
+function renderFieldInput(
+  field: IntakeForm['fields'][number],
+  initialHidden: boolean,
+): string {
   const name = `field_${field.key}`
-  const required = field.required ? ' required' : ''
+  const required = field.required ? ' required data-required="1"' : ''
   const placeholder = field.placeholder !== null ? ` placeholder="${escapeHtml(field.placeholder)}"` : ''
-  const maxLength = field.type !== 'checkbox' ? ` maxlength="${field.maxLength}"` : ''
+  const maxLength = field.type !== 'checkbox' && field.type !== 'file' ? ` maxlength="${field.maxLength}"` : ''
+  const showIfAttrs =
+    field.showIf !== null
+      ? ` data-field="${escapeHtml(field.key)}" data-show-if="${escapeHtml(JSON.stringify(field.showIf))}"${initialHidden ? ' hidden' : ''}`
+      : ` data-field="${escapeHtml(field.key)}"`
+  const label = `<span>${escapeHtml(field.label)}${field.required ? ' *' : ''}</span>`
   if (field.type === 'textarea') {
-    return `<label class="field"><span>${escapeHtml(field.label)}${field.required ? ' *' : ''}</span><textarea name="${escapeHtml(name)}" rows="5"${required}${placeholder}${maxLength}></textarea></label>`
+    return `<label class="field"${showIfAttrs}>${label}<textarea name="${escapeHtml(name)}" rows="5"${required}${placeholder}${maxLength}></textarea></label>`
   }
   if (field.type === 'select') {
     const options = [
@@ -256,20 +283,34 @@ function renderFieldInput(field: IntakeForm['fields'][number]): string {
         (option) => `<option value="${escapeHtml(option)}">${escapeHtml(option)}</option>`,
       ),
     ].join('')
-    return `<label class="field"><span>${escapeHtml(field.label)}${field.required ? ' *' : ''}</span><select name="${escapeHtml(name)}"${required}>${options}</select></label>`
+    return `<label class="field"${showIfAttrs}>${label}<select name="${escapeHtml(name)}"${required}>${options}</select></label>`
   }
   if (field.type === 'checkbox') {
-    return `<label class="field checkbox"><input type="checkbox" name="${escapeHtml(name)}" value="true"${required}><span>${escapeHtml(field.label)}${field.required ? ' *' : ''}</span></label>`
+    return `<label class="field checkbox"${showIfAttrs}><input type="checkbox" name="${escapeHtml(name)}" value="true"${required}><span>${escapeHtml(field.label)}${field.required ? ' *' : ''}</span></label>`
   }
-  const inputType =
-    field.type === 'email' ? 'email' : field.type === 'number' ? 'text' : 'text'
+  if (field.type === 'file') {
+    return `<label class="field"${showIfAttrs}>${label}<input type="file" name="${escapeHtml(name)}"${required}></label>`
+  }
+  const inputType = field.type === 'email' ? 'email' : 'text'
   const inputMode = field.type === 'number' ? ' inputmode="decimal"' : ''
-  return `<label class="field"><span>${escapeHtml(field.label)}${field.required ? ' *' : ''}</span><input type="${inputType}" name="${escapeHtml(name)}"${required}${placeholder}${maxLength}${inputMode}></label>`
+  return `<label class="field"${showIfAttrs}>${label}<input type="${inputType}" name="${escapeHtml(name)}"${required}${placeholder}${maxLength}${inputMode}></label>`
 }
 
-function renderIntakeFormHtml(form: IntakeForm, siteKey: string | null): string {
-  const fieldsHtml = form.fields.map(renderFieldInput).join('\n')
+function renderIntakeFormHtml(form: IntakeForm, siteKey: string | null, nonce: string): string {
+  const fieldsHtml = form.fields
+    .map((field) =>
+      renderFieldInput(
+        field,
+        field.showIf !== null && !matchesIntakeShowIf(field.showIf, {}),
+      ),
+    )
+    .join('\n')
   const description = form.description.length > 0 ? `<p class="desc">${escapeHtml(form.description)}</p>` : ''
+  const logo = form.branding.logoText !== null ? `<div class="logo">${escapeHtml(form.branding.logoText)}</div>` : ''
+  const accent = form.branding.accentColor ?? '#111827'
+  const background = form.branding.backgroundColor ?? '#f6f7f9'
+  const hasFile = form.fields.some((field) => field.type === 'file')
+  const enctype = hasFile ? ' enctype="multipart/form-data"' : ''
   const turnstileScript = form.turnstileRequired
     ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
     : ''
@@ -278,6 +319,63 @@ function renderIntakeFormHtml(form: IntakeForm, siteKey: string | null): string 
       ? `<div class="cf-turnstile" data-sitekey="${escapeHtml(siteKey)}"></div>`
       : '<p class="hint">Turnstile 尚未配置，暂时无法提交。</p>'
     : ''
+  const branchScript = `<script nonce="${escapeHtml(nonce)}">
+(function () {
+  var form = document.querySelector('form');
+  if (!form) return;
+  function checkboxValue(el) {
+    if (!el) return false;
+    if (el.type === 'checkbox') return el.checked;
+    var v = String(el.value || '').trim().toLowerCase();
+    return v === 'true' || v === '1' || v === 'on' || v === 'yes';
+  }
+  function valueOf(key) {
+    var el = form.elements['field_' + key];
+    if (!el) return '';
+    if (el.type === 'checkbox') return el.checked;
+    if (el.type === 'file') return el.files && el.files.length > 0 ? el.files[0].name : '';
+    return el.value || '';
+  }
+  function matches(cond) {
+    var raw = valueOf(cond.fieldKey);
+    if (cond.operator === 'is_checked') {
+      var c = raw === true;
+      return cond.value === false ? !c : c;
+    }
+    if (cond.operator === 'is_not_empty') {
+      return raw === true || String(raw).trim().length > 0;
+    }
+    var actual = raw === null || raw === undefined ? '' : String(raw);
+    var expected = cond.value === null || cond.value === undefined ? '' : String(cond.value);
+    if (cond.operator === 'equals') return actual === expected;
+    if (cond.operator === 'not_equals') return actual !== expected;
+    if (cond.operator === 'includes') return actual.toLowerCase().indexOf(expected.toLowerCase()) >= 0;
+    return true;
+  }
+  function update() {
+    var blocks = form.querySelectorAll('[data-show-if]');
+    for (var i = 0; i < blocks.length; i++) {
+      var el = blocks[i];
+      var cond;
+      try { cond = JSON.parse(el.getAttribute('data-show-if')); } catch (e) { continue; }
+      var show = matches(cond);
+      el.hidden = !show;
+      var inputs = el.querySelectorAll('input,select,textarea');
+      for (var j = 0; j < inputs.length; j++) {
+        var input = inputs[j];
+        if (show) {
+          if (input.getAttribute('data-required') === '1') input.required = true;
+        } else {
+          input.required = false;
+        }
+      }
+    }
+  }
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  update();
+})();
+</script>`
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -287,26 +385,29 @@ function renderIntakeFormHtml(form: IntakeForm, siteKey: string | null): string 
 <title>${escapeHtml(form.title)}</title>
 ${turnstileScript}
 <style>
-:root { color-scheme: light dark; }
-body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f6f7f9; color: #111827; }
+:root { color-scheme: light; --accent: ${accent}; --bg: ${background}; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: #111827; }
 main { max-width: 640px; margin: 48px auto; padding: 32px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; }
+.logo { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 8px; text-transform: uppercase; }
 h1 { font-size: 22px; margin: 0 0 8px; }
 .desc { color: #4b5563; line-height: 1.6; white-space: pre-wrap; }
 form { display: grid; gap: 16px; margin-top: 24px; }
 .field { display: grid; gap: 6px; font-size: 14px; }
+.field[hidden] { display: none; }
 .field.checkbox { grid-template-columns: auto 1fr; align-items: center; }
 label span { font-weight: 600; }
-input[type="text"], input[type="email"], textarea, select { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; }
+input[type="text"], input[type="email"], input[type="file"], textarea, select { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; }
 textarea { resize: vertical; }
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
-button { padding: 10px 16px; border: 0; border-radius: 8px; background: #111827; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button { padding: 10px 16px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .hint { color: #b45309; font-size: 13px; }
 </style>
 </head>
 <body><main>
+${logo}
 <h1>${escapeHtml(form.title)}</h1>
 ${description}
-<form method="POST" action="/intake/${encodeURIComponent(form.token)}">
+<form method="POST" action="/intake/${encodeURIComponent(form.token)}"${enctype}>
 <label class="field"><span>标题 *</span><input type="text" name="title" required maxlength="${INTAKE_MAX_SUBMISSION_TITLE_LENGTH}"></label>
 ${fieldsHtml}
 <label class="field"><span>备注</span><textarea name="notes" rows="4" maxlength="${INTAKE_MAX_NOTES_LENGTH}"></textarea></label>
@@ -314,7 +415,9 @@ ${fieldsHtml}
 ${turnstileWidget}
 <button type="submit">提交</button>
 </form>
-</main></body>
+</main>
+${branchScript}
+</body>
 </html>`
 }
 
@@ -334,18 +437,6 @@ function isFormPost(req: IncomingMessage): boolean {
 }
 
 class BodyTooLargeError extends Error {}
-
-async function readBodyLimited(req: IncomingMessage, maxBytes: number): Promise<string> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
-    size += buffer.length
-    if (size > maxBytes) throw new BodyTooLargeError('提交内容过大')
-    chunks.push(buffer)
-  }
-  return Buffer.concat(chunks).toString('utf8')
-}
 
 function parseUrlEncodedSubmission(text: string): Record<string, unknown> {
   const params = new URLSearchParams(text)
@@ -371,6 +462,126 @@ function parseJsonSubmission(text: string): Record<string, unknown> {
     throw new Error('提交格式不合法')
   }
   return parsed as Record<string, unknown>
+}
+
+export interface IntakeUploadFile {
+  filename: string
+  mimeType: string
+  buffer: Buffer
+}
+
+function isMultipartPost(req: IncomingMessage): boolean {
+  const contentType = req.headers['content-type']
+  const raw = Array.isArray(contentType) ? contentType.join(',') : (contentType ?? '')
+  return raw.toLowerCase().includes('multipart/form-data')
+}
+
+async function readBufferLimited(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
+    size += buffer.length
+    if (size > maxBytes) throw new BodyTooLargeError('提交内容过大')
+    chunks.push(buffer)
+  }
+  return Buffer.concat(chunks)
+}
+
+/** 解析 multipart/form-data 提交（仅内存中解析；附件随后经 saveAttachment 落盘）。 */
+export function parseMultipartSubmission(
+  buffer: Buffer,
+  contentType: string,
+): { input: Record<string, unknown>; files: Map<string, IntakeUploadFile> } {
+  const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType)
+  const boundary = (match?.[1] ?? match?.[2] ?? '').trim()
+  if (boundary.length === 0) throw new Error('multipart boundary 缺失')
+  const delimiter = Buffer.from(`--${boundary}`)
+  const fields: Record<string, string> = {}
+  const files = new Map<string, IntakeUploadFile>()
+  let title = ''
+  let notes = ''
+  let website = ''
+  let turnstileToken = ''
+  let cursor = buffer.indexOf(delimiter)
+  while (cursor >= 0) {
+    let partStart = cursor + delimiter.length
+    if (buffer.slice(partStart, partStart + 2).toString('utf8') === '--') break
+    if (buffer.slice(partStart, partStart + 2).toString('utf8') === '\r\n') partStart += 2
+    const next = buffer.indexOf(delimiter, partStart)
+    if (next < 0) break
+    let part = buffer.slice(partStart, next)
+    if (part.length >= 2 && part[part.length - 2] === 13 && part[part.length - 1] === 10) {
+      part = part.slice(0, part.length - 2)
+    }
+    const headerEnd = part.indexOf('\r\n\r\n')
+    if (headerEnd >= 0) {
+      const headerText = part.slice(0, headerEnd).toString('utf8')
+      const body = part.slice(headerEnd + 4)
+      let name = ''
+      let filename: string | null = null
+      let mimeType = 'application/octet-stream'
+      for (const line of headerText.split('\r\n')) {
+        const lower = line.toLowerCase()
+        if (lower.startsWith('content-disposition:')) {
+          const nameMatch = /name="([^"]*)"/i.exec(line)
+          if (nameMatch) name = nameMatch[1]
+          const fileMatch = /filename="([^"]*)"/i.exec(line)
+          if (fileMatch) filename = fileMatch[1]
+        } else if (lower.startsWith('content-type:')) {
+          mimeType = line.slice(line.indexOf(':') + 1).trim() || mimeType
+        }
+      }
+      if (name === 'title') title = body.toString('utf8')
+      else if (name === 'notes') notes = body.toString('utf8')
+      else if (name === 'website') website = body.toString('utf8')
+      else if (name === 'cf-turnstile-response') turnstileToken = body.toString('utf8')
+      else if (name.startsWith('field_')) {
+        const key = name.slice('field_'.length)
+        if (filename !== null) {
+          files.set(key, { filename, mimeType, buffer: Buffer.from(body) })
+          fields[key] = filename
+        } else {
+          fields[key] = body.toString('utf8')
+        }
+      }
+    }
+    cursor = next
+  }
+  return { input: { title, notes, fields, website, turnstileToken }, files }
+}
+
+/** 从 JSON 提交中提取 `{ filename, mimeType, dataBase64 }` 形式的附件字段。 */
+function extractJsonFileInputs(
+  input: Record<string, unknown>,
+  form: IntakeForm,
+): { input: Record<string, unknown>; files: Map<string, IntakeUploadFile> } {
+  const files = new Map<string, IntakeUploadFile>()
+  const rawFields = input.fields
+  if (typeof rawFields !== 'object' || rawFields === null || Array.isArray(rawFields)) {
+    return { input, files }
+  }
+  const fields = { ...(rawFields as Record<string, unknown>) }
+  let changed = false
+  for (const field of form.fields) {
+    if (field.type !== 'file') continue
+    const value = fields[field.key]
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>
+      if (typeof record.filename === 'string' && typeof record.dataBase64 === 'string') {
+        const buffer = Buffer.from(record.dataBase64, 'base64')
+        const filename = record.filename.trim() || 'attachment'
+        files.set(field.key, {
+          filename,
+          mimeType: typeof record.mimeType === 'string' ? record.mimeType : 'application/octet-stream',
+          buffer,
+        })
+        fields[field.key] = filename
+        changed = true
+      }
+    }
+  }
+  return { input: changed ? { ...input, fields } : input, files }
 }
 
 async function verifyTurnstileToken(
@@ -435,10 +646,30 @@ async function createTaskFromSubmission(
   form: IntakeForm,
   title: string,
   notes: string,
+  uploads: Array<{ key: string; file: IntakeUploadFile }> = [],
 ): Promise<{ taskId: string; triageState: string } | null> {
+  let finalNotes = notes
+  let attachmentCount = 0
+  if (uploads.length > 0) {
+    const saved = []
+    for (const upload of uploads) {
+      const attachment = await saveAttachment(
+        form.projectId,
+        {
+          filename: upload.file.filename,
+          mimetype: upload.file.mimeType,
+          createReadStream: () => Readable.from(upload.file.buffer),
+        },
+        `public-intake:${form.id}`,
+      )
+      saved.push(attachment)
+      attachmentCount += 1
+    }
+    finalNotes = `${notes}\n\n### 附件\n${saved.map((item) => `- ${item.markdown}`).join('\n')}`
+  }
   let matchedRuleIds: string[] = []
   const task = await createTask(
-    { title, notes, projectId: form.projectId, origin: 'form' },
+    { title, notes: finalNotes, projectId: form.projectId, origin: 'form' },
     null,
     {
       origin: 'form',
@@ -455,7 +686,7 @@ async function createTaskFromSubmission(
     targetType: 'intake_form',
     targetId: form.id,
     workspaceId,
-    detail: `taskId=${task.id}; projectId=${form.projectId}; origin=form; triageState=${task.triageState}; matchedRules=${matchedRuleIds.join(',')}`,
+    detail: `taskId=${task.id}; projectId=${form.projectId}; origin=form; triageState=${task.triageState}; matchedRules=${matchedRuleIds.join(',')}; attachments=${attachmentCount}`,
   })
   if (matchedRuleIds.length > 0) {
     await appendAuditEvent({
@@ -517,7 +748,7 @@ export async function handleIntakeRequest(
   const rate = checkIntakeRateLimit(`intake:${token}:${clientKeyOf(req)}`)
   if (!rate.allowed) {
     sendError(req, res, 429, 'rate_limited', '请求过于频繁，请稍后重试', {
-      html: req.method === 'POST' && isFormPost(req),
+      html: req.method === 'POST' && (isFormPost(req) || isMultipartPost(req)),
       extraHeaders: { 'retry-after': String(rate.retryAfterSeconds) },
     })
     return
@@ -525,7 +756,7 @@ export async function handleIntakeRequest(
   const target = await findActiveIntakeTarget(token)
   if (target === null) {
     sendError(req, res, 404, 'not_found', '表单不存在', {
-      html: req.method === 'POST' && isFormPost(req),
+      html: req.method === 'POST' && (isFormPost(req) || isMultipartPost(req)),
     })
     return
   }
@@ -535,38 +766,69 @@ export async function handleIntakeRequest(
     if (wantsJson(req, url)) {
       sendJson(req, res, 200, publicFormPayload(form), form.turnstileRequired)
     } else {
-      sendHtml(req, res, 200, renderIntakeFormHtml(form, turnstileSiteKey()), form.turnstileRequired)
+      const nonce = randomBytes(16).toString('base64')
+      const html = renderIntakeFormHtml(form, turnstileSiteKey(), nonce)
+      const csp = buildIntakeCsp(form.turnstileRequired, nonce, form.embedEnabled)
+      sendHtml(
+        req,
+        res,
+        200,
+        html,
+        form.turnstileRequired,
+        { 'content-security-policy': csp },
+        form.embedEnabled,
+      )
     }
     return
   }
 
   // POST submission
   const formPost = isFormPost(req)
-  const htmlErrors = formPost
-  let text: string
+  const multipartPost = isMultipartPost(req)
+  const htmlErrors = formPost || multipartPost
+  const contentType = String(req.headers['content-type'] ?? '')
+  const bodyLimit = multipartPost
+    ? Math.max(intakeMaxBodyBytes(), 4 * 1024 * 1024)
+    : intakeMaxBodyBytes()
+  let rawBody: Buffer
   try {
-    text = await readBodyLimited(req, intakeMaxBodyBytes())
+    rawBody = await readBufferLimited(req, bodyLimit)
   } catch (cause) {
     if (cause instanceof BodyTooLargeError) {
       sendError(req, res, 413, 'payload_too_large', '提交内容过大', {
         html: htmlErrors,
         turnstileRequired: form.turnstileRequired,
+        embedEnabled: form.embedEnabled,
       })
       return
     }
     sendError(req, res, 400, 'invalid_submission', '提交格式不合法', {
       html: htmlErrors,
       turnstileRequired: form.turnstileRequired,
+      embedEnabled: form.embedEnabled,
     })
     return
   }
   let input: Record<string, unknown>
+  let files = new Map<string, IntakeUploadFile>()
   try {
-    input = formPost ? parseUrlEncodedSubmission(text) : parseJsonSubmission(text)
+    if (multipartPost) {
+      const parsed = parseMultipartSubmission(rawBody, contentType)
+      input = parsed.input
+      files = parsed.files
+    } else if (formPost) {
+      input = parseUrlEncodedSubmission(rawBody.toString('utf8'))
+    } else {
+      input = parseJsonSubmission(rawBody.toString('utf8'))
+      const extracted = extractJsonFileInputs(input, form)
+      input = extracted.input
+      files = extracted.files
+    }
   } catch {
     sendError(req, res, 400, 'invalid_submission', '提交格式不合法', {
       html: htmlErrors,
       turnstileRequired: form.turnstileRequired,
+      embedEnabled: form.embedEnabled,
     })
     return
   }
@@ -578,7 +840,7 @@ export async function handleIntakeRequest(
       400,
       validation.error,
       validation.message,
-      { html: htmlErrors, turnstileRequired: form.turnstileRequired },
+      { html: htmlErrors, turnstileRequired: form.turnstileRequired, embedEnabled: form.embedEnabled },
     )
     return
   }
@@ -595,6 +857,7 @@ export async function handleIntakeRequest(
       sendError(req, res, 503, 'turnstile_unavailable', 'Turnstile 尚未配置', {
         html: htmlErrors,
         turnstileRequired: form.turnstileRequired,
+        embedEnabled: form.embedEnabled,
       })
       return
     }
@@ -602,31 +865,57 @@ export async function handleIntakeRequest(
       sendError(req, res, 400, 'turnstile_failed', '人机验证失败，请重试', {
         html: htmlErrors,
         turnstileRequired: form.turnstileRequired,
+        embedEnabled: form.embedEnabled,
       })
       return
     }
   }
 
-  const result = await runWithWorkspace(runtimeOf(record), async () => {
-    // 重新读取确认 token 没有在提交过程中被轮换 / 禁用 / 删除。
-    const current = await getIntakeFormByToken(token)
-    if (current === null || !current.enabled) return null
-    return createTaskFromSubmission(current, validation.value.title, validation.value.notes)
-  })
+  const uploads: Array<{ key: string; file: IntakeUploadFile }> = []
+  for (const answer of validation.value.answers) {
+    if (answer.type !== 'file') continue
+    const file = files.get(answer.key)
+    if (file !== undefined) uploads.push({ key: answer.key, file })
+  }
+  let result
+  try {
+    result = await runWithWorkspace(runtimeOf(record), async () => {
+      // 重新读取确认 token 没有在提交过程中被轮换 / 禁用 / 删除。
+      const current = await getIntakeFormByToken(token)
+      if (current === null || !current.enabled) return null
+      return createTaskFromSubmission(
+        current,
+        validation.value.title,
+        validation.value.notes,
+        uploads,
+      )
+    })
+  } catch (cause) {
+    sendError(req, res, 400, 'attachment_failed', cause instanceof Error ? cause.message : '附件处理失败', {
+      html: htmlErrors,
+      turnstileRequired: form.turnstileRequired,
+      embedEnabled: form.embedEnabled,
+    })
+    return
+  }
   if (result === null) {
     sendError(req, res, 404, 'not_found', '表单不存在', {
       html: htmlErrors,
       turnstileRequired: form.turnstileRequired,
+      embedEnabled: form.embedEnabled,
     })
     return
   }
   if (htmlErrors) {
+    const csp = buildIntakeCsp(form.turnstileRequired, null, form.embedEnabled)
     sendHtml(
       req,
       res,
       200,
-      renderMessagePage('提交成功', '你的提交已收到，我们会尽快处理。'),
+      renderMessagePage('提交成功', form.confirmationMessage),
       form.turnstileRequired,
+      { 'content-security-policy': csp },
+      form.embedEnabled,
     )
     return
   }
@@ -634,7 +923,7 @@ export async function handleIntakeRequest(
     req,
     res,
     200,
-    { ok: true, message: '提交成功' },
+    { ok: true, message: form.confirmationMessage },
     form.turnstileRequired,
   )
 }

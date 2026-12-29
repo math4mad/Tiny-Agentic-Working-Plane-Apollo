@@ -28,6 +28,7 @@ import {
   setGauge,
 } from './metrics'
 import { tickAutomations } from './automations'
+import { tickProjectUpdateReminders } from './projectUpdateDraft'
 import { tickWebhookRetries } from './webhooks'
 import { getModelConfigSummary, initModelConfig } from './agent/modelConfig'
 import {
@@ -713,6 +714,12 @@ if (automationIntervalMs > 0) {
           if (result.triggered.length > 0 || result.errors.length > 0) {
             console.log(
               `[automation] workspace=${record.id} triggered=${result.triggered.length} errors=${result.errors.length}`,
+            )
+          }
+          const reminders = await tickProjectUpdateReminders()
+          if (reminders.triggered.length > 0) {
+            console.log(
+              `[project-update-reminder] workspace=${record.id} triggered=${reminders.triggered.length}`,
             )
           }
         })

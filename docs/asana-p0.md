@@ -31,3 +31,27 @@
 - **GraphQL / MCP**：Query `projectTemplates`、`projectTemplate(id)`；Mutation `createProjectFromTemplate`。MCP `ListProjectTemplates`、`GetProjectTemplate`（WORKSPACE_READ）与 `CreateProjectFromTemplate`（Human-only）。
 - **前端**：Sidebar「项目模板库」→ `/templates`（`src/routes/ProjectTemplatesPage.tsx`），模板卡片、亮点、YAML 配置预览、项目名/Area/说明输入与一键创建后跳转新项目。
 - **测试**：`tests/server/asanaProjectTemplates.test.ts` 2 项通过（5 个模板包合法性；列表/预览/权限/一键创建后 starter tasks、Saved Views、Skill、workflow、guidance 与审计验证）。
+
+## P0-5 Status Update AI 草稿与提醒
+
+- **草稿生成**：`src/domain/projectUpdateDraft.ts` 的 `buildProjectUpdateDraft` 以当前主体可见任务（服务端先经 `canViewTask` 过滤）、里程碑与历史更新做确定性聚合，输出 health（超载逾期 / 阻塞 → `off_track`，有逾期 / 阻塞 / 待评审 → `at_risk`，否则 `on_track`）、Markdown 正文（概览 / 近期完成 / 待评审 / 风险与阻塞 / 进行中 / 待办）与 highlights；不调用外部模型，作为安全降级草稿，可编辑后发布。
+- **提醒节奏**：`<dataDir>/project-update-reminders.json` 按项目保存 `enabled / cron / timezone / lastReminderKey`；cron 与时区复用 automation 校验（`isValidCronExpression` / `isValidTimezone`）；后台 automation tick 中调用 `tickProjectUpdateReminders` 发送 Inbox `project_update_reminder` 通知（工作区 owner/admin）并写审计 `project_update.reminder_triggered`，同一分钟只触发一次。
+- **GraphQL / MCP**：Query `projectUpdateDraft(projectId)`、`projectUpdateReminder(projectId)`；Mutation `updateProjectUpdateReminder`（`WORKSPACE_WRITE` + 项目可见，审计 `project_update.reminder_updated`）。MCP `GetProjectUpdateDraft`、`GetProjectUpdateReminder`、`UpdateProjectUpdateReminder`。
+- **前端**：项目 Overview 的「项目健康更新」区新增「生成草稿」按钮（填入健康度与正文并展示 highlights）及提醒设置行（启用、cron、时区、保存）。
+- **测试**：`tests/server/asanaStatusUpdate.test.ts` 2 项通过（草稿构建 / 健康度推断 / 提醒校验；可见性过滤、提醒保存、tick 通知幂等与审计）；`pnpm typecheck` 通过。
+
+## P0-6 Forms 增强
+
+- **条件字段（showIf）**：`IntakeFieldShowIf { fieldKey, operator(equals/not_equals/includes/is_checked/is_not_empty), value }`；领域层校验引用字段存在、禁止自引用与环、嵌套 ≤ 5 层；公开 HTML 渲染 `data-show-if` 并通过 CSP nonce 允许的内联脚本动态显示/隐藏（同时切换 required 与隐藏），服务端校验对隐藏字段跳过必填且不写入答案。
+- **确认文案 / 品牌化 / 嵌入**：`IntakeForm` 新增 `confirmationMessage`、`branding { accentColor, backgroundColor, logoText }`（颜色仅接受 `#RGB/#RRGGBB`，文本 ≤ 40 字）与 `embedEnabled`；Form GraphQL 返回 `embedSnippet`（未开启为空），开启时公开页 CSP `frame-ancestors *`，关闭时恢复 `'none'`；公开 JSON 返回 confirmation/branding/showIf（仍不含内部 id/token/统计）。
+- **附件上传**：字段类型新增 `file`；公开端点支持 `multipart/form-data`（表单文件上传，HTML 表单自动 `enctype`）与 JSON `{ filename, mimeType, dataBase64 }`；附件经 `saveAttachment` 落盘并归属项目，任务备注自动追加附件 Markdown 链接，审计 detail 记录附件数量；multipart 文件上限 4MB（其余保持原有体积限制）。
+- **管理端**：`src/components/project/IntakeFormsManager.tsx` 集成到项目「表单」页签：列出外部表单、公开链接与嵌入片段、提交计数；新建 / 编辑标题、说明、确认文案、品牌化、嵌入/启用开关与字段（含 showIf 与 file 字段）；轮换 token 与删除。
+- **测试**：`tests/server/asanaIntakeForms.test.ts` 2 项通过（showIf 图校验 / 品牌化 / 条件必填；GraphQL round-trip、CSP/品牌化/嵌入渲染、JSON base64 与 multipart 附件、嵌入关闭恢复 CSP）；既有 intake/domain 测试通过。
+
+## P0-7 统一 View Switcher 与项目页签收敛
+
+- **页签分组**：`src/domain/projectTabs.ts` 新增 `PROJECT_TAB_GROUPS`（工作 / 协作与知识 / 自动化 / 治理），25 个页签各归属唯一分组；`ProjectTabBar` 的「添加视图」选择器按分组展示，并新增「更多」二级导航下拉按分组列出当前项目已有页签快速切换；原有页签拖拽、增删与 URL `?tab=` 完全兼容。
+- **默认主视图收敛**：`DEFAULT_PROJECT_TABS` 收敛为新项目的 5 个主视图（overview / list / board / calendar / timeline）；其余知识、协作与治理页签通过「+ / 更多」按需添加；旧项目已保存的页签配置不丢失（既有迁移逻辑保留）。
+- **通用 View Switcher**：`ProjectViewSwitcher` 在项目页签栏右侧提供列表 / 看板 / 日历 / 时间线统一切换（切换复用现有 `switchTab` 与 `?tab=` / `?layout=` 状态）。
+- **默认视图与首次引导**：`useProjectDefaultView`（localStorage 按项目保存默认视图与引导已读）、`DefaultViewGuide` 首次无 `?tab=` 进入项目时弹出四选一引导（列表 / 看板 / 日历 / 时间线 + 继续 / 暂不选择）；未传 `?tab=` 的链接回落到用户默认视图，默认视图页签被隐藏时自动补回。
+- **测试**：`tests/domain/asanaProjectTabs.test.ts` 校验分组覆盖唯一性、5 个默认主视图与 View Switcher/default view 归一化；`pnpm typecheck` 通过。

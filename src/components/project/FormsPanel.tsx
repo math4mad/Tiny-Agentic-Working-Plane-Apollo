@@ -30,6 +30,7 @@ import { cn } from '@/lib/utils'
 import { useAppSelector } from '@/store/hooks'
 import { selectAllTasks } from '@/store/todoSelectors'
 import { TaskFormDialog } from './TaskFormDialog'
+import { IntakeFormsManager } from './IntakeFormsManager'
 
 const RECENT_TEMPLATES_KEY = 'working-plane.forms.recent-templates.v1'
 
@@ -281,6 +282,8 @@ export function FormsPanel({ projectId, onOpenTask }: FormsPanelProps) {
             </ul>
           )}
         </div>
+
+        <IntakeFormsManager projectId={projectId} />
       </div>
 
       {dialog?.kind === 'create' && (

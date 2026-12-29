@@ -483,6 +483,11 @@ import {
 } from '../../src/domain/workflowSettings'
 import { getTaskInsights } from '../insights'
 import {
+  generateProjectUpdateDraft,
+  getProjectUpdateReminder,
+  updateProjectUpdateReminder,
+} from '../projectUpdateDraft'
+import {
   createProjectFromTemplate,
   getProjectTemplatePreview,
   listProjectTemplates,
@@ -1824,6 +1829,19 @@ export const resolvers = {
     uri: (record: { runId: string; workspaceId?: string | null }, _args: unknown, context: GraphQLContext) =>
       agentRunEntityUri(record.workspaceId ?? context.workspaceId, record.runId),
   },
+  IntakeForm: {
+    embedSnippet: (form: {
+      token: string
+      title: string
+      embedEnabled: boolean
+    }) => {
+      if (!form.embedEnabled) return ''
+      const base = resolvePublicUrl() ?? ''
+      const src = `${base}/intake/${encodeURIComponent(form.token)}`
+      const title = form.title.replace(/"/g, '&quot;')
+      return `<iframe src="${src}" width="100%" height="720" style="border:1px solid #e5e7eb;border-radius:12px" title="${title}"></iframe>`
+    },
+  },
   WorkspaceInfo: {
     uri: (info: { workspaceId: string }) => workspaceUri(info.workspaceId),
     publicUrl: () => resolvePublicUrl(),
@@ -2622,6 +2640,25 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_READ')
       await requireVisibleProject(args.projectId, context)
       return listProjectUpdates(args.projectId)
+    },
+    projectUpdateDraft: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
+      await requireVisibleProject(args.projectId, context)
+      return generateProjectUpdateDraft(context, args.projectId)
+    },
+    projectUpdateReminder: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      return getProjectUpdateReminder(args.projectId)
     },
     agentRoles: (
       _parent: unknown,
@@ -7361,6 +7398,36 @@ export const resolvers = {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
     },
+    updateProjectUpdateReminder: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          enabled?: boolean | null
+          cron?: string | null
+          timezone?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireVisibleProject(args.input.projectId, context)
+      const { projectId, ...patch } = args.input
+      try {
+        const setting = await updateProjectUpdateReminder(projectId, patch)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'project_update.reminder_updated',
+          targetType: 'project',
+          targetId: projectId,
+          workspaceId: context.workspaceId,
+          detail: `enabled=${setting.enabled}; cron=${setting.cron}; timezone=${setting.timezone}`,
+        })
+        return setting
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
     updateWorkloadCapacity: async (
       _parent: unknown,
       args: {
@@ -8510,6 +8577,9 @@ export const resolvers = {
           title: string
           description?: string | null
           fields?: unknown
+          confirmationMessage?: string | null
+          branding?: unknown
+          embedEnabled?: boolean | null
           enabled?: boolean | null
           turnstileRequired?: boolean | null
         }
@@ -8525,6 +8595,9 @@ export const resolvers = {
             title: args.input.title,
             description: args.input.description ?? null,
             fields: args.input.fields,
+            confirmationMessage: args.input.confirmationMessage ?? null,
+            branding: args.input.branding ?? null,
+            embedEnabled: args.input.embedEnabled ?? null,
             enabled: args.input.enabled ?? null,
             turnstileRequired: args.input.turnstileRequired ?? null,
           },
@@ -8553,6 +8626,9 @@ export const resolvers = {
           title?: string | null
           description?: string | null
           fields?: unknown
+          confirmationMessage?: string | null
+          branding?: unknown
+          embedEnabled?: boolean | null
           enabled?: boolean | null
           turnstileRequired?: boolean | null
         }

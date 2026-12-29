@@ -4,7 +4,7 @@
  * - ProjectUpdatesSection：项目健康更新（On track / At risk / Off track + Markdown）。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarDays, Flag, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { CalendarDays, Flag, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import {
   createMilestone,
   createProjectUpdate,
@@ -14,6 +14,11 @@ import {
   fetchProjectUpdates,
   updateMilestone,
 } from '@/api/milestones'
+import {
+  fetchProjectUpdateDraft,
+  fetchProjectUpdateReminder,
+  updateProjectUpdateReminder,
+} from '@/api/projectUpdateDraft'
 import { MarkdownView } from '@/components/MarkdownView'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
@@ -317,6 +322,11 @@ export function ProjectUpdatesSection({ projectId }: { projectId: string }) {
   const [health, setHealth] = useState<ProjectHealth>('on_track')
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
+  const [highlights, setHighlights] = useState<string[]>([])
+  const [reminderEnabled, setReminderEnabled] = useState(false)
+  const [reminderCron, setReminderCron] = useState('0 9 * * 1-5')
+  const [reminderTimezone, setReminderTimezone] = useState('UTC')
+  const [savingReminder, setSavingReminder] = useState(false)
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true)
@@ -334,6 +344,51 @@ export function ProjectUpdatesSection({ projectId }: { projectId: string }) {
     void load()
   }, [load])
 
+  useEffect(() => {
+    void fetchProjectUpdateReminder(projectId)
+      .then((reminder) => {
+        setReminderEnabled(reminder.enabled)
+        setReminderCron(reminder.cron)
+        setReminderTimezone(reminder.timezone)
+      })
+      .catch(() => undefined)
+  }, [projectId])
+
+  const generateDraft = async (): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    try {
+      const draft = await fetchProjectUpdateDraft(projectId)
+      setHealth(draft.health)
+      setBody(draft.body)
+      setHighlights(draft.highlights)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('生成项目更新草稿失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveReminder = async (): Promise<void> => {
+    setSavingReminder(true)
+    setError(null)
+    try {
+      const reminder = await updateProjectUpdateReminder({
+        projectId,
+        enabled: reminderEnabled,
+        cron: reminderCron.trim(),
+        timezone: reminderTimezone.trim(),
+      })
+      setReminderEnabled(reminder.enabled)
+      setReminderCron(reminder.cron)
+      setReminderTimezone(reminder.timezone)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('保存提醒设置失败'))
+    } finally {
+      setSavingReminder(false)
+    }
+  }
+
   const publish = async (): Promise<void> => {
     const trimmed = body.trim()
     if (trimmed.length === 0) {
@@ -347,6 +402,7 @@ export function ProjectUpdatesSection({ projectId }: { projectId: string }) {
       setUpdates((current) => [created, ...current])
       setBody('')
       setHealth('on_track')
+      setHighlights([])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tText('发布项目更新失败'))
     } finally {
@@ -405,7 +461,29 @@ export function ProjectUpdatesSection({ projectId }: { projectId: string }) {
           <span className="text-[10.5px] text-muted-foreground">
             {tText('健康度将作为项目当前状态展示。')}
           </span>
+          <Button
+            variant="outline"
+            size="xs"
+            className="ml-auto h-7 gap-1"
+            disabled={busy}
+            onClick={() => void generateDraft()}
+          >
+            <Sparkles className="size-3" />
+            {tText('生成草稿')}
+          </Button>
         </div>
+        {highlights.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {highlights.map((item) => (
+              <span
+                key={item}
+                className="rounded-full border border-primary/25 bg-primary/5 px-2 py-0.5 text-[10.5px] text-primary"
+              >
+                {tText(item)}
+              </span>
+            ))}
+          </div>
+        )}
         <textarea
           className="min-h-16 w-full resize-y rounded-lg border border-border/70 bg-card px-2 py-1.5 text-[11.5px] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
           value={body}
@@ -426,6 +504,43 @@ export function ProjectUpdatesSection({ projectId }: { projectId: string }) {
             {busy ? tText('发布中…') : tText('发布更新')}
           </Button>
         </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-background/40 px-2 py-1.5 text-[11px]">
+        <label className="flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={reminderEnabled}
+            onChange={(event) => setReminderEnabled(event.target.checked)}
+          />
+          <span>{tText('状态更新提醒')}</span>
+        </label>
+        <input
+          aria-label={tText('提醒 cron')}
+          value={reminderCron}
+          onChange={(event) => setReminderCron(event.target.value)}
+          placeholder="0 9 * * 1-5"
+          className="h-6 w-28 rounded-md border border-border/70 bg-card px-1.5 font-mono text-[10.5px]"
+        />
+        <input
+          aria-label={tText('提醒时区')}
+          value={reminderTimezone}
+          onChange={(event) => setReminderTimezone(event.target.value)}
+          placeholder="Asia/Shanghai"
+          className="h-6 w-28 rounded-md border border-border/70 bg-card px-1.5 text-[10.5px]"
+        />
+        <Button
+          variant="outline"
+          size="xs"
+          className="h-6"
+          disabled={savingReminder}
+          onClick={() => void saveReminder()}
+        >
+          {tText('保存提醒')}
+        </Button>
+        <span className="text-[10px] text-muted-foreground/70">
+          {tText('按 cron 通知工作区管理员更新状态')}
+        </span>
       </div>
 
       <div className="mt-3 flex flex-col gap-2">

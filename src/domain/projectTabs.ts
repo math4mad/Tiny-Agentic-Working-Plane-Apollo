@@ -35,20 +35,79 @@ export const PROJECT_TAB_IDS = [
 /** 项目页签标识。 */
 export type ProjectTabId = (typeof PROJECT_TAB_IDS)[number]
 
-/** 新项目默认显示的页签。 */
+/** 项目页签分组（Asana P0-7 信息架构收敛：工作 / 协作与知识 / 自动化 / 治理）。 */
+export const PROJECT_TAB_GROUPS = [
+  {
+    id: 'work',
+    label: '工作',
+    tabs: ['overview', 'list', 'board', 'calendar', 'timeline', 'pending', 'archive'],
+  },
+  {
+    id: 'collaboration',
+    label: '协作与知识',
+    tabs: [
+      'chat',
+      'forms',
+      'proposals',
+      'modules',
+      'attachments',
+      'local',
+      'documents',
+      'references',
+      'research',
+      'stage',
+      'retro',
+      'rag',
+    ],
+  },
+  {
+    id: 'automation',
+    label: '自动化',
+    tabs: ['automations', 'triage', 'runs'],
+  },
+  {
+    id: 'governance',
+    label: '治理',
+    tabs: ['insights', 'review', 'git'],
+  },
+] as const satisfies ReadonlyArray<{
+  id: string
+  label: string
+  tabs: readonly ProjectTabId[]
+}>
+
+export type ProjectTabGroupId = (typeof PROJECT_TAB_GROUPS)[number]['id']
+
+/** 返回页签所属分组。 */
+export function getProjectTabGroup(id: ProjectTabId): (typeof PROJECT_TAB_GROUPS)[number] {
+  return PROJECT_TAB_GROUPS.find((group) => (group.tabs as readonly ProjectTabId[]).includes(id)) ?? PROJECT_TAB_GROUPS[0]
+}
+
+/** 统一 View Switcher 支持的项目主视图（与项目页签 id 同名，保持 URL `?tab=` 兼容）。 */
+export const PROJECT_SWITCHER_VIEWS = ['list', 'board', 'calendar', 'timeline'] as const
+export type ProjectSwitcherViewId = (typeof PROJECT_SWITCHER_VIEWS)[number]
+
+export function isProjectSwitcherView(value: unknown): value is ProjectSwitcherViewId {
+  return typeof value === 'string' && (PROJECT_SWITCHER_VIEWS as readonly string[]).includes(value)
+}
+
+/** 项目默认视图（可选总览 / 列表 / 看板 / 日历 / 时间线）。 */
+export const PROJECT_DEFAULT_VIEW_IDS = ['overview', 'list', 'board', 'calendar', 'timeline'] as const
+export type ProjectDefaultViewId = (typeof PROJECT_DEFAULT_VIEW_IDS)[number]
+
+export function normalizeProjectDefaultView(value: unknown): ProjectDefaultViewId | null {
+  return typeof value === 'string' && (PROJECT_DEFAULT_VIEW_IDS as readonly string[]).includes(value)
+    ? (value as ProjectDefaultViewId)
+    : null
+}
+
+/** 新项目默认显示的页签（5 个主视图；其余通过「+ / 更多」按需添加）。 */
 export const DEFAULT_PROJECT_TABS: readonly ProjectTabId[] = [
   'overview',
+  'list',
   'board',
-  'chat',
-  'runs',
   'calendar',
-  'forms',
-  'proposals',
-  'modules',
-  'attachments',
-  'local',
-  'references',
-  'retro',
+  'timeline',
 ]
 
 /** 类型守卫：任意字符串是否为合法页签。 */

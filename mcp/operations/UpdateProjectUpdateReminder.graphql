@@ -1,0 +1,11 @@
+mutation UpdateProjectUpdateReminder($input: UpdateProjectUpdateReminderInput!) {
+  updateProjectUpdateReminder(input: $input) {
+    projectId
+    enabled
+    cron
+    timezone
+    lastReminderKey
+    lastRemindedAt
+    updatedAt
+  }
+}

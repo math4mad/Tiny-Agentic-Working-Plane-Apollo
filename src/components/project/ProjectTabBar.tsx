@@ -16,11 +16,13 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import type { ProjectTabId } from '@/domain/projectTabs'
+import { PROJECT_TAB_GROUPS, type ProjectTabId } from '@/domain/projectTabs'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { PROJECT_TAB_DEFS, PROJECT_TAB_META } from './projectTabMeta'
@@ -274,6 +276,43 @@ export function ProjectTabBar({
         })}
       </div>
 
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={tText('更多视图')}
+            title={tText('更多视图')}
+            className="ml-0.5 flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            {tText('更多')}
+            <ChevronDown className="size-3" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-h-80 w-52 overflow-y-auto">
+          {PROJECT_TAB_GROUPS.map((group) => {
+            const groupTabs = group.tabs.filter((id) => tabs.includes(id))
+            if (groupTabs.length === 0) return null
+            return (
+              <DropdownMenuGroup key={group.id}>
+                <DropdownMenuLabel className="text-[10px] tracking-[0.08em] text-muted-foreground uppercase">
+                  {tText(group.label)}
+                </DropdownMenuLabel>
+                {groupTabs.map((id) => {
+                  const def = PROJECT_TAB_META[id]
+                  const Icon = def.icon
+                  return (
+                    <DropdownMenuItem key={id} onSelect={() => onSelect(id)}>
+                      <Icon className="size-3.5" />
+                      {tText(def.label)}
+                    </DropdownMenuItem>
+                  )
+                })}
+              </DropdownMenuGroup>
+            )
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
       {rightSlot !== undefined && (
         <div className="flex shrink-0 items-center gap-1 border-l border-border/60 pl-2">
           {rightSlot}
@@ -312,27 +351,40 @@ export function ProjectTabBar({
                   {t('所有视图都已添加')}
                 </p>
               ) : (
-                <div role="listbox" aria-label={t('视图')} className="flex flex-col gap-0.5">
-                  {available.map((def) => {
-                    const Icon = def.icon
-                    const isSelected = selected?.id === def.id
+                <div role="listbox" aria-label={t('视图')} className="flex flex-col gap-1">
+                  {PROJECT_TAB_GROUPS.map((group) => {
+                    const groupAvailable = available.filter((def) =>
+                      (group.tabs as readonly ProjectTabId[]).includes(def.id),
+                    )
+                    if (groupAvailable.length === 0) return null
                     return (
-                      <button
-                        key={def.id}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        onClick={() => setCandidate(def.id)}
-                        className={cn(
-                          'flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[12px] transition-colors',
-                          isSelected
-                            ? 'bg-card font-medium text-foreground shadow-xs'
-                            : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
-                        )}
-                      >
-                        <Icon className="size-3.5 shrink-0 opacity-75" strokeWidth={2.1} />
-                        <span className="min-w-0 flex-1 truncate">{tText(def.label)}</span>
-                      </button>
+                      <div key={group.id} className="flex flex-col gap-0.5">
+                        <p className="px-2 pt-1 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground/70 uppercase">
+                          {tText(group.label)}
+                        </p>
+                        {groupAvailable.map((def) => {
+                          const Icon = def.icon
+                          const isSelected = selected?.id === def.id
+                          return (
+                            <button
+                              key={def.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => setCandidate(def.id)}
+                              className={cn(
+                                'flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[12px] transition-colors',
+                                isSelected
+                                  ? 'bg-card font-medium text-foreground shadow-xs'
+                                  : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
+                              )}
+                            >
+                              <Icon className="size-3.5 shrink-0 opacity-75" strokeWidth={2.1} />
+                              <span className="min-w-0 flex-1 truncate">{tText(def.label)}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
                     )
                   })}
                 </div>
