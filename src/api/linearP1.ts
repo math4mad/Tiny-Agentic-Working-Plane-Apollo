@@ -591,6 +591,22 @@ export async function batchUpdateTasks(input: {
   return data.batchUpdateTasks
 }
 
+export async function fetchTaskAgentPrompt(taskId: string, maxChars?: number): Promise<string> {
+  const data = await query<
+    { taskAgentPrompt: string },
+    { taskId: string; maxChars?: number }
+  >(
+    gql`
+      query TaskAgentPrompt($taskId: ID!, $maxChars: Int) {
+        taskAgentPrompt(taskId: $taskId, maxChars: $maxChars)
+      }
+    `,
+    { taskId, ...(maxChars !== undefined ? { maxChars } : {}) },
+    '生成 Agent prompt 失败',
+  )
+  return data.taskAgentPrompt
+}
+
 export async function fetchInsights(projectId: string | null): Promise<TaskInsights> {
   const data = await query<{ insights: TaskInsights }, { filter: Record<string, unknown> }>(
     gql`

@@ -748,6 +748,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation SubscribeTask($taskId: ID!) {\n  subscribeTask(taskId: $taskId)\n}"
   },
   {
+    "name": "TaskAgentPrompt",
+    "source": "query TaskAgentPrompt($taskId: ID!, $maxChars: Int) {\n  taskAgentPrompt(taskId: $taskId, maxChars: $maxChars)\n}"
+  },
+  {
     "name": "TaskRelations",
     "source": "query TaskRelations($taskId: ID) {\n  taskRelations(taskId: $taskId) {\n    id\n    taskId\n    relatedTaskId\n    type\n    direction\n    createdBy\n    createdAt\n  }\n}"
   },

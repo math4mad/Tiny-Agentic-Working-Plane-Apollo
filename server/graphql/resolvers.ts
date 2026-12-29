@@ -29,6 +29,7 @@ import {
 } from '../agents'
 import { appendAuditEvent, auditActorFromUser, exportAuditEvents, listAuditEvents } from '../audit'
 import { formatAuditCsv, formatAuditJson, redactAuditEvent } from '../../src/domain/auditLog'
+import { buildTaskAgentPrompt } from '../../src/domain/taskPrompt'
 import {
   renderDocumentExportHtml,
   renderDocumentExportMarkdown,
@@ -1960,6 +1961,96 @@ export const resolvers = {
             )
           : await getTaskEngagement(task.id)
       return { ...task, engagement }
+    },
+    taskAgentPrompt: async (
+      _parent: unknown,
+      args: { taskId: string; maxChars?: number | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const task = await requireVisibleTask(args.taskId, context)
+      const origin = context.req !== null ? requestOrigin(context.req) : null
+      const [activity, backlinks, runs, org] = await Promise.all([
+        listActivity(task.id),
+        listBacklinks(taskEntityUri(context.workspaceId, task.id)),
+        listAllAgentRunRecordsFiltered({ taskId: task.id, limit: 5 }),
+        getWorkspaceOrg(),
+      ])
+      const project = task.projectId ? org.projects.find((item) => item.id === task.projectId) : null
+      const documents: Array<{ id: string; title: string; kind: string; url?: string | null }> = []
+      const seenDocIds = new Set<string>()
+      await ensureProjectAccess(context)
+      for (const link of backlinks) {
+        const parsed = parseWorkingPlaneUri(link.fromUri)
+        if (parsed === null || parsed.kind !== 'document' || seenDocIds.has(parsed.id)) continue
+        seenDocIds.add(parsed.id)
+        const doc = await getDocument(parsed.id)
+        if (doc === null || !canViewDocument(doc, documentAccessFromContext(context))) continue
+        if (
+          doc.projectId === null
+            ? context.projectAccess?.hasGuestMembership
+            : !hasProjectCapabilityNow(context, doc.projectId, 'view_project')
+        ) {
+          continue
+        }
+        documents.push({
+          id: doc.id,
+          title: doc.title,
+          kind: 'document',
+          url: origin ? `${origin}/content/document/${doc.id}` : null,
+        })
+      }
+      return buildTaskAgentPrompt({
+        task: {
+          id: task.id,
+          title: task.title,
+          status: task.status,
+          priority: task.priority,
+          bucket: task.bucket,
+          notes: task.notes,
+          tags: task.tags,
+          dueDate: task.dueDate,
+          projectId: task.projectId,
+          proposalId: task.proposalId,
+          estimate: task.estimate,
+          delegate: task.delegate,
+        },
+        workspaceId: context.workspaceId,
+        projectName: project?.name ?? null,
+        contentUrl: origin ? `${origin}/content/task/${task.id}` : null,
+        memos: activity.memos.map((memo) => ({
+          title: memo.title,
+          summary: memo.summary,
+          createdAt: memo.createdAt,
+        })),
+        submissions: activity.submissions.map((submission) => ({
+          actorName: submission.actor.name,
+          createdAt: submission.createdAt,
+          hash: submission.hash,
+          machine: submission.machine,
+          note: submission.note,
+          prUrl: submission.prUrl ?? null,
+          commitUrl: submission.commitUrl ?? null,
+          branch: submission.branch ?? null,
+        })),
+        acceptances: activity.acceptances.map((acceptance) => ({
+          conclusion: acceptance.conclusion,
+          reviewerName: acceptance.reviewer.name,
+          createdAt: acceptance.createdAt,
+          commit: acceptance.commit ?? null,
+          comment: acceptance.comment ?? null,
+        })),
+        documents,
+        recentRuns: runs.map((run) => ({
+          runId: run.runId,
+          role: run.role,
+          status: run.status,
+          lifecycleState: run.lifecycleState,
+          model: run.model ?? null,
+          startedAt: run.startedAt,
+        })),
+        maxChars: args.maxChars ?? undefined,
+      })
     },
     activity: async (_parent: unknown, args: { taskId: string }, context: GraphQLContext) => {
       const principal = requirePrincipal(context, 'ACTIVITY_READ')

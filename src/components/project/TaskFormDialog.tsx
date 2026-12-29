@@ -159,7 +159,74 @@ export function TaskFormDialog({
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [draftRestored, setDraftRestored] = useState(false)
+  const draftHydratedRef = useRef(false)
   const titleInputRef = useRef<HTMLInputElement | null>(null)
+  const draftStorageKey =
+    !editing && workspaceId.length > 0
+      ? `working-plane.task-draft.v1:${workspaceId}:${defaultProjectId}:${parentTask?.id ?? 'new'}`
+      : null
+
+  // —— 本地任务草稿（仅新建模式；提交/放弃/清空后删除，不写入服务端任务库） ——
+  useEffect(() => {
+    if (editing || draftStorageKey === null) return
+    try {
+      const raw = localStorage.getItem(draftStorageKey)
+      if (raw) {
+        const draft = JSON.parse(raw) as Record<string, unknown>
+        if (typeof draft.title === 'string' && draft.title.length > 0) setTitle(draft.title)
+        if (typeof draft.notes === 'string') setNotes(draft.notes)
+        if (typeof draft.tagsText === 'string') setTagsText(draft.tagsText)
+        if (typeof draft.dueDate === 'string') setDueDate(draft.dueDate)
+        if (typeof draft.projectId === 'string' && draft.projectId.length > 0) setProjectId(draft.projectId)
+        if (draft.priority === 'high' || draft.priority === 'medium' || draft.priority === 'low') {
+          setPriority(draft.priority)
+        }
+        if (
+          draft.bucket === 'inbox' ||
+          draft.bucket === 'today' ||
+          draft.bucket === 'anytime' ||
+          draft.bucket === 'someday' ||
+          draft.bucket === 'pending'
+        ) {
+          setBucket(draft.bucket)
+        }
+        setDraftRestored(true)
+      }
+    } catch {
+      // 忽略损坏草稿
+    }
+    draftHydratedRef.current = true
+  }, [draftStorageKey, editing])
+
+  useEffect(() => {
+    if (editing || draftStorageKey === null || !draftHydratedRef.current) return
+    const timer = window.setTimeout(() => {
+      try {
+        if (title.trim().length === 0 && notes.trim().length === 0 && tagsText.trim().length === 0) {
+          localStorage.removeItem(draftStorageKey)
+          return
+        }
+        localStorage.setItem(
+          draftStorageKey,
+          JSON.stringify({ title, notes, projectId, priority, bucket, dueDate, tagsText }),
+        )
+      } catch {
+        // 本地存储不可用时忽略
+      }
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [editing, draftStorageKey, title, notes, projectId, priority, bucket, dueDate, tagsText])
+
+  const clearLocalDraft = (): void => {
+    if (draftStorageKey === null) return
+    try {
+      localStorage.removeItem(draftStorageKey)
+    } catch {
+      // ignore
+    }
+    setDraftRestored(false)
+  }
 
   useEffect(() => {
     let alive = true
@@ -375,6 +442,7 @@ export function TaskFormDialog({
         }
       }
       onCreated?.(created)
+      clearLocalDraft()
       if (quick && keepOpen) {
         // 连续添加：保留项目 / 状态 / 优先级等设置，清空内容字段。
         setTitle('')
@@ -411,6 +479,16 @@ export function TaskFormDialog({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [quick, canSubmit])
+
+  const discardLocalDraft = (): void => {
+    clearLocalDraft()
+    setTitle(task?.title ?? template?.defaultTitle ?? '')
+    setNotes(task?.notes ?? template?.defaultNotes ?? '')
+    setTagsText((task?.tags ?? template?.defaultTags ?? []).join(', '))
+    setDueDate(task?.dueDate ?? '')
+    setPriority(task?.priority ?? parentTask?.priority ?? template?.defaultPriority ?? 'medium')
+    setBucket(task?.bucket ?? parentTask?.bucket ?? 'inbox')
+  }
 
   const modalTitle = quick
     ? parentTask !== undefined && !editing
@@ -487,6 +565,14 @@ export function TaskFormDialog({
         </>
       }
     >
+      {draftRestored && !editing && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-[11.5px] text-primary">
+          <span>{t('已恢复本地草稿')}</span>
+          <Button size="xs" variant="ghost" onClick={discardLocalDraft}>
+            {t('放弃草稿')}
+          </Button>
+        </div>
+      )}
       {quick ? (
         <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto px-0.5 py-0.5">
           {/* 标题主视觉区：通栏输入 + 上下文胶囊 */}

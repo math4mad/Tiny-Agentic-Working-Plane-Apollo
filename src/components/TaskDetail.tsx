@@ -4,6 +4,7 @@
  * 视觉上是一张「纸」：标题区、字段列表、备注与页脚工具条，
  * 对应 Things 打开待办后展开的样式。
  */
+import { fetchTaskAgentPrompt } from '@/api/linearP1'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@apollo/client/react'
 import {
@@ -117,7 +118,7 @@ export function TaskDetail({
 }: TaskDetailProps) {
   const { t, tText } = useT()
   const [title, setTitle] = useState(task.title)
-  const [copied, setCopied] = useState<'uri' | 'markdown' | 'context' | null>(null)
+  const [copied, setCopied] = useState<'uri' | 'markdown' | 'context' | 'prompt' | null>(null)
   const [notes, setNotes] = useState(task.notes)
   const [error, setError] = useState<string | null>(null)
   const [claimBusy, setClaimBusy] = useState(false)
@@ -259,7 +260,7 @@ export function TaskDetail({
   }
 
   /** 复制 URI / Markdown 链接 / 任务上下文（Markdown），短暂显示完成态。 */
-  const copy = (kind: 'uri' | 'markdown' | 'context'): void => {
+  const copy = (kind: 'uri' | 'markdown' | 'context' | 'prompt'): void => {
     const markCopied = (ok: boolean): void => {
       if (!ok) return
       setCopied(kind)
@@ -275,6 +276,13 @@ export function TaskDetail({
         task.notes.trim(),
       ].join('\n')
       void copyContentContext('task', task.id, fallback).then(markCopied)
+      return
+    }
+    if (kind === 'prompt') {
+      void fetchTaskAgentPrompt(task.id)
+        .then((prompt) => copyToClipboard(prompt))
+        .then(markCopied)
+        .catch(() => undefined)
       return
     }
     const text = kind === 'uri' ? taskUri(workspaceId, task.id) : taskMarkdownLink(task, workspaceId)
@@ -431,6 +439,10 @@ export function TaskDetail({
                       <DropdownMenuItem onSelect={() => copy('context')}>
                         <FileText className="size-3.5" />
                         {t('复制上下文（Markdown）')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => copy('prompt')}>
+                        <FileText className="size-3.5" />
+                        {t('复制为 Agent prompt')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

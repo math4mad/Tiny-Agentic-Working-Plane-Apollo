@@ -1,0 +1,3 @@
+query TaskAgentPrompt($taskId: ID!, $maxChars: Int) {
+  taskAgentPrompt(taskId: $taskId, maxChars: $maxChars)
+}

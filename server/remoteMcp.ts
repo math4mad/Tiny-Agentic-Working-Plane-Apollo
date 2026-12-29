@@ -68,6 +68,7 @@ const WRITE_SCOPES: readonly AgentScope[] = ['TASKS_WRITE', 'ACTIVITY_WRITE', 'W
 const TASK_READ_TOOLS = new Set([
   'ListTasks',
   'GetTask',
+  'TaskAgentPrompt',
   'ListSavedViews',
   'GetTaskAgentSession',
   'TaskRelations',

@@ -3525,6 +3525,8 @@ export const typeDefs = /* GraphQL */ `
     tasks(status: TaskStatus, bucket: TaskBucket, view: String, today: String): [Task!]!
     """按 id 读取单个任务。"""
     task(id: ID!): Task
+    """生成面向编码 Agent 的结构化任务 prompt（Markdown；遵守 canViewTask 与预算截断；需 TASKS_READ）。"""
+    taskAgentPrompt(taskId: ID!, maxChars: Int): String!
     """读取某个任务的全部协作记录。"""
     activity(taskId: ID!): TaskActivity!
     """分页读取某任务的任务级评论（时间正序，仅未删除；需 ACTIVITY_READ + 任务可见）。"""
