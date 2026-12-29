@@ -7,9 +7,10 @@
  */
 import type { Task } from '../src/domain/task'
 import type { GraphQLContext } from './context'
+import { hasProjectCapability, resolveEffectiveProjectRole } from '../src/domain/projectAccess'
 
 /** 权限判断所需的最小主体上下文（当前人类用户或 Agent）。 */
-export type AccessContext = Pick<GraphQLContext, 'user' | 'agent'>
+export type AccessContext = Pick<GraphQLContext, 'user' | 'agent' | 'projectAccess'>
 
 /** Agent Token 的项目范围限制是否允许访问某项目；无限制返回 true。 */
 export function agentCanAccessProject(
@@ -26,6 +27,10 @@ export function agentCanAccessProject(
 /** 当前请求主体是否可以查看该任务。 */
 export function canViewTask(task: Task, context: AccessContext): boolean {
   if (context.agent !== null && !agentCanAccessProject(context.agent, task.projectId)) return false
+  if (context.projectAccess !== undefined) {
+    const role = resolveEffectiveProjectRole(context.projectAccess, task.projectId)
+    if (!hasProjectCapability(role, 'view_task')) return false
+  }
   if (task.visibility !== 'private') return true
   if (context.user !== null) {
     const user = context.user

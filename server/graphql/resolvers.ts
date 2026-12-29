@@ -123,6 +123,7 @@ import {
   requireUser,
   requireVisibleProject,
   requireVisibleTarget,
+  requireTaskCapability,
   requireVisibleTask,
   requireWorkspaceAdminView,
   requireWorkspaceManager,
@@ -508,6 +509,17 @@ import {
   type WorklogFilter,
 } from '../../src/domain/worklog'
 import { documentEntityUri } from '../../src/domain/workingPlaneUri'
+import {
+  ensureProjectAccess,
+  getProjectMember,
+  hasProjectCapabilityNow,
+  listProjectMembers,
+  removeProjectMember,
+  removeProjectMembershipsForUser,
+  requireProjectCapability,
+  setProjectMember,
+} from '../projectMembers'
+import { normalizeProjectRole } from '../../src/domain/projectAccess'
 
 /** 由当前 GraphQL 上下文派生审计主体（Human 优先，其次 Agent）。 */
 function auditActorFromContext(context: GraphQLContext) {
@@ -1855,12 +1867,15 @@ export const resolvers = {
     },
     workspaceOrg: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const org = await getWorkspaceOrg()
       const allowed = context.agent?.allowedProjectIds ?? []
-      if (context.agent !== null && allowed.length > 0) {
-        return { ...org, projects: org.projects.filter((project) => allowed.includes(project.id)) }
-      }
-      return org
+      const projects = org.projects
+        .filter((project) => hasProjectCapabilityNow(context, project.id, 'view_project'))
+        .filter((project) =>
+          context.agent !== null && allowed.length > 0 ? allowed.includes(project.id) : true,
+        )
+      return { ...org, projects }
     },
     exportProjectConfig: async (
       _parent: unknown,
@@ -1882,6 +1897,7 @@ export const resolvers = {
     },
     tasks: async (_parent: unknown, args: TasksArgs, context: GraphQLContext) => {
       requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
       const [tasks, engagementMap] = await Promise.all([
         listTasks(toListQuery(args)),
         readTaskEngagementMap(),
@@ -1895,6 +1911,7 @@ export const resolvers = {
     },
     task: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       const principal = requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
       const task = await getTask(args.id)
       if (task === null || !canViewTask(task, context)) return null
       // Agent 获取单个任务卡 = 打开卡片（点击）并查看内容（阅读）；Human 由 UI 显式调用记录 mutation。
@@ -1972,8 +1989,10 @@ export const resolvers = {
       const map = await rebuildContextMap()
       return filterContextMapForContext(map, context)
     },
-    researchReports: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    researchReports: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
+      if (context.projectAccess?.hasGuestMembership) return []
       return listResearch()
     },
     researchReport: async (
@@ -1982,11 +2001,15 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const legacy = await getResearch(args.id)
-      if (legacy !== null) return legacy
+      if (legacy !== null) {
+        return context.projectAccess?.hasGuestMembership ? null : legacy
+      }
       const researchAttachments = await listAttachments(null, 'research')
       const attachment = researchAttachments.find((item) => item.id === args.id)
       if (attachment === undefined) return null
+      if (!hasProjectCapabilityNow(context, attachment.projectId, 'view_project')) return null
       return {
         id: attachment.id,
         title: attachment.title || attachment.filename,
@@ -1996,24 +2019,54 @@ export const resolvers = {
         bodyUrl: attachment.url,
       }
     },
-    researchBody: (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+    researchBody: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
+      const legacy = await getResearch(args.id)
+      if (legacy === null) {
+        const researchAttachments = await listAttachments(null, 'research')
+        const attachment = researchAttachments.find((item) => item.id === args.id)
+        if (
+          attachment !== undefined &&
+          !hasProjectCapabilityNow(context, attachment.projectId, 'view_project')
+        ) {
+          return null
+        }
+      } else if (context.projectAccess?.hasGuestMembership) {
+        return null
+      }
       return readResearchBody(args.id)
     },
-    stages: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    stages: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'REPO_READ')
+      await ensureProjectAccess(context)
+      if (context.projectAccess?.hasGuestMembership) {
+        throw new GraphQLError('访客仅可访问被邀请项目', { extensions: { code: 'FORBIDDEN' } })
+      }
       return listStage()
     },
-    stageBody: (_parent: unknown, args: { name: string }, context: GraphQLContext) => {
+    stageBody: async (_parent: unknown, args: { name: string }, context: GraphQLContext) => {
       requirePrincipal(context, 'REPO_READ')
+      await ensureProjectAccess(context)
+      if (context.projectAccess?.hasGuestMembership) {
+        throw new GraphQLError('访客仅可访问被邀请项目', { extensions: { code: 'FORBIDDEN' } })
+      }
       return readStage(args.name)
     },
-    gitTree: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    gitTree: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'REPO_READ')
+      await ensureProjectAccess(context)
+      if (context.projectAccess?.hasGuestMembership) {
+        throw new GraphQLError('访客仅可访问被邀请项目', { extensions: { code: 'FORBIDDEN' } })
+      }
       return gitTree()
     },
-    readme: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    readme: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'REPO_READ')
+      await ensureProjectAccess(context)
+      if (context.projectAccess?.hasGuestMembership) {
+        throw new GraphQLError('访客仅可访问被邀请项目', { extensions: { code: 'FORBIDDEN' } })
+      }
       return readReadme()
     },
     attachments: async (
@@ -2022,12 +2075,14 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const items = await listAttachments(args.projectId ?? null, args.kind ?? null)
       const allowed = context.agent?.allowedProjectIds ?? []
-      if (context.agent !== null && allowed.length > 0) {
-        return items.filter((item) => allowed.includes(item.projectId))
-      }
       return items
+        .filter((item) => hasProjectCapabilityNow(context, item.projectId, 'view_project'))
+        .filter((item) =>
+          context.agent !== null && allowed.length > 0 ? allowed.includes(item.projectId) : true,
+        )
     },
     referenceEntries: async (
       _parent: unknown,
@@ -2035,12 +2090,14 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const items = await listReferences(args.projectId ?? null)
       const allowed = context.agent?.allowedProjectIds ?? []
-      if (context.agent !== null && allowed.length > 0) {
-        return items.filter((item) => allowed.includes(item.projectId))
-      }
       return items
+        .filter((item) => hasProjectCapabilityNow(context, item.projectId, 'view_project'))
+        .filter((item) =>
+          context.agent !== null && allowed.length > 0 ? allowed.includes(item.projectId) : true,
+        )
     },
     retroEntries: async (
       _parent: unknown,
@@ -2048,12 +2105,14 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const items = await listRetroEntries(args.projectId ?? null)
       const allowed = context.agent?.allowedProjectIds ?? []
-      if (context.agent !== null && allowed.length > 0) {
-        return items.filter((item) => allowed.includes(item.projectId))
-      }
       return items
+        .filter((item) => hasProjectCapabilityNow(context, item.projectId, 'view_project'))
+        .filter((item) =>
+          context.agent !== null && allowed.length > 0 ? allowed.includes(item.projectId) : true,
+        )
     },
     proposals: async (
       _parent: unknown,
@@ -2061,12 +2120,14 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const items = await listProposals(args.projectId ?? null)
       const allowed = context.agent?.allowedProjectIds ?? []
-      if (context.agent !== null && allowed.length > 0) {
-        return items.filter((proposal) => allowed.includes(proposal.projectId))
-      }
       return items
+        .filter((proposal) => hasProjectCapabilityNow(context, proposal.projectId, 'view_project'))
+        .filter((proposal) =>
+          context.agent !== null && allowed.length > 0 ? allowed.includes(proposal.projectId) : true,
+        )
     },
     proposal: async (
       _parent: unknown,
@@ -2074,14 +2135,12 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const proposal = await getProposal(args.id)
+      if (proposal === null) return null
+      if (!hasProjectCapabilityNow(context, proposal.projectId, 'view_project')) return null
       const allowed = context.agent?.allowedProjectIds ?? []
-      if (
-        proposal !== null &&
-        context.agent !== null &&
-        allowed.length > 0 &&
-        !allowed.includes(proposal.projectId)
-      ) {
+      if (context.agent !== null && allowed.length > 0 && !allowed.includes(proposal.projectId)) {
         return null
       }
       return proposal
@@ -2093,8 +2152,15 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
       const views = await listSavedViews(args.projectId ?? null)
-      return views.filter((view) => canViewSavedView(view, principal.id))
+      return views
+        .filter((view) => canViewSavedView(view, principal.id))
+        .filter((view) =>
+          view.projectId === null
+            ? !context.projectAccess?.hasGuestMembership
+            : hasProjectCapabilityNow(context, view.projectId, 'view_project'),
+        )
     },
     savedView: async (
       _parent: unknown,
@@ -2911,6 +2977,16 @@ export const resolvers = {
       await requireWorkspaceManager(context)
       return getIntakeForm(args.id)
     },
+    projectMembers: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      await requireProjectCapability(context, args.projectId, 'manage_project_members')
+      return listProjectMembers({ projectId: args.projectId })
+    },
     worklogs: async (
       _parent: unknown,
       args: { filter?: WorklogFilter | null },
@@ -3029,11 +3105,17 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const access = documentAccessFromContext(context)
       const docs = await listDocuments()
       const allowedProjects = context.agent?.allowedProjectIds ?? []
       return docs
         .filter((doc) => canViewDocument(doc, access))
+        .filter((doc) =>
+          doc.projectId === null
+            ? !context.projectAccess?.hasGuestMembership
+            : hasProjectCapabilityNow(context, doc.projectId, 'view_project'),
+        )
         .filter((doc) => {
           if (context.agent === null || allowedProjects.length === 0) return true
           return doc.projectId === null || allowedProjects.includes(doc.projectId)
@@ -3052,8 +3134,16 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const doc = await getDocument(args.id)
       if (doc === null || !canViewDocument(doc, documentAccessFromContext(context))) return null
+      if (
+        doc.projectId === null
+          ? context.projectAccess?.hasGuestMembership
+          : !hasProjectCapabilityNow(context, doc.projectId, 'view_project')
+      ) {
+        return null
+      }
       const allowed = context.agent?.allowedProjectIds ?? []
       if (context.agent !== null && allowed.length > 0 && doc.projectId !== null && !allowed.includes(doc.projectId)) {
         return null
@@ -3066,8 +3156,16 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const doc = await getDocumentByShareToken(args.token)
       if (doc === null || !canViewDocument(doc, documentAccessFromContext(context))) return null
+      if (
+        doc.projectId === null
+          ? context.projectAccess?.hasGuestMembership
+          : !hasProjectCapabilityNow(context, doc.projectId, 'view_project')
+      ) {
+        return null
+      }
       return doc
     },
     documentVersions: async (
@@ -3076,8 +3174,16 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
       const doc = await getDocument(args.documentId)
       if (doc === null || !canViewDocument(doc, documentAccessFromContext(context))) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      if (
+        doc.projectId === null
+          ? context.projectAccess?.hasGuestMembership
+          : !hasProjectCapabilityNow(context, doc.projectId, 'view_project')
+      ) {
         throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
       }
       return listDocumentVersions(args.documentId)
@@ -3270,6 +3376,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
+      await requireProjectCapability(context, args.input.projectId ?? null, 'write_task')
       const allowedProjects = context.agent?.allowedProjectIds ?? []
       if (context.agent !== null && allowedProjects.length > 0) {
         const targetProject = args.input.projectId ?? null
@@ -3406,7 +3513,11 @@ export const resolvers = {
       const { id, expectedVersion, ...patch } = args.input
       await assertTaskTeamValid(patch.team)
       const previous = await requireVisibleTask(id, context)
+      await requireProjectCapability(context, previous.projectId, 'write_task')
       const nextProjectId = patch.projectId !== undefined ? patch.projectId : previous.projectId
+      if (nextProjectId !== previous.projectId) {
+        await requireProjectCapability(context, nextProjectId, 'write_task')
+      }
       const allowedAgentProjects = context.agent?.allowedProjectIds ?? []
       if (
         context.agent !== null &&
@@ -3627,7 +3738,7 @@ export const resolvers = {
     },
     claimTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
-      const previous = await requireVisibleTask(args.id, context)
+      const previous = await requireTaskCapability(args.id, context, 'write_task')
       let task: Task
       try {
         task = await claimTask(args.id, principal.id, transitionActorFor(context, principal))
@@ -3716,7 +3827,7 @@ export const resolvers = {
     },
     releaseTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
-      const previous = await requireVisibleTask(args.id, context)
+      const previous = await requireTaskCapability(args.id, context, 'write_task')
       const task = await releaseTask(args.id, principal.id)
       await publishTaskChange('RELEASED', task)
       emitWebhookEventSafe({
@@ -3731,9 +3842,7 @@ export const resolvers = {
       requirePrincipal(context, 'TASKS_WRITE')
       const snapshot = await getTask(args.id)
       if (snapshot !== null) {
-        if (!canViewTask(snapshot, context)) {
-          throw new GraphQLError('任务不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
-        }
+        await requireTaskCapability(args.id, context, 'write_task')
         await deleteTask(args.id)
         await publishTaskChange('DELETED', snapshot)
         emitWebhookEventSafe({
@@ -3753,7 +3862,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      const task = await requireVisibleTask(args.input.taskId, context)
+      const task = await requireTaskCapability(args.input.taskId, context, 'write_activity')
       const memo = await createMemo({ ...args.input, actor: context.actor })
       await notifyTaskEventSafe({
         task,
@@ -3788,7 +3897,7 @@ export const resolvers = {
       requirePrincipal(context, 'ACTIVITY_WRITE')
       const taskId = await activityTaskId('memo', args.input.id)
       if (taskId === null) throw new Error('备忘录不存在或已被删除')
-      await requireVisibleTask(taskId, context)
+      await requireTaskCapability(taskId, context, 'write_activity')
       const memo = await updateMemo(args.input)
       await refreshLinksIndexSafe()
       await publishActivityChange('MEMO_UPDATED', memo.taskId)
@@ -3810,7 +3919,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      const task = await requireVisibleTask(args.input.taskId, context)
+      const task = await requireTaskCapability(args.input.taskId, context, 'write_activity')
       let submission
       try {
         submission = await createSubmission({ ...args.input, actor: context.actor })
@@ -3850,7 +3959,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      const task = await requireVisibleTask(args.input.taskId, context)
+      const task = await requireTaskCapability(args.input.taskId, context, 'review_task')
       const review = await createReview({ ...args.input, actor: context.actor })
       await notifyTaskEventSafe({
         task,
@@ -3892,7 +4001,7 @@ export const resolvers = {
     ) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      const task = await requireVisibleTask(args.input.taskId, context)
+      const task = await requireTaskCapability(args.input.taskId, context, 'accept_task')
       if (task.status !== 'review') {
         throw new GraphQLError('只有待评审（review）状态的任务可以提交验收', {
           extensions: { code: 'BAD_USER_INPUT' },
@@ -3966,7 +4075,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
-      const task = await requireVisibleTask(args.input.taskId, context)
+      const task = await requireTaskCapability(args.input.taskId, context, 'comment_task')
       const resolvedMentions = await resolveTaskCommentMentions({
         task,
         body: args.input.body,
@@ -4069,7 +4178,7 @@ export const resolvers = {
           extensions: { code: 'BAD_USER_INPUT' },
         })
       }
-      const task = await requireVisibleTask(existing.taskId, context)
+      const task = await requireTaskCapability(existing.taskId, context, 'comment_task')
       if (!(await canManageTaskComment(context, principal, existing))) {
         throw new GraphQLError('只有评论作者或工作区管理员可以编辑该评论', {
           extensions: { code: 'FORBIDDEN' },
@@ -4114,7 +4223,7 @@ export const resolvers = {
           extensions: { code: 'BAD_USER_INPUT' },
         })
       }
-      const task = await requireVisibleTask(existing.taskId, context)
+      const task = await requireTaskCapability(existing.taskId, context, 'comment_task')
       if (!(await canManageTaskComment(context, principal, existing))) {
         throw new GraphQLError('只有评论作者或工作区管理员可以删除该评论', {
           extensions: { code: 'FORBIDDEN' },
@@ -4153,7 +4262,7 @@ export const resolvers = {
       requirePrincipal(context, 'ACTIVITY_WRITE')
       const ownerTaskId = await activityTaskId(args.kind, args.id)
       if (ownerTaskId === null) throw new Error('协作记录不存在或已被删除')
-      await requireVisibleTask(ownerTaskId, context)
+      await requireTaskCapability(ownerTaskId, context, 'write_activity')
       const taskId = await deleteActivity(args.kind, args.id)
       await refreshLinksIndexSafe()
       await publishActivityChange('ACTIVITY_DELETED', taskId)
@@ -4223,6 +4332,9 @@ export const resolvers = {
     ) => {
       const account = requireAccount(context)
       const record = await removeWorkspaceMember(args.workspaceId, account.id, args.userId)
+      if (args.workspaceId === context.workspaceId) {
+        await removeProjectMembershipsForUser(args.userId)
+      }
       await appendAuditEvent({
         actor: auditActorFromUser(account),
         action: 'workspace.member_removed',
@@ -5013,6 +5125,9 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       const { id, expectedVersion, ...patch } = args.input
       const previous = await getProposal(id)
+      if (previous !== null) {
+        await requireProjectCapability(context, previous.projectId, 'write_project_content')
+      }
       const proposal = await updateProposal(id, patch, { expectedVersion: expectedVersion ?? undefined })
       await refreshLinksIndexSafe()
       emitWebhookEventSafe({
@@ -5030,6 +5145,9 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       const previous = await getProposal(args.id)
+      if (previous !== null) {
+        await requireProjectCapability(context, previous.projectId, 'write_project_content')
+      }
       await deleteProposal(args.id)
       await refreshLinksIndexSafe()
       emitWebhookEventSafe({
@@ -5046,6 +5164,11 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
+      await requireProjectCapability(
+        context,
+        args.input.scope === 'project' ? (args.input.projectId ?? null) : null,
+        'write_saved_view',
+      )
       try {
         const view = await createSavedView(args.input, principal.id)
         await appendAuditEvent({
@@ -5071,6 +5194,7 @@ export const resolvers = {
       if (current === null) {
         throw new GraphQLError('保存视图不存在或已被删除', { extensions: { code: 'BAD_USER_INPUT' } })
       }
+      await requireProjectCapability(context, current.projectId, 'write_saved_view')
       const record = context.user !== null ? await getWorkspaceRecord(context.workspaceId) : null
       const isManager =
         context.user !== null && record !== null && canManageWorkspace(record, context.user.id)
@@ -5107,6 +5231,7 @@ export const resolvers = {
       if (current === null) {
         throw new GraphQLError('保存视图不存在或已被删除', { extensions: { code: 'BAD_USER_INPUT' } })
       }
+      await requireProjectCapability(context, current.projectId, 'write_saved_view')
       const record = context.user !== null ? await getWorkspaceRecord(context.workspaceId) : null
       const isManager =
         context.user !== null && record !== null && canManageWorkspace(record, context.user.id)
@@ -5744,6 +5869,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireProjectCapability(context, null, 'write_project_content')
       const report = await createResearch(args.input)
       await refreshLinksIndexSafe()
       return report
@@ -5758,6 +5884,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireProjectCapability(context, args.projectId, 'write_project_content')
       const file = await args.file
       const attachment = await saveAttachment(
         args.projectId,
@@ -5774,6 +5901,10 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
+      const existingAttachment = (await listAttachments(null, null)).find((item) => item.id === args.id)
+      if (existingAttachment !== undefined) {
+        await requireProjectCapability(context, existingAttachment.projectId, 'write_project_content')
+      }
       await deleteAttachment(args.id)
       await refreshLinksIndexSafe()
       return true
@@ -5784,6 +5915,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireProjectCapability(context, args.input.projectId, 'write_project_content')
       return createReference(args.input, context.actor.name || principal.id)
     },
     updateReference: async (
@@ -5792,6 +5924,10 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
+      const existingRef = await getReference(args.input.id)
+      if (existingRef !== null) {
+        await requireProjectCapability(context, existingRef.projectId, 'write_project_content')
+      }
       return updateReference(args.input)
     },
     deleteReference: async (
@@ -5800,6 +5936,10 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
+      const existingRef = await getReference(args.id)
+      if (existingRef !== null) {
+        await requireProjectCapability(context, existingRef.projectId, 'write_project_content')
+      }
       await deleteReference(args.id)
       return true
     },
@@ -5813,6 +5953,7 @@ export const resolvers = {
       if (existing === null) {
         throw new GraphQLError('参考资料不存在或已被删除', { extensions: { code: 'BAD_USER_INPUT' } })
       }
+      await requireProjectCapability(context, existing.projectId, 'write_project_content')
       if (context.agent !== null) {
         const allowed = context.agent.allowedProjectIds ?? []
         if (allowed.length > 0 && !allowed.includes(existing.projectId)) {
@@ -5840,6 +5981,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireProjectCapability(context, args.input.projectId, 'write_project_content')
       return createRetroEntry(args.input, context.actor.name || principal.id)
     },
     updateRetroEntry: async (
@@ -5872,7 +6014,7 @@ export const resolvers = {
     ) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      const task = await requireVisibleTask(args.input.taskId, context)
+      const task = await requireTaskCapability(args.input.taskId, context, 'accept_task')
       if (principal.kind === 'agent') {
         await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
       }
@@ -6044,7 +6186,7 @@ export const resolvers = {
     ) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
       requirePrincipal(context, 'ACTIVITY_WRITE')
-      const task = await requireVisibleTask(args.input.taskId, context)
+      const task = await requireTaskCapability(args.input.taskId, context, 'accept_task')
       const delegate = task.delegate ?? null
       if (delegate === null) {
         throw new GraphQLError('任务尚未委派 Agent 或专家', {
@@ -6267,7 +6409,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
-      await requireVisibleTask(args.id, context)
+      await requireTaskCapability(args.id, context, 'write_task')
       let task
       try {
         task = await acceptTriageTask(args.id)
@@ -6290,7 +6432,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
-      await requireVisibleTask(args.id, context)
+      await requireTaskCapability(args.id, context, 'write_task')
       let task
       try {
         task = await declineTriageTask(args.id, args.reason)
@@ -6314,7 +6456,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
-      await requireVisibleTask(args.id, context)
+      await requireTaskCapability(args.id, context, 'write_task')
       await requireVisibleTask(args.primaryTaskId, context)
       let task
       try {
@@ -6343,7 +6485,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
-      await requireVisibleTask(args.id, context)
+      await requireTaskCapability(args.id, context, 'write_task')
       let task
       try {
         task = await snoozeTriageTask(args.id, args.until)
@@ -6368,8 +6510,8 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
-      await requireVisibleTask(args.input.taskId, context)
-      await requireVisibleTask(args.input.relatedTaskId, context)
+      await requireTaskCapability(args.input.taskId, context, 'write_task')
+      await requireTaskCapability(args.input.relatedTaskId, context, 'write_task')
       let relation
       try {
         relation = await createTaskRelation(args.input, context.user?.id ?? context.agent?.id ?? null)
@@ -6415,8 +6557,8 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
-      await requireVisibleTask(args.duplicateTaskId, context)
-      await requireVisibleTask(args.primaryTaskId, context)
+      await requireTaskCapability(args.duplicateTaskId, context, 'write_task')
+      await requireTaskCapability(args.primaryTaskId, context, 'write_task')
       let result
       try {
         result = await mergeDuplicateTasks(
@@ -6956,6 +7098,63 @@ export const resolvers = {
       })
       return form
     },
+    // —— Plane P1-6a：项目级角色管理 ——
+    setProjectMember: async (
+      _parent: unknown,
+      args: { input: { projectId: string; userId: string; role: string } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireVisibleProject(args.input.projectId, context)
+      await requireProjectCapability(context, args.input.projectId, 'manage_project_members')
+      const role = normalizeProjectRole(args.input.role)
+      const existing = await getProjectMember(args.input.projectId, args.input.userId)
+      let member
+      try {
+        member = await setProjectMember(
+          { projectId: args.input.projectId, userId: args.input.userId, role },
+          principal.id,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: existing === null ? 'project_member.added' : 'project_member.updated',
+        targetType: 'project_member',
+        targetId: `${member.projectId}:${member.userId}`,
+        workspaceId: context.workspaceId,
+        detail: `projectId=${member.projectId}; userId=${member.userId}; role=${member.role}`,
+      })
+      return member
+    },
+    removeProjectMember: async (
+      _parent: unknown,
+      args: { projectId: string; userId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireVisibleProject(args.projectId, context)
+      await requireProjectCapability(context, args.projectId, 'manage_project_members')
+      const existing = await getProjectMember(args.projectId, args.userId)
+      let removed: boolean
+      try {
+        removed = await removeProjectMember(args.projectId, args.userId)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      if (removed) {
+        await appendAuditEvent({
+          actor: auditActorFromContext(context),
+          action: 'project_member.removed',
+          targetType: 'project_member',
+          targetId: `${args.projectId}:${args.userId}`,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${args.projectId}; userId=${args.userId}; previousRole=${existing?.role ?? '-'}`,
+        })
+      }
+      return removed
+    },
     // —— Plane P1-5b：轻量 Time Tracking / Worklog ——
     createWorklog: async (
       _parent: unknown,
@@ -7207,7 +7406,7 @@ export const resolvers = {
       const failed: Array<{ id: string; error: string }> = []
       for (const id of ids) {
         try {
-          const previous = await requireVisibleTask(id, context)
+          const previous = await requireTaskCapability(id, context, 'write_task')
           const patch: TaskPatch = {}
           const inputPatch = args.input.patch
           if (inputPatch.status !== undefined && inputPatch.status !== null) {
@@ -7252,6 +7451,9 @@ export const resolvers = {
           }
           const batchNextProjectId =
             patch.projectId !== undefined ? patch.projectId : previous.projectId
+          if (batchNextProjectId !== previous.projectId) {
+            await requireProjectCapability(context, batchNextProjectId, 'write_task')
+          }
           try {
             const typeFields = await resolveUpdatedTaskTypeFields({
               previous,
@@ -7439,6 +7641,7 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireProjectCapability(context, args.input.projectId ?? null, 'write_project_content')
       let doc
       try {
         doc = await createDocument(args.input, principal.id)
@@ -7472,6 +7675,7 @@ export const resolvers = {
       if (existing === null || !canViewDocument(existing, documentAccessFromContext(context))) {
         throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
       }
+      await requireProjectCapability(context, existing.projectId, 'write_project_content')
       let doc
       try {
         doc = await updateDocument(id, patch, principal.id)
@@ -7505,6 +7709,7 @@ export const resolvers = {
       if (existing === null || !canViewDocument(existing, documentAccessFromContext(context))) {
         throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
       }
+      await requireProjectCapability(context, existing.projectId, 'write_project_content')
       const deleted = await deleteDocument(args.id)
       await refreshLinksIndexSafe()
       await appendAuditEvent({
@@ -7531,6 +7736,7 @@ export const resolvers = {
       if (existing === null || !canViewDocument(existing, documentAccessFromContext(context))) {
         throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
       }
+      await requireProjectCapability(context, existing.projectId, 'write_project_content')
       let doc
       try {
         doc = await addDocumentComment(args.documentId, {
@@ -7560,6 +7766,7 @@ export const resolvers = {
       if (existing === null || !canViewDocument(existing, documentAccessFromContext(context))) {
         throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
       }
+      await requireProjectCapability(context, existing.projectId, 'write_project_content')
       const doc = await rotateDocumentShareToken(args.id, principal.id)
       await appendAuditEvent({
         actor: auditActorFromContext(context),

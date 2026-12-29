@@ -53,6 +53,9 @@ const HUMAN_ONLY_TOOLS = new Set<string>([
   'UpdateIntakeForm',
   'DeleteIntakeForm',
   'RotateIntakeFormToken',
+  'ProjectMembers',
+  'SetProjectMember',
+  'RemoveProjectMember',
 ])
 
 const WRITE_SCOPES: readonly AgentScope[] = ['TASKS_WRITE', 'ACTIVITY_WRITE', 'WORKSPACE_WRITE']
@@ -144,6 +147,7 @@ const WORKSPACE_READ_TOOLS = new Set([
   'ListShareLinks',
   'ListIntakeForms',
   'GetIntakeForm',
+  'ProjectMembers',
 ])
 const TASK_WRITE_TOOLS = new Set([
   'CreateTask',
@@ -254,6 +258,8 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'UpdateIntakeForm',
   'DeleteIntakeForm',
   'RotateIntakeFormToken',
+  'SetProjectMember',
+  'RemoveProjectMember',
   'CreateDocument',
   'UpdateDocument',
   'DeleteDocument',

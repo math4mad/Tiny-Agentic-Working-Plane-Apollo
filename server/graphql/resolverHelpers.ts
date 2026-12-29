@@ -17,6 +17,11 @@ import { getWorkspaceOrg } from '../workspaceOrg'
 import { workspaceInfo } from '../storage'
 import { blockersForTask, getTask } from '../tasks'
 import { canViewTask } from '../taskAccess'
+import {
+  ensureProjectAccess,
+  requireProjectCapability,
+} from '../projectMembers'
+import type { ProjectCapability } from '../../src/domain/projectAccess'
 
 /** GraphQL resolver 的最小参数类型。 */
 export interface TasksArgs {
@@ -198,6 +203,7 @@ export async function publishWorkspaceOrgChange(): Promise<void> {
 
 /** 读取并校验任务可见性；不可见时按 FORBIDDEN 处理。 */
 export async function requireVisibleTask(id: string, context: GraphQLContext): Promise<Task> {
+  await ensureProjectAccess(context)
   const task = await getTask(id)
   if (!task || !canViewTask(task, context)) {
     throw new GraphQLError('任务不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
@@ -205,10 +211,21 @@ export async function requireVisibleTask(id: string, context: GraphQLContext): P
   return task
 }
 
+/** 校验任务可见且当前主体具备指定项目能力（写任务 / 评论 / 评审 / 验收等）。 */
+export async function requireTaskCapability(
+  id: string,
+  context: GraphQLContext,
+  capability: ProjectCapability,
+): Promise<Task> {
+  const task = await requireVisibleTask(id, context)
+  await requireProjectCapability(context, task.projectId, capability)
+  return task
+}
+
 /** 校验项目存在（项目对话没有任务卡时使用）；Agent Token 受限项目范围。 */
 export async function requireVisibleProject(
   projectId: string,
-  context?: Pick<GraphQLContext, 'agent'>,
+  context?: GraphQLContext,
 ): Promise<void> {
   if (context !== undefined && context.agent !== null) {
     const allowed = context.agent.allowedProjectIds
@@ -220,12 +237,15 @@ export async function requireVisibleProject(
   if (!org.projects.some((project) => project.id === projectId)) {
     throw new GraphQLError('项目不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
   }
+  if (context !== undefined) {
+    await requireProjectCapability(context, projectId, 'view_project')
+  }
 }
 
 /** 运行目标 id：真实任务 id，或项目直接对话的合成 id `project:<projectId>`。 */
 export async function requireVisibleTarget(targetId: string, context: GraphQLContext): Promise<void> {
   if (targetId.startsWith('project:')) {
-    await requireVisibleProject(targetId.slice('project:'.length))
+    await requireVisibleProject(targetId.slice('project:'.length), context)
     return
   }
   await requireVisibleTask(targetId, context)

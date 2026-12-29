@@ -1,0 +1,10 @@
+query ProjectMembers($projectId: ID!) {
+  projectMembers(projectId: $projectId) {
+    projectId
+    userId
+    role
+    createdAt
+    createdBy
+    updatedAt
+  }
+}

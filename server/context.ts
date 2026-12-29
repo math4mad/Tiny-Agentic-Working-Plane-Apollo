@@ -4,6 +4,8 @@ import { resolveAgentToken, type PublicAgent } from './agents'
 import { resolveUserFromRequest, type PublicUser } from './auth'
 import { workspaceInfo } from './storage'
 import { isWorkspaceMember } from './workspaces'
+import { loadProjectAccessSnapshot } from './projectMembers'
+import type { ProjectAccessSnapshot } from '../src/domain/projectAccess'
 
 /**
  * GraphQL context：HTTP 与 WebSocket（Subscriptions）共用。
@@ -25,6 +27,8 @@ export interface GraphQLContext {
   workspaceId: string
   req: IncomingMessage | null
   res: ServerResponse | null
+  /** 项目级角色快照（由 context 构建时加载；测试 / 旧上下文缺省时按 legacy 兼容回退）。 */
+  projectAccess?: ProjectAccessSnapshot
 }
 
 /** 根据请求解析会话或 Agent Token 并派生 actor。 */
@@ -34,6 +38,7 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
   agent: PublicAgent | null
   actor: Actor
   workspaceId: string
+  projectAccess?: ProjectAccessSnapshot
 }> {
   const { workspaceId } = await workspaceInfo()
 
@@ -48,6 +53,10 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
         agent,
         actor: { kind: 'agent', name: agent.name, modelId: agent.modelId },
         workspaceId,
+        projectAccess: await loadProjectAccessSnapshot(workspaceId, {
+          userId: null,
+          isAgent: true,
+        }),
       }
     }
     return {
@@ -65,7 +74,11 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
   const actor: Actor = user
     ? { kind: 'human', name: user.name || user.username, modelId: null }
     : { kind: 'human', name: 'Anonymous', modelId: null }
-  return { account, user, agent: null, actor, workspaceId }
+  const projectAccess =
+    user !== null
+      ? await loadProjectAccessSnapshot(workspaceId, { userId: user.id, isAgent: false })
+      : undefined
+  return { account, user, agent: null, actor, workspaceId, projectAccess }
 }
 
 /** 构造 Apollo Server HTTP context。 */

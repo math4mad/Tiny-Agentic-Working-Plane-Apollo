@@ -2603,6 +2603,31 @@ export const typeDefs = /* GraphQL */ `
     enabled: Boolean
   }
 
+  # —— Plane P1-6a：项目级角色（ProjectMember） ——
+
+  enum ProjectMemberRole {
+    admin
+    contributor
+    commenter
+    guest
+  }
+
+  """项目成员及项目级角色（工作区 owner/admin 自动继承，无需登记）。"""
+  type ProjectMember {
+    projectId: ID!
+    userId: ID!
+    role: ProjectMemberRole!
+    createdAt: String!
+    createdBy: ID!
+    updatedAt: String!
+  }
+
+  input SetProjectMemberInput {
+    projectId: ID!
+    userId: ID!
+    role: ProjectMemberRole!
+  }
+
   # —— Plane P1-5a：外部 Intake Form（token / 公开提交端点 / Triage 联动） ——
 
   enum IntakeFieldType {
@@ -3621,6 +3646,8 @@ export const typeDefs = /* GraphQL */ `
     shareLinks(resourceKind: ShareLinkResourceKind, resourceId: ID): [ShareLink!]!
     """外部 Intake Form 列表（可按项目过滤；仅 Human 工作区所有者 / 管理员；含 token）。"""
     intakeForms(projectId: ID): [IntakeForm!]!
+    """项目成员列表（工作区 owner/admin 或项目 admin；需 manage_project_members）。"""
+    projectMembers(projectId: ID!): [ProjectMember!]!
     """按 id 读取外部 Intake Form（仅 Human 工作区所有者 / 管理员）。"""
     intakeForm(id: ID!): IntakeForm
     """工时记录列表（按任务 / 用户 / 项目 / 时间范围过滤；可见性按任务过滤；需 TASKS_READ）。"""
@@ -3908,6 +3935,10 @@ export const typeDefs = /* GraphQL */ `
     updateIntakeForm(input: UpdateIntakeFormInput!): IntakeForm!
     """删除外部 Intake Form（旧 token 立即失效；仅 Human 工作区所有者 / 管理员）。"""
     deleteIntakeForm(id: ID!): Boolean!
+    """新增或更新项目成员角色（工作区 owner/admin 或项目 admin；审计项目成员变更）。"""
+    setProjectMember(input: SetProjectMemberInput!): ProjectMember!
+    """移除项目成员角色（工作区 owner/admin 或项目 admin）。"""
+    removeProjectMember(projectId: ID!, userId: ID!): Boolean!
     """轮换外部 Intake Form token（旧 token 立即失效；仅 Human 工作区所有者 / 管理员）。"""
     rotateIntakeFormToken(id: ID!): IntakeForm!
     """手工补录工时（项目需开启 timeTrackingEnabled；需 TASKS_WRITE + 任务可见）。"""

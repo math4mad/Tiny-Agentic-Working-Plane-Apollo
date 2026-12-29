@@ -1,0 +1,10 @@
+mutation SetProjectMember($input: SetProjectMemberInput!) {
+  setProjectMember(input: $input) {
+    projectId
+    userId
+    role
+    createdAt
+    createdBy
+    updatedAt
+  }
+}

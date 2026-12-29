@@ -568,6 +568,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ProjectCycles($projectId: ID!) {\n  projectCycles(projectId: $projectId) {\n    id\n    projectId\n    title\n    description\n    startDate\n    endDate\n    status\n    leadId\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
   },
   {
+    "name": "ProjectMembers",
+    "source": "query ProjectMembers($projectId: ID!) {\n  projectMembers(projectId: $projectId) {\n    projectId\n    userId\n    role\n    createdAt\n    createdBy\n    updatedAt\n  }\n}"
+  },
+  {
     "name": "ProjectMilestones",
     "source": "query ProjectMilestones($projectId: ID!) {\n  projectMilestones(projectId: $projectId) {\n    id\n    projectId\n    title\n    description\n    targetDate\n    order\n    createdAt\n    updatedAt\n    version\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
   },
@@ -610,6 +614,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "RememberMemory",
     "source": "mutation RememberMemory($input: RememberMemoryInput!) {\n  rememberMemory(input: $input) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "RemoveProjectMember",
+    "source": "mutation RemoveProjectMember($projectId: ID!, $userId: ID!) {\n  removeProjectMember(projectId: $projectId, userId: $userId)\n}"
   },
   {
     "name": "RequestAgentInput",
@@ -670,6 +678,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "SetMemoryEnabled",
     "source": "mutation SetMemoryEnabled($id: ID!, $enabled: Boolean!, $expectedVersion: Int) {\n  setMemoryEnabled(id: $id, enabled: $enabled, expectedVersion: $expectedVersion) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "SetProjectMember",
+    "source": "mutation SetProjectMember($input: SetProjectMemberInput!) {\n  setProjectMember(input: $input) {\n    projectId\n    userId\n    role\n    createdAt\n    createdBy\n    updatedAt\n  }\n}"
   },
   {
     "name": "SetSkillEnabled",
