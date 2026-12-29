@@ -1,6 +1,7 @@
 {
   "name": "working-plane-desktop",
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "TinyJS desktop shell for Working Plane (launcher probes and loads the remote B/S web app URL)",
   "scripts": {

@@ -169,6 +169,7 @@ pnpm site:preview    # 本地预览构建产物: http://localhost:4180
 - 许可证全文：[LICENSE](./LICENSE)
 - 版权与归属声明：[NOTICE](./NOTICE)（Tiny-Agentic-Working-Plane-Apollo，Copyright 2026 math4mad）
 - 第三方依赖保留其各自许可证；分发时请保留本项目的 `LICENSE` 与 `NOTICE` 文件。
+- 依赖许可证扫描记录与兼容性结论：[docs/license-compliance.md](./docs/license-compliance.md)
 
 ## 目录结构
 
