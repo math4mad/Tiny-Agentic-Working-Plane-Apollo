@@ -1,0 +1,6 @@
+query GetDashboard($id: ID!) {
+  dashboard(id: $id) {
+    id name description projectId createdBy createdAt updatedAt version
+    widgets { id title type metric groupBy projectId }
+  }
+}

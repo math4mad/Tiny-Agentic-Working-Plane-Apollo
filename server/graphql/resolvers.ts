@@ -483,6 +483,7 @@ import {
 } from '../../src/domain/workflowSettings'
 import { getTaskInsights } from '../insights'
 import { createGoal, deleteGoal, getGoal, listGoals, updateGoal } from '../goals'
+import { canViewDashboard, createDashboard, deleteDashboard, getDashboard, getDashboardData, listDashboards, updateDashboard } from '../dashboards'
 import { computeGoalProgress as computeGoalProgressPure, keyResultPercent } from '../../src/domain/goal'
 import { getPortfolioReport } from '../portfolio'
 import {
@@ -3443,6 +3444,34 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    dashboards: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
+      const dashboards = await listDashboards()
+      const visible: typeof dashboards = []
+      for (const dashboard of dashboards) {
+        if (args.projectId !== undefined && args.projectId !== null && args.projectId.length > 0) {
+          if (dashboard.projectId !== args.projectId) continue
+        }
+        if (await canViewDashboard(context, dashboard)) visible.push(dashboard)
+      }
+      return visible
+    },
+    dashboard: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
+      const dashboard = await getDashboard(args.id)
+      if (dashboard === null) return null
+      return (await canViewDashboard(context, dashboard)) ? dashboard : null
+    },
+    dashboardData: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return getDashboardData(args.id, context)
     },
     goals: async (
       _parent: unknown,
@@ -6418,6 +6447,84 @@ export const resolvers = {
         detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
       })
       return result
+    },
+    createDashboard: async (
+      _parent: unknown,
+      args: {
+        input: {
+          name: string
+          description?: string | null
+          projectId?: string | null
+          widgets?: unknown
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      let dashboard
+      try {
+        dashboard = await createDashboard(args.input, principal.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'dashboard.created',
+        targetType: 'dashboard',
+        targetId: dashboard.id,
+        workspaceId: context.workspaceId,
+        detail: `projectId=${dashboard.projectId ?? '-'}; widgets=${dashboard.widgets.length}`,
+      })
+      return dashboard
+    },
+    updateDashboard: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          expectedVersion?: number | null
+          name?: string | null
+          description?: string | null
+          projectId?: string | null
+          widgets?: unknown
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      let dashboard
+      try {
+        dashboard = await updateDashboard(id, patch, { expectedVersion: expectedVersion ?? undefined })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'dashboard.updated',
+        targetType: 'dashboard',
+        targetId: dashboard.id,
+        workspaceId: context.workspaceId,
+        detail: `version=${dashboard.version}; widgets=${dashboard.widgets.length}`,
+      })
+      return dashboard
+    },
+    deleteDashboard: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      let deleted
+      try {
+        deleted = await deleteDashboard(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'dashboard.deleted',
+        targetType: 'dashboard',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
     },
     createGoal: async (
       _parent: unknown,

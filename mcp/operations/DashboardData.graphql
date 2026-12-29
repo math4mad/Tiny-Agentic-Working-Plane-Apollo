@@ -1,0 +1,6 @@
+query DashboardData($id: ID!) {
+  dashboardData(id: $id) {
+    generatedAt dashboardId name
+    widgets { widgetId title type metric groupBy total series { label value } }
+  }
+}

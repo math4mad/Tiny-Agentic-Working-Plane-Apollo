@@ -1,0 +1,6 @@
+mutation UpdateDashboard($input: UpdateDashboardInput!) {
+  updateDashboard(input: $input) {
+    id name description projectId createdBy createdAt updatedAt version
+    widgets { id title type metric groupBy projectId }
+  }
+}

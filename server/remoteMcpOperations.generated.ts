@@ -84,6 +84,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateCycle($input: CreateCycleInput!) {\n  createCycle(input: $input) {\n    id\n    projectId\n    title\n    description\n    startDate\n    endDate\n    status\n    leadId\n    version\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
+    "name": "CreateDashboard",
+    "source": "mutation CreateDashboard($input: CreateDashboardInput!) {\n  createDashboard(input: $input) {\n    id name description projectId createdBy createdAt updatedAt version\n    widgets { id title type metric groupBy projectId }\n  }\n}"
+  },
+  {
     "name": "CreateDocument",
     "source": "mutation CreateDocument($input: CreateDocumentInput!) {\n  createDocument(input: $input) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
   },
@@ -212,6 +216,14 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateWorklog($input: CreateWorklogInput!) {\n  createWorklog(input: $input) {\n    id\n    workspaceId\n    taskId\n    userId\n    startedAt\n    endedAt\n    durationMinutes\n    note\n    createdAt\n    updatedAt\n    version\n  }\n}"
   },
   {
+    "name": "DashboardData",
+    "source": "query DashboardData($id: ID!) {\n  dashboardData(id: $id) {\n    generatedAt dashboardId name\n    widgets { widgetId title type metric groupBy total series { label value } }\n  }\n}"
+  },
+  {
+    "name": "Dashboards",
+    "source": "query Dashboards($projectId: ID) {\n  dashboards(projectId: $projectId) {\n    id name description projectId createdBy createdAt updatedAt version\n    widgets { id title type metric groupBy projectId }\n  }\n}"
+  },
+  {
     "name": "DeclineTriageTask",
     "source": "mutation DeclineTriageTask($id: ID!, $reason: String!) {\n  declineTriageTask(id: $id, reason: $reason) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    trackedMinutes\n    updatedAt\n    version\n  }\n}"
   },
@@ -230,6 +242,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteCycle",
     "source": "mutation DeleteCycle($id: ID!) {\n  deleteCycle(id: $id)\n}"
+  },
+  {
+    "name": "DeleteDashboard",
+    "source": "mutation DeleteDashboard($id: ID!) { deleteDashboard(id: $id) }"
   },
   {
     "name": "DeleteDocument",
@@ -370,6 +386,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "GetCycle",
     "source": "query GetCycle($id: ID!) {\n  cycle(id: $id) {\n    id\n    projectId\n    title\n    description\n    startDate\n    endDate\n    status\n    leadId\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
+  },
+  {
+    "name": "GetDashboard",
+    "source": "query GetDashboard($id: ID!) {\n  dashboard(id: $id) {\n    id name description projectId createdBy createdAt updatedAt version\n    widgets { id title type metric groupBy projectId }\n  }\n}"
   },
   {
     "name": "GetDocument",
@@ -922,6 +942,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateCycle",
     "source": "mutation UpdateCycle($input: UpdateCycleInput!) {\n  updateCycle(input: $input) {\n    id\n    projectId\n    title\n    description\n    startDate\n    endDate\n    status\n    leadId\n    version\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "UpdateDashboard",
+    "source": "mutation UpdateDashboard($input: UpdateDashboardInput!) {\n  updateDashboard(input: $input) {\n    id name description projectId createdBy createdAt updatedAt version\n    widgets { id title type metric groupBy projectId }\n  }\n}"
   },
   {
     "name": "UpdateDocument",

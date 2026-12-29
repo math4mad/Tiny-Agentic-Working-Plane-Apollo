@@ -17,3 +17,11 @@
 - **GraphQL / MCP**：Query `goals(projectId?)` / `goal(id)`（按项目可见性过滤，guest 无项目关联目标不可见）；Mutation `createGoal / updateGoal / deleteGoal`（仅 Human 工作区 owner/admin，写入 `goal.created/updated/deleted` 审计）。`Goal.progress` 字段解析器按可见任务计算项目完成率（无 KR 时）。MCP `Goals / GetGoal / CreateGoal / UpdateGoal / DeleteGoal`。
 - **前端**：Sidebar「Goals / OKR」→ `/goals`（`src/routes/GoalsPage.tsx`）：创建目标/周期/关联项目/Key Results、列表进度条、状态推进与删除。
 - **测试**：`tests/server/asanaGoals.test.ts` 2 项通过（KR/目标进度纯函数；创建/更新/版本冲突/父子循环/成员权限/项目过滤/删除/审计）；`pnpm typecheck` 通过。
+
+## P1-10 自定义 Reporting Dashboard
+
+- **领域模型**：`src/domain/dashboard.ts` 定义 6 类图表（column / line / donut / number / burnUp / lollipop）、6 种指标（taskCount / completed / overdue / trackedMinutes / estimateMinutes / completionRate）与分组维度（status / priority / bucket / assignee / project / dueMonth / none）；`buildDashboardData` 对已过滤任务做聚合（completionRate 按分组均值，number 输出 total）。
+- **服务与存储**：`server/dashboards.ts`（`<dataDir>/dashboards.json`）：Dashboard CRUD（expectedVersion 乐观锁）、项目/工作区范围；`dashboardData` 按 `canViewTask` + 项目可见性过滤任务并复用 `trackedMinutesMap`；写操作写审计 `dashboard.created/updated/deleted`。
+- **GraphQL / MCP**：Query `dashboards(projectId?)`、`dashboard(id)`、`dashboardData(id)`；Mutation `createDashboard/updateDashboard/deleteDashboard`（需 `WORKSPACE_WRITE`）。MCP `Dashboards / GetDashboard / DashboardData / CreateDashboard / UpdateDashboard / DeleteDashboard`。
+- **前端**：Sidebar「Dashboards」→ `/dashboards`（`src/routes/DashboardsPage.tsx`）：仪表盘列表/创建/删除、widget 配置（类型/指标/分组）、6 类图表渲染（CSS/SVG）。
+- **测试**：`tests/server/asanaDashboards.test.ts` 2 项通过（6 类图数据/指标/分组聚合；GraphQL CRUD、数据聚合、版本冲突、审计）；`pnpm typecheck` 通过。

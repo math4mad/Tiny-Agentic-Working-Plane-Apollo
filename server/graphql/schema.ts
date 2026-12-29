@@ -2926,6 +2926,76 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Asana 吸纳 P1-10：自定义 Reporting Dashboard ——
+
+  type DashboardWidget {
+    id: ID!
+    title: String!
+    type: String!
+    metric: String!
+    groupBy: String!
+    projectId: ID
+  }
+
+  type Dashboard {
+    id: ID!
+    name: String!
+    description: String!
+    projectId: ID
+    widgets: [DashboardWidget!]!
+    createdBy: ID!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input DashboardWidgetInput {
+    id: ID
+    title: String
+    type: String
+    metric: String
+    groupBy: String
+    projectId: ID
+  }
+
+  input CreateDashboardInput {
+    name: String!
+    description: String
+    projectId: ID
+    widgets: [DashboardWidgetInput!]
+  }
+
+  input UpdateDashboardInput {
+    id: ID!
+    expectedVersion: Int
+    name: String
+    description: String
+    projectId: ID
+    widgets: [DashboardWidgetInput!]
+  }
+
+  type DashboardSeriesPoint {
+    label: String!
+    value: Float!
+  }
+
+  type DashboardWidgetData {
+    widgetId: ID!
+    title: String!
+    type: String!
+    metric: String!
+    groupBy: String!
+    total: Float!
+    series: [DashboardSeriesPoint!]!
+  }
+
+  type DashboardData {
+    generatedAt: String!
+    dashboardId: ID!
+    name: String!
+    widgets: [DashboardWidgetData!]!
+  }
+
   # —— Asana 吸纳 P1-9：Goals / OKR 轻量实体 ——
 
   enum GoalStatus {
@@ -4457,6 +4527,12 @@ export const typeDefs = /* GraphQL */ `
     goals(projectId: ID): [Goal!]!
     """按 id 读取 Goal（遵守项目可见性）。"""
     goal(id: ID!): Goal
+    """自定义 Reporting Dashboard 列表（遵守项目可见性）。"""
+    dashboards(projectId: ID): [Dashboard!]!
+    """按 id 读取 Dashboard（遵守项目可见性）。"""
+    dashboard(id: ID!): Dashboard
+    """计算 Dashboard 图表数据（可见任务聚合）。"""
+    dashboardData(id: ID!): DashboardData
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""
@@ -4780,6 +4856,12 @@ export const typeDefs = /* GraphQL */ `
     updateGoal(input: UpdateGoalInput!): Goal!
     """删除 Goal（子目标解除父级；仅 Human 工作区所有者 / 管理员；审计 goal.deleted）。"""
     deleteGoal(id: ID!): Boolean!
+    """创建自定义 Reporting Dashboard（需 WORKSPACE_WRITE；审计 dashboard.created）。"""
+    createDashboard(input: CreateDashboardInput!): Dashboard!
+    """更新自定义 Reporting Dashboard（支持 expectedVersion；审计 dashboard.updated）。"""
+    updateDashboard(input: UpdateDashboardInput!): Dashboard!
+    """删除自定义 Reporting Dashboard（审计 dashboard.deleted）。"""
+    deleteDashboard(id: ID!): Boolean!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import {
+  BarChart3,
   Briefcase,
   CalendarDays,
   Flag,
@@ -380,6 +381,19 @@ export function Sidebar() {
         >
           <Flag className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
           {!collapsed && <span className="truncate">{tText('Goals / OKR')}</span>}
+        </Link>
+        <Link
+          to="/dashboards"
+          title={collapsed ? tText('Dashboards') : undefined}
+          aria-label={collapsed ? tText('Dashboards') : undefined}
+          className={cn(
+            'relative flex items-center rounded-[7px] text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
+            collapsed ? 'h-9 w-full justify-center px-0' : 'h-8 gap-2.5 px-2.5 text-[13.5px]',
+            pathname === '/dashboards' && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+          )}
+        >
+          <BarChart3 className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
+          {!collapsed && <span className="truncate">{tText('Dashboards')}</span>}
         </Link>
 
         <div
