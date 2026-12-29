@@ -2117,6 +2117,61 @@ export const typeDefs = /* GraphQL */ `
     at: String!
   }
 
+  # —— Plane P0-2a：Webhook v2 出站端点 ——
+
+  """出站 Webhook 端点（secret 脱敏；仅创建 / 轮换响应返回一次明文 secret）。"""
+  type WebhookEndpoint {
+    id: ID!
+    workspaceId: ID!
+    name: String!
+    url: String!
+    """订阅事件列表（dot-notation，如 task.created；支持 prefix.* 与 *）。"""
+    events: [String!]!
+    """项目范围：空数组表示所有项目。"""
+    projectIds: [ID!]!
+    enabled: Boolean!
+    createdAt: String!
+    updatedAt: String!
+    createdBy: ID!
+    version: Int!
+  }
+
+  """创建 / 轮换 Webhook secret 的响应（secret 仅本次返回一次）。"""
+  type WebhookEndpointSecretPayload {
+    endpoint: WebhookEndpoint!
+    secret: String!
+  }
+
+  """测试 Webhook 端点投递结果。"""
+  type WebhookTestResult {
+    ok: Boolean!
+    statusCode: Int
+    error: String
+    deliveryId: ID!
+    eventId: ID!
+    event: String!
+    durationMs: Int!
+    testedAt: String!
+  }
+
+  input CreateWebhookEndpointInput {
+    name: String!
+    url: String!
+    events: [String!]!
+    projectIds: [ID!]
+    enabled: Boolean
+  }
+
+  input UpdateWebhookEndpointInput {
+    id: ID!
+    expectedVersion: Int
+    name: String
+    url: String
+    events: [String!]
+    projectIds: [ID!]
+    enabled: Boolean
+  }
+
   # —— Linear P1：Triage（分诊） ——
 
   type TriageRuleConditions {
@@ -2926,6 +2981,10 @@ export const typeDefs = /* GraphQL */ `
     mcpConnector(id: ID!): McpConnector
     """探测 MCP connector 的远端工具与允许 / 拒绝列表（管理员）。"""
     probeMcpConnector(id: ID!): McpConnectorProbe!
+    """出站 Webhook 端点列表（仅 Human 工作区所有者 / 管理员；secret 脱敏）。"""
+    webhookEndpoints: [WebhookEndpoint!]!
+    """按 id 读取出站 Webhook 端点（仅 Human 工作区所有者 / 管理员；secret 脱敏）。"""
+    webhookEndpoint(id: ID!): WebhookEndpoint
     """知识库文档列表（按可见性与作用域 / 项目过滤）。"""
     documents(projectId: ID, scope: DocumentScope): [Document!]!
     """按 id 读取文档。"""
@@ -3135,6 +3194,16 @@ export const typeDefs = /* GraphQL */ `
     updateAutomation(input: UpdateAutomationInput!): Automation!
     """删除 Automation（仅工作区所有者 / 管理员）。"""
     deleteAutomation(id: ID!): Boolean!
+    """创建出站 Webhook 端点（仅 Human 工作区所有者 / 管理员）；明文 secret 仅在本次响应返回。"""
+    createWebhookEndpoint(input: CreateWebhookEndpointInput!): WebhookEndpointSecretPayload!
+    """更新出站 Webhook 端点（仅 Human 工作区所有者 / 管理员；支持 expectedVersion）。"""
+    updateWebhookEndpoint(input: UpdateWebhookEndpointInput!): WebhookEndpoint!
+    """删除出站 Webhook 端点（仅 Human 工作区所有者 / 管理员）。"""
+    deleteWebhookEndpoint(id: ID!): Boolean!
+    """轮换出站 Webhook 签名 secret（仅 Human 工作区所有者 / 管理员；旧 secret 立即失效，新 secret 仅本次返回）。"""
+    rotateWebhookSecret(id: ID!): WebhookEndpointSecretPayload!
+    """向出站 Webhook 端点发送测试事件（仅 Human 工作区所有者 / 管理员）。"""
+    testWebhookEndpoint(id: ID!): WebhookTestResult!
     """立即运行一次 Automation（仅工作区所有者 / 管理员）。"""
     runAutomation(id: ID!): AgentRunResult!
     """批量更新任务（逐条校验权限与版本；部分失败不阻断其余任务）。"""

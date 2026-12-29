@@ -114,6 +114,8 @@ const WORKSPACE_READ_TOOLS = new Set([
   'ListMcpConnectors',
   'GetMcpConnector',
   'ProbeMcpConnector',
+  'ListWebhookEndpoints',
+  'GetWebhookEndpoint',
 ])
 const TASK_WRITE_TOOLS = new Set([
   'CreateTask',
@@ -184,6 +186,11 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'UpdateMcpConnector',
   'DeleteMcpConnector',
   'ProbeMcpConnector',
+  'CreateWebhookEndpoint',
+  'UpdateWebhookEndpoint',
+  'DeleteWebhookEndpoint',
+  'RotateWebhookSecret',
+  'TestWebhookEndpoint',
   'CreateDocument',
   'UpdateDocument',
   'DeleteDocument',

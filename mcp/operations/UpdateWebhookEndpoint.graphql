@@ -1,0 +1,15 @@
+mutation UpdateWebhookEndpoint($input: UpdateWebhookEndpointInput!) {
+  updateWebhookEndpoint(input: $input) {
+    id
+    workspaceId
+    name
+    url
+    events
+    projectIds
+    enabled
+    createdAt
+    updatedAt
+    createdBy
+    version
+  }
+}

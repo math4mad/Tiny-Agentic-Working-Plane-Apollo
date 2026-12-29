@@ -1,0 +1,12 @@
+mutation TestWebhookEndpoint($id: ID!) {
+  testWebhookEndpoint(id: $id) {
+    ok
+    statusCode
+    error
+    deliveryId
+    eventId
+    event
+    durationMs
+    testedAt
+  }
+}

@@ -24,6 +24,7 @@ import {
 import type { Task } from '../src/domain/task'
 import { listUsers } from './auth'
 import { publish } from './pubsub'
+import { emitWebhookEventSafe } from './webhooks'
 import {
   enqueue,
   getDataDir,
@@ -469,10 +470,34 @@ export async function notifyAgentRunLifecycleSafe(run: {
   } else if (run.lifecycleState === 'completed') {
     kind = 'agent_run_completed'
   }
-  if (kind === null) return
+  const webhookEventByState: Record<string, string> = {
+    completed: 'agent_run.completed',
+    failed: 'agent_run.failed',
+    cancelled: 'agent_run.cancelled',
+    waiting_approval: 'agent_run.waiting_approval',
+    waiting_input: 'agent_run.waiting_input',
+  }
+  const webhookEvent = webhookEventByState[run.lifecycleState]
   try {
     const task = await getTask(run.taskId)
     if (task === null) return
+    if (webhookEvent !== undefined) {
+      emitWebhookEventSafe({
+        event: webhookEvent,
+        projectId: task.projectId,
+        data: {
+          task,
+          run: {
+            runId: run.runId,
+            taskId: run.taskId,
+            role: run.role,
+            lifecycleState: run.lifecycleState,
+            actorName: run.actorName ?? 'Agent',
+          },
+        },
+      })
+    }
+    if (kind === null) return
     const labels: Record<string, string> = {
       waiting_approval: '等待审批',
       waiting_input: '等待输入',

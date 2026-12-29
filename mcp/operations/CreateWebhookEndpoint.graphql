@@ -1,0 +1,18 @@
+mutation CreateWebhookEndpoint($input: CreateWebhookEndpointInput!) {
+  createWebhookEndpoint(input: $input) {
+    secret
+    endpoint {
+      id
+      workspaceId
+      name
+      url
+      events
+      projectIds
+      enabled
+      createdAt
+      updatedAt
+      createdBy
+      version
+    }
+  }
+}

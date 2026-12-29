@@ -1,0 +1,15 @@
+query GetWebhookEndpoint($id: ID!) {
+  webhookEndpoint(id: $id) {
+    id
+    workspaceId
+    name
+    url
+    events
+    projectIds
+    enabled
+    createdAt
+    updatedAt
+    createdBy
+    version
+  }
+}

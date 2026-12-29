@@ -124,6 +124,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateTriageRule($input: CreateTriageRuleInput!) {\n  createTriageRule(input: $input) {\n    id\n    name\n    description\n    enabled\n    order\n    version\n    conditions { origins priorities tags keywords projectId }\n    actions { assigneeId addTags priority projectId expertId }\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
+    "name": "CreateWebhookEndpoint",
+    "source": "mutation CreateWebhookEndpoint($input: CreateWebhookEndpointInput!) {\n  createWebhookEndpoint(input: $input) {\n    secret\n    endpoint {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n    }\n  }\n}"
+  },
+  {
     "name": "DeclineTriageTask",
     "source": "mutation DeclineTriageTask($id: ID!, $reason: String!) {\n  declineTriageTask(id: $id, reason: $reason) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version\n  }\n}"
   },
@@ -194,6 +198,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteTriageRule",
     "source": "mutation DeleteTriageRule($id: ID!) {\n  deleteTriageRule(id: $id)\n}"
+  },
+  {
+    "name": "DeleteWebhookEndpoint",
+    "source": "mutation DeleteWebhookEndpoint($id: ID!) {\n  deleteWebhookEndpoint(id: $id)\n}"
   },
   {
     "name": "DocumentTemplates",
@@ -296,6 +304,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetUsageSummary($filter: UsageFilterInput) {\n  usageSummary(filter: $filter) {\n    totals {\n      calls\n      successCalls\n      failedCalls\n      cancelledCalls\n      durationMs\n      inputTokens\n      outputTokens\n      cacheReadTokens\n      cacheWriteTokens\n      reasoningTokens\n      totalTokens\n      pricedCalls\n      unpricedCalls\n      noUsageCalls\n      estimatedCostUsd\n    }\n    byProject {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n    byTask {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n    byRole {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n    byModel {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n    byProvider {\n      key\n      label\n      bucket {\n        calls\n        durationMs\n        totalTokens\n        pricedCalls\n        unpricedCalls\n        noUsageCalls\n        estimatedCostUsd\n      }\n    }\n  }\n}"
   },
   {
+    "name": "GetWebhookEndpoint",
+    "source": "query GetWebhookEndpoint($id: ID!) {\n  webhookEndpoint(id: $id) {\n    id\n    workspaceId\n    name\n    url\n    events\n    projectIds\n    enabled\n    createdAt\n    updatedAt\n    createdBy\n    version\n  }\n}"
+  },
+  {
     "name": "Inbox",
     "source": "query Inbox($filter: InboxFilterInput) {\n  inbox(filter: $filter) {\n    id\n    kind\n    priority\n    title\n    summary\n    taskId\n    activityId\n    runId\n    projectId\n    actorKind\n    actorName\n    createdAt\n    readAt\n    snoozedUntil\n  }\n}"
   },
@@ -388,6 +400,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ListUsageCalls($filter: UsageFilterInput, $limit: Int, $offset: Int) {\n  usageCalls(filter: $filter, limit: $limit, offset: $offset) {\n    total\n    limit\n    offset\n    records {\n      id\n      workspaceId\n      projectId\n      taskId\n      runId\n      role\n      actorName\n      provider\n      model\n      status\n      startedAt\n      finishedAt\n      durationMs\n      inputTokens\n      outputTokens\n      cacheReadTokens\n      cacheWriteTokens\n      reasoningTokens\n      totalTokens\n      usageSource\n      pricingStatus\n      estimatedCostUsd\n      currency\n      pricingVersion\n      errorSummary\n      createdAt\n    }\n  }\n}"
   },
   {
+    "name": "ListWebhookEndpoints",
+    "source": "query ListWebhookEndpoints {\n  webhookEndpoints {\n    id\n    workspaceId\n    name\n    url\n    events\n    projectIds\n    enabled\n    createdAt\n    updatedAt\n    createdBy\n    version\n  }\n}"
+  },
+  {
     "name": "ListWorkspaceOrg",
     "source": "query ListWorkspaceOrg {\n  workspaceOrg {\n    workspaceId\n    name\n    areas {\n      id\n      name\n      createdAt\n    }\n    projects {\n      id\n      name\n      areaId\n      description\n      createdAt\n    }\n  }\n}"
   },
@@ -456,6 +472,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation RotateDocumentShareToken($id: ID!) {\n  rotateDocumentShareToken(id: $id) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
   },
   {
+    "name": "RotateWebhookSecret",
+    "source": "mutation RotateWebhookSecret($id: ID!) {\n  rotateWebhookSecret(id: $id) {\n    secret\n    endpoint {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n    }\n  }\n}"
+  },
+  {
     "name": "RunAgent",
     "source": "mutation RunAgent($input: RunAgentInput!) {\n  runAgent(input: $input) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    inputTokens\n    outputTokens\n    changedFiles\n    memo {\n      id\n      title\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n    submission {\n      id\n      hash\n      machine\n      note\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n    review {\n      id\n      taskId\n      rating\n      kind\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n  }\n}"
   },
@@ -510,6 +530,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "TaskSubscriptions",
     "source": "query TaskSubscriptions {\n  taskSubscriptions\n}"
+  },
+  {
+    "name": "TestWebhookEndpoint",
+    "source": "mutation TestWebhookEndpoint($id: ID!) {\n  testWebhookEndpoint(id: $id) {\n    ok\n    statusCode\n    error\n    deliveryId\n    eventId\n    event\n    durationMs\n    testedAt\n  }\n}"
   },
   {
     "name": "UnsubscribeTask",
@@ -582,5 +606,9 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateTriageRule",
     "source": "mutation UpdateTriageRule($input: UpdateTriageRuleInput!) {\n  updateTriageRule(input: $input) {\n    id\n    name\n    description\n    enabled\n    order\n    version\n    conditions { origins priorities tags keywords projectId }\n    actions { assigneeId addTags priority projectId expertId }\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "UpdateWebhookEndpoint",
+    "source": "mutation UpdateWebhookEndpoint($input: UpdateWebhookEndpointInput!) {\n  updateWebhookEndpoint(input: $input) {\n    id\n    workspaceId\n    name\n    url\n    events\n    projectIds\n    enabled\n    createdAt\n    updatedAt\n    createdBy\n    version\n  }\n}"
   }
 ]

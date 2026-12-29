@@ -1,0 +1,15 @@
+query ListWebhookEndpoints {
+  webhookEndpoints {
+    id
+    workspaceId
+    name
+    url
+    events
+    projectIds
+    enabled
+    createdAt
+    updatedAt
+    createdBy
+    version
+  }
+}

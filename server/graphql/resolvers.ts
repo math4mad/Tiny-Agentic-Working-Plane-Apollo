@@ -332,6 +332,18 @@ import {
 } from '../taskComments'
 import { resolveTaskCommentMentions } from '../taskCommentMentions'
 import {
+  createWebhookEndpoint,
+  deleteWebhookEndpoint,
+  diffWebhookAttributes,
+  emitWebhookEventSafe,
+  getWebhookEndpoint,
+  listWebhookEndpoints,
+  rotateWebhookSecret,
+  testWebhookEndpoint,
+  updateWebhookEndpoint,
+} from '../webhooks'
+import { toWebhookEndpointView } from '../../src/domain/webhook'
+import {
   acceptTriageTask,
   createTriageRule,
   declineTriageTask,
@@ -408,6 +420,15 @@ function auditActorFromContext(context: GraphQLContext) {
     return { id: context.agent.id, name: context.agent.name, kind: 'agent' as const }
   }
   return { id: null, name: context.actor.name || 'anonymous', kind: context.actor.kind }
+}
+
+/** Webhook 事件 payload 中的触发者摘要。 */
+function webhookActorFromContext(context: GraphQLContext) {
+  return {
+    id: context.user?.id ?? context.agent?.id ?? null,
+    kind: context.user !== null ? ('human' as const) : ('agent' as const),
+    name: context.actor.name || context.user?.username || context.agent?.name || 'unknown',
+  }
 }
 
 /** 自动订阅任务参与者（创建者 / 负责人 / 评论者等 Human 成员）；失败不影响主流程。 */
@@ -2420,6 +2441,20 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_READ')
       return listMcpConnectors()
     },
+    webhookEndpoints: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      await requireWorkspaceManager(context)
+      const endpoints = await listWebhookEndpoints()
+      return endpoints.map(toWebhookEndpointView)
+    },
+    webhookEndpoint: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      const endpoint = await getWebhookEndpoint(args.id)
+      return endpoint === null ? null : toWebhookEndpointView(endpoint)
+    },
     mcpConnector: async (
       _parent: unknown,
       args: { id: string },
@@ -2733,6 +2768,11 @@ export const resolvers = {
       }
       await refreshLinksIndexSafe()
       await publishTaskChange('CREATED', task)
+      emitWebhookEventSafe({
+        event: 'task.created',
+        projectId: task.projectId,
+        data: { task, actor: webhookActorFromContext(context) },
+      })
       triggerTaskEventAutomationsSafe({ type: 'created', task })
       if (task.assigneeId !== null) {
         triggerTaskEventAutomationsSafe({ type: 'assigned', task })
@@ -2870,6 +2910,27 @@ export const resolvers = {
       }
       await refreshLinksIndexSafe()
       await publishTaskChange('UPDATED', task)
+      const taskPreviousAttributes = diffWebhookAttributes(previous, task)
+      emitWebhookEventSafe({
+        event: 'task.updated',
+        projectId: task.projectId,
+        previousAttributes: taskPreviousAttributes,
+        data: { task, actor: webhookActorFromContext(context) },
+      })
+      if (previous.status !== task.status) {
+        emitWebhookEventSafe({
+          event: 'task.status_changed',
+          projectId: task.projectId,
+          previousAttributes: { status: previous.status },
+          data: {
+            task,
+            from: previous.status,
+            to: task.status,
+            reason: 'update',
+            actor: webhookActorFromContext(context),
+          },
+        })
+      }
       if (previous.status !== task.status) {
         triggerTaskEventAutomationsSafe({
           type: 'status_changed',
@@ -2932,6 +2993,26 @@ export const resolvers = {
       })
       await refreshLinksIndexSafe()
       await publishTaskChange('CLAIMED', task)
+      emitWebhookEventSafe({
+        event: 'task.updated',
+        projectId: task.projectId,
+        previousAttributes: diffWebhookAttributes(previous, task),
+        data: { task, actor: webhookActorFromContext(context) },
+      })
+      if (previous.status !== task.status) {
+        emitWebhookEventSafe({
+          event: 'task.status_changed',
+          projectId: task.projectId,
+          previousAttributes: { status: previous.status },
+          data: {
+            task,
+            from: previous.status,
+            to: task.status,
+            reason: 'claim',
+            actor: webhookActorFromContext(context),
+          },
+        })
+      }
       return task
     },
     recordTaskClick: async (
@@ -2954,9 +3035,15 @@ export const resolvers = {
     },
     releaseTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
-      await requireVisibleTask(args.id, context)
+      const previous = await requireVisibleTask(args.id, context)
       const task = await releaseTask(args.id, principal.id)
       await publishTaskChange('RELEASED', task)
+      emitWebhookEventSafe({
+        event: 'task.updated',
+        projectId: task.projectId,
+        previousAttributes: diffWebhookAttributes(previous, task),
+        data: { task, actor: webhookActorFromContext(context) },
+      })
       return task
     },
     deleteTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
@@ -2968,6 +3055,11 @@ export const resolvers = {
         }
         await deleteTask(args.id)
         await publishTaskChange('DELETED', snapshot)
+        emitWebhookEventSafe({
+          event: 'task.deleted',
+          projectId: snapshot.projectId,
+          data: { task: snapshot, actor: webhookActorFromContext(context) },
+        })
       } else {
         await deleteTask(args.id)
       }
@@ -2995,6 +3087,16 @@ export const resolvers = {
       })
       await refreshLinksIndexSafe()
       await publishActivityChange('MEMO_CREATED', memo.taskId)
+      emitWebhookEventSafe({
+        event: 'activity.created',
+        projectId: task.projectId,
+        data: {
+          task,
+          activityKind: 'memo',
+          activity: memo,
+          actor: webhookActorFromContext(context),
+        },
+      })
       return memo
     },
     updateMemo: async (
@@ -3047,6 +3149,16 @@ export const resolvers = {
       })
       await refreshLinksIndexSafe()
       await publishActivityChange('SUBMISSION_CREATED', submission.taskId)
+      emitWebhookEventSafe({
+        event: 'activity.created',
+        projectId: task.projectId,
+        data: {
+          task,
+          activityKind: 'submission',
+          activity: submission,
+          actor: webhookActorFromContext(context),
+        },
+      })
       return submission
     },
     createReview: async (
@@ -3072,6 +3184,16 @@ export const resolvers = {
       })
       await refreshLinksIndexSafe()
       await publishActivityChange('REVIEW_CREATED', review.taskId)
+      emitWebhookEventSafe({
+        event: 'activity.created',
+        projectId: task.projectId,
+        data: {
+          task,
+          activityKind: 'review',
+          activity: review,
+          actor: webhookActorFromContext(context),
+        },
+      })
       return review
     },
     submitTaskAcceptance: async (
@@ -3223,6 +3345,11 @@ export const resolvers = {
         detail: `taskId=${comment.taskId}; parent=${comment.parentCommentId ?? '-'}; mentions=${resolvedMentions.mentions.join(',') || '-'}`,
       })
       await publishTaskCommentChange('CREATED', task.id, comment)
+      emitWebhookEventSafe({
+        event: 'task_comment.created',
+        projectId: task.projectId,
+        data: { task, comment, actor: webhookActorFromContext(context) },
+      })
       return comment
     },
     updateTaskComment: async (
@@ -3983,6 +4110,11 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       const proposal = await createProposal(args.input)
       await refreshLinksIndexSafe()
+      emitWebhookEventSafe({
+        event: 'proposal.created',
+        projectId: proposal.projectId,
+        data: { proposal, actor: webhookActorFromContext(context) },
+      })
       return proposal
     },
     updateProposal: async (
@@ -3992,8 +4124,15 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
       const { id, expectedVersion, ...patch } = args.input
+      const previous = await getProposal(id)
       const proposal = await updateProposal(id, patch, { expectedVersion: expectedVersion ?? undefined })
       await refreshLinksIndexSafe()
+      emitWebhookEventSafe({
+        event: 'proposal.updated',
+        projectId: proposal.projectId,
+        previousAttributes: diffWebhookAttributes(previous, proposal),
+        data: { proposal, actor: webhookActorFromContext(context) },
+      })
       return proposal
     },
     deleteProposal: async (
@@ -4002,8 +4141,14 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
+      const previous = await getProposal(args.id)
       await deleteProposal(args.id)
       await refreshLinksIndexSafe()
+      emitWebhookEventSafe({
+        event: 'proposal.deleted',
+        projectId: previous?.projectId ?? null,
+        data: { proposal: previous, actor: webhookActorFromContext(context) },
+      })
       return true
     },
 
@@ -5061,6 +5206,153 @@ export const resolvers = {
       })
       return deleted
     },
+    // —— Plane P0-2a：Webhook v2 出站端点 ——
+    createWebhookEndpoint: async (
+      _parent: unknown,
+      args: {
+        input: {
+          name: string
+          url: string
+          events: string[]
+          projectIds?: string[] | null
+          enabled?: boolean | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      let result
+      try {
+        result = await createWebhookEndpoint(
+          {
+            name: args.input.name,
+            url: args.input.url,
+            events: args.input.events,
+            projectIds: args.input.projectIds ?? [],
+            enabled: args.input.enabled ?? true,
+          },
+          account.id,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'webhook.created',
+        targetType: 'webhook_endpoint',
+        targetId: result.endpoint.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${result.endpoint.name}; events=${result.endpoint.events.join(',')}; projects=${result.endpoint.projectIds.join(',') || '*'} ; url=${result.endpoint.url}`,
+      })
+      return { endpoint: toWebhookEndpointView(result.endpoint), secret: result.secret }
+    },
+    updateWebhookEndpoint: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          expectedVersion?: number | null
+          name?: string | null
+          url?: string | null
+          events?: string[] | null
+          projectIds?: string[] | null
+          enabled?: boolean | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const raw = args.input
+      let endpoint
+      try {
+        endpoint = await updateWebhookEndpoint(raw.id, {
+          expectedVersion: raw.expectedVersion ?? null,
+          ...(raw.name !== undefined && raw.name !== null ? { name: raw.name } : {}),
+          ...(raw.url !== undefined && raw.url !== null ? { url: raw.url } : {}),
+          ...(raw.events !== undefined && raw.events !== null ? { events: raw.events } : {}),
+          ...(raw.projectIds !== undefined && raw.projectIds !== null
+            ? { projectIds: raw.projectIds }
+            : {}),
+          ...(raw.enabled !== undefined && raw.enabled !== null ? { enabled: raw.enabled } : {}),
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'webhook.updated',
+        targetType: 'webhook_endpoint',
+        targetId: endpoint.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${endpoint.name}; enabled=${endpoint.enabled}; version=${endpoint.version}; events=${endpoint.events.join(',')}`,
+      })
+      return toWebhookEndpointView(endpoint)
+    },
+    deleteWebhookEndpoint: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let deleted: boolean
+      try {
+        deleted = await deleteWebhookEndpoint(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'webhook.deleted',
+        targetType: 'webhook_endpoint',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
+    },
+    rotateWebhookSecret: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let result
+      try {
+        result = await rotateWebhookSecret(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'webhook.secret_rotated',
+        targetType: 'webhook_endpoint',
+        targetId: result.endpoint.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${result.endpoint.name}; version=${result.endpoint.version}`,
+      })
+      return { endpoint: toWebhookEndpointView(result.endpoint), secret: result.secret }
+    },
+    testWebhookEndpoint: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let result
+      try {
+        result = await testWebhookEndpoint(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'webhook.tested',
+        targetType: 'webhook_endpoint',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+        detail: `ok=${result.ok}; status=${result.statusCode ?? '-'}; delivery=${result.deliveryId}`,
+      })
+      return result
+    },
     runAutomation: async (
       _parent: unknown,
       args: { id: string },
@@ -5330,6 +5622,11 @@ export const resolvers = {
         workspaceId: context.workspaceId,
         detail: `scope=${doc.scope}; title=${doc.title}`,
       })
+      emitWebhookEventSafe({
+        event: 'document.created',
+        projectId: doc.projectId,
+        data: { document: doc, actor: webhookActorFromContext(context) },
+      })
       return doc
     },
     updateDocument: async (
@@ -5358,6 +5655,12 @@ export const resolvers = {
         workspaceId: context.workspaceId,
         detail: `version=${doc.version}`,
       })
+      emitWebhookEventSafe({
+        event: 'document.updated',
+        projectId: doc.projectId,
+        previousAttributes: diffWebhookAttributes(existing, doc),
+        data: { document: doc, actor: webhookActorFromContext(context) },
+      })
       return doc
     },
     deleteDocument: async (
@@ -5378,6 +5681,11 @@ export const resolvers = {
         targetType: 'document',
         targetId: args.id,
         workspaceId: context.workspaceId,
+      })
+      emitWebhookEventSafe({
+        event: 'document.deleted',
+        projectId: existing.projectId,
+        data: { document: existing, actor: webhookActorFromContext(context) },
       })
       return deleted
     },
