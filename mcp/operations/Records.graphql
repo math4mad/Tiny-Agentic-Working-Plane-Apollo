@@ -1,0 +1,1 @@
+query Records($tableId: ID!) { records(tableId: $tableId) { id tableId values createdAt updatedAt version } }

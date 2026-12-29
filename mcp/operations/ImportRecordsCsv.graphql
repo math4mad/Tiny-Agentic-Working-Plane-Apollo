@@ -1,0 +1,3 @@
+mutation ImportRecordsCsv($tableId: ID!, $csv: String!) {
+  importRecordsCsv(tableId: $tableId, csv: $csv) { imported errors }
+}

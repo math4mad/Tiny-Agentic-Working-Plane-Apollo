@@ -485,6 +485,7 @@ import { getTaskInsights } from '../insights'
 import { createGoal, deleteGoal, getGoal, listGoals, updateGoal } from '../goals'
 import { canViewDashboard, createDashboard, deleteDashboard, getDashboard, getDashboardData, listDashboards, updateDashboard } from '../dashboards'
 import { getPortfolioTimeline, getProjectTimeline } from '../timeline'
+import { createRecord, createRecordTable, deleteRecord, deleteRecordTable, getRecordTable, importRecordsCsv, listRecordTables, listRecords, updateRecord, updateRecordTable } from '../recordTables'
 import { createProofingAnnotation, decideTaskApproval, deleteProofingAnnotation, getApproval, getProofingAnnotation, listAttachmentAnnotations, listTaskApprovals, requestTaskApproval, updateProofingAnnotation } from '../approvals'
 import { computeGoalProgress as computeGoalProgressPure, keyResultPercent } from '../../src/domain/goal'
 import { getPortfolioReport } from '../portfolio'
@@ -3446,6 +3447,18 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    recordTables: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listRecordTables()
+    },
+    recordTable: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return getRecordTable(args.id)
+    },
+    records: async (_parent: unknown, args: { tableId: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listRecords(args.tableId)
     },
     projectTimeline: async (
       _parent: unknown,
@@ -6495,6 +6508,149 @@ export const resolvers = {
         targetId: args.projectId,
         workspaceId: context.workspaceId,
         detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
+      })
+      return result
+    },
+    createRecordTable: async (
+      _parent: unknown,
+      args: { input: { name: string; description?: string | null; fields: unknown } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      let table
+      try {
+        table = await createRecordTable(args.input)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'record_table.created',
+        targetType: 'record_table',
+        targetId: table.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${table.name}; fields=${table.fields.length}`,
+      })
+      return table
+    },
+    updateRecordTable: async (
+      _parent: unknown,
+      args: { input: { id: string; expectedVersion?: number | null; name?: string | null; description?: string | null; fields?: unknown } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      let table
+      try {
+        table = await updateRecordTable(id, patch, { expectedVersion: expectedVersion ?? undefined })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'record_table.updated',
+        targetType: 'record_table',
+        targetId: table.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${table.name}; version=${table.version}`,
+      })
+      return table
+    },
+    deleteRecordTable: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const deleted = await deleteRecordTable(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'record_table.deleted',
+          targetType: 'record_table',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+        })
+        return deleted
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    createRecord: async (
+      _parent: unknown,
+      args: { input: { tableId: string; values: unknown } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      let row
+      try {
+        row = await createRecord(args.input.tableId, args.input.values)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'record.created',
+        targetType: 'record',
+        targetId: row.id,
+        workspaceId: context.workspaceId,
+        detail: `tableId=${row.tableId}`,
+      })
+      return row
+    },
+    updateRecord: async (
+      _parent: unknown,
+      args: { input: { id: string; values: unknown; expectedVersion?: number | null } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      let row
+      try {
+        row = await updateRecord(args.input.id, args.input.values, { expectedVersion: args.input.expectedVersion ?? undefined })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'record.updated',
+        targetType: 'record',
+        targetId: row.id,
+        workspaceId: context.workspaceId,
+        detail: `tableId=${row.tableId}; version=${row.version}`,
+      })
+      return row
+    },
+    deleteRecord: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const deleted = await deleteRecord(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'record.deleted',
+          targetType: 'record',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+        })
+        return deleted
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    importRecordsCsv: async (
+      _parent: unknown,
+      args: { tableId: string; csv: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      let result
+      try {
+        result = await importRecordsCsv(args.tableId, args.csv)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'record.imported',
+        targetType: 'record_table',
+        targetId: args.tableId,
+        workspaceId: context.workspaceId,
+        detail: `imported=${result.imported}; errors=${result.errors.length}`,
       })
       return result
     },

@@ -160,6 +160,14 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateProposal($input: CreateProposalInput!) {\n  createProposal(input: $input) {\n    id\n    projectId\n    title\n    goal\n    status\n    parentId\n    createdAt\n    updatedAt\n    version\n    uri\n  }\n}"
   },
   {
+    "name": "CreateRecord",
+    "source": "mutation CreateRecord($input: CreateRecordInput!) {\n  createRecord(input: $input) { id tableId values createdAt updatedAt version }\n}"
+  },
+  {
+    "name": "CreateRecordTable",
+    "source": "mutation CreateRecordTable($input: CreateRecordTableInput!) {\n  createRecordTable(input: $input) { id name description fields { id name type options required } createdAt updatedAt version }\n}"
+  },
+  {
     "name": "CreateReference",
     "source": "mutation CreateReference($input: CreateReferenceInput!) {\n  createReference(input: $input) {\n    id\n    projectId\n    content\n    url\n    category\n    tags\n    note\n    status\n    snapshot {\n      status\n      title\n      finalUrl\n      fetchedAt\n      bytes\n      hash\n      error\n      contentUrl\n    }\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
   },
@@ -528,6 +536,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation ImportProjectConfig(\n  $projectId: ID!\n  $payload: String!\n  $dryRun: Boolean\n  $conflictPolicy: ConfigConflictPolicy\n) {\n  importProjectConfig(\n    projectId: $projectId\n    payload: $payload\n    dryRun: $dryRun\n    conflictPolicy: $conflictPolicy\n  ) {\n    projectId\n    valid\n    applied\n    dryRun\n    conflictPolicy\n    created\n    updated\n    skipped\n    warnings\n    errors\n    changes {\n      resource\n      key\n      action\n      reason\n    }\n  }\n}"
   },
   {
+    "name": "ImportRecordsCsv",
+    "source": "mutation ImportRecordsCsv($tableId: ID!, $csv: String!) {\n  importRecordsCsv(tableId: $tableId, csv: $csv) { imported errors }\n}"
+  },
+  {
     "name": "Inbox",
     "source": "query Inbox($filter: InboxFilterInput) {\n  inbox(filter: $filter) {\n    id\n    kind\n    priority\n    title\n    summary\n    taskId\n    activityId\n    runId\n    projectId\n    actorKind\n    actorName\n    createdAt\n    readAt\n    snoozedUntil\n  }\n}"
   },
@@ -762,6 +774,14 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "RebaseProjectBranch",
     "source": "mutation RebaseProjectBranch($id: ID!) {\n  rebaseProjectBranch(id: $id) {\n    branch { id parentProjectId branch { baseRevisionId baseRevisionHash updatedAt } }\n    revision { id projectId parentRevisionId source summary hash createdAt }\n    appliedTasks\n    appliedFields\n  }\n}"
+  },
+  {
+    "name": "RecordTables",
+    "source": "query RecordTables { recordTables { id name description fields { id name type options required } createdAt updatedAt version } }"
+  },
+  {
+    "name": "Records",
+    "source": "query Records($tableId: ID!) { records(tableId: $tableId) { id tableId values createdAt updatedAt version } }"
   },
   {
     "name": "RedeliverWebhookDelivery",
@@ -1026,6 +1046,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateProposal",
     "source": "mutation UpdateProposal($input: UpdateProposalInput!) {\n  updateProposal(input: $input) {\n    id\n    projectId\n    title\n    goal\n    status\n    parentId\n    createdAt\n    updatedAt\n    version\n    uri\n  }\n}"
+  },
+  {
+    "name": "UpdateRecord",
+    "source": "mutation UpdateRecord($input: UpdateRecordInput!) {\n  updateRecord(input: $input) { id tableId values createdAt updatedAt version }\n}"
   },
   {
     "name": "UpdateReference",

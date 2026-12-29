@@ -39,3 +39,11 @@
 - **GraphQL / MCP**：Query `projectTimeline(projectId)`、`portfolioTimeline(projectIds?)`；Mutation `rescheduleTimelineTask(taskId, dueDate, expectedVersion?)`（需 TASKS_WRITE + write_task，依赖校验后更新 dueDate 并写审计 `task.timeline_rescheduled`）。MCP `ProjectTimeline / PortfolioTimeline / RescheduleTimelineTask`。
 - **前端**：`TimelinePanel` 从里程碑占位升级为甘特视图：任务条按日期范围定位、今天竖线、依赖/逾期/阻塞标识、里程碑标签；任务条支持拖拽到目标日期改期并展示依赖校验错误。
 - **测试**：`tests/server/asanaTimeline.test.ts` 2 项通过（跨项目依赖边/容器范围/改期校验；GraphQL 时间线/组合时间线/改期校验与审计）；`pnpm typecheck` 通过。
+
+## P1-13 Tables / Records 轻量结构化记录
+
+- **领域模型**：`src/domain/recordTable.ts`：RecordTable（字段 9 类型：text/textarea/number/date/select/multi_select/boolean/url/task_reference）、RecordRow（values 按字段 id 校验）、字段名唯一/选项校验、CSV 解析与导出记录（首行表头按字段名或 id 匹配、错误定位到行）。
+- **服务与存储**：`server/recordTables.ts`（`record-tables.json` + `records.json`）：表 CRUD（expectedVersion 乐观锁，删除表级联清理记录）、记录 CRUD（`task_reference` 校验任务存在）、`importRecordsCsv`（1MB/500 行上限，导入逐行校验并返回 errors）。
+- **GraphQL / MCP**：Query `recordTables / recordTable(id) / records(tableId)`；Mutation `createRecordTable / updateRecordTable / deleteRecordTable / createRecord / updateRecord / deleteRecord / importRecordsCsv`（需 WORKSPACE_WRITE；审计 `record_table.* / record.* / record.imported`）。MCP `RecordTables / Records / CreateRecordTable / CreateRecord / UpdateRecord / ImportRecordsCsv`。
+- **前端**：Sidebar「Tables / Records」→ `/records`（`src/routes/RecordsPage.tsx`）：创建表与字段、切换表、新增/删除记录（按字段类型渲染输入）、记录表格与 CSV 导入。
+- **测试**：`tests/server/asanaRecords.test.ts` 2 项通过（字段类型校验/CSV 解析；GraphQL CRUD/task reference 校验/版本冲突/导入/删除级联/审计）；`pnpm typecheck` 通过。

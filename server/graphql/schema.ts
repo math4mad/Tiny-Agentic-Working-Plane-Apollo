@@ -2926,6 +2926,73 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Asana 吸纳 P1-13：Tables / Records 轻量结构化记录 ——
+
+  type RecordFieldDef {
+    id: ID!
+    name: String!
+    type: String!
+    options: [String!]!
+    required: Boolean!
+  }
+
+  type RecordTable {
+    id: ID!
+    name: String!
+    description: String!
+    fields: [RecordFieldDef!]!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  type RecordRow {
+    id: ID!
+    tableId: ID!
+    values: JSON!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input RecordFieldInput {
+    id: ID
+    name: String!
+    type: String
+    options: [String!]
+    required: Boolean
+  }
+
+  input CreateRecordTableInput {
+    name: String!
+    description: String
+    fields: [RecordFieldInput!]!
+  }
+
+  input UpdateRecordTableInput {
+    id: ID!
+    expectedVersion: Int
+    name: String
+    description: String
+    fields: [RecordFieldInput!]
+  }
+
+  input CreateRecordInput {
+    tableId: ID!
+    values: JSON!
+  }
+
+  input UpdateRecordInput {
+    id: ID!
+    values: JSON!
+    expectedVersion: Int
+  }
+
+  type RecordImportResult {
+    imported: Int!
+    errors: [String!]!
+  }
+
   # —— Asana 吸纳 P1-12：跨项目依赖 + Timeline / Gantt ——
 
   type TimelineBar {
@@ -4665,6 +4732,12 @@ export const typeDefs = /* GraphQL */ `
     projectTimeline(projectId: ID!): TimelineReport!
     """组合时间线（跨项目依赖，遵守可见性与项目范围）。"""
     portfolioTimeline(projectIds: [ID!]): TimelineReport!
+    """Workspace 级 Record 表列表。"""
+    recordTables: [RecordTable!]!
+    """按 id 读取 Record 表。"""
+    recordTable(id: ID!): RecordTable
+    """某张 Record 表的全部记录（新 → 旧）。"""
+    records(tableId: ID!): [RecordRow!]!
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""
@@ -5006,6 +5079,20 @@ export const typeDefs = /* GraphQL */ `
     deleteAttachmentAnnotation(id: ID!): Boolean!
     """时间线拖拽改期：校验前置/后续依赖截止日并更新任务 dueDate（需 TASKS_WRITE；审计 task.timeline_rescheduled）。"""
     rescheduleTimelineTask(taskId: ID!, dueDate: String, expectedVersion: Int): Task!
+    """创建 Record 表（需 WORKSPACE_WRITE；审计 record_table.created）。"""
+    createRecordTable(input: CreateRecordTableInput!): RecordTable!
+    """更新 Record 表（支持 expectedVersion；审计 record_table.updated）。"""
+    updateRecordTable(input: UpdateRecordTableInput!): RecordTable!
+    """删除 Record 表及其记录（审计 record_table.deleted）。"""
+    deleteRecordTable(id: ID!): Boolean!
+    """新建 Record 行（校验字段类型与 task_reference；审计 record.created）。"""
+    createRecord(input: CreateRecordInput!): RecordRow!
+    """更新 Record 行（支持 expectedVersion；审计 record.updated）。"""
+    updateRecord(input: UpdateRecordInput!): RecordRow!
+    """删除 Record 行（审计 record.deleted）。"""
+    deleteRecord(id: ID!): Boolean!
+    """从 CSV 导入记录（首行表头匹配字段名/id；审计 record.imported）。"""
+    importRecordsCsv(tableId: ID!, csv: String!): RecordImportResult!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

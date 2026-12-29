@@ -1,0 +1,3 @@
+mutation CreateRecord($input: CreateRecordInput!) {
+  createRecord(input: $input) { id tableId values createdAt updatedAt version }
+}

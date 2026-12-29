@@ -1,0 +1,1 @@
+query RecordTables { recordTables { id name description fields { id name type options required } createdAt updatedAt version } }

@@ -1,0 +1,3 @@
+mutation CreateRecordTable($input: CreateRecordTableInput!) {
+  createRecordTable(input: $input) { id name description fields { id name type options required } createdAt updatedAt version }
+}
