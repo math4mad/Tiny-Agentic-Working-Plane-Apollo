@@ -2838,6 +2838,41 @@ export const typeDefs = /* GraphQL */ `
     expectedVersion: Int
   }
 
+  # —— Asana 吸纳 P0-4：Project Templates / Workflow Bundles 画廊 ——
+
+  type ProjectTemplateSummary {
+    id: String!
+    name: String!
+    category: String!
+    icon: String!
+    description: String!
+    highlights: [String!]!
+    estimateSystem: String!
+    starterTaskCount: Int!
+    savedViewCount: Int!
+    skillCount: Int!
+    workflowSummary: String!
+  }
+
+  type ProjectTemplatePreview {
+    template: ProjectTemplateSummary!
+    package: JSON!
+    yaml: String!
+    json: String!
+  }
+
+  input CreateProjectFromTemplateInput {
+    templateId: String!
+    name: String
+    description: String
+    areaId: ID
+  }
+
+  type CreateProjectFromTemplateResult {
+    project: Project!
+    importResult: JSON!
+  }
+
   type ProjectUpdate {
     id: ID!
     projectId: ID!
@@ -4231,6 +4266,10 @@ export const typeDefs = /* GraphQL */ `
     projectUpdates(projectId: ID!): [ProjectUpdate!]!
     """Workload / Capacity 只读报告（按成员聚合；严格遵守任务可见性与项目角色）。"""
     workload(from: String, to: String, projectId: ID): WorkloadReport!
+    """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
+    projectTemplates: [ProjectTemplateSummary!]!
+    """按 id 预览项目模板的配置包（YAML / JSON）。"""
+    projectTemplate(id: String!): ProjectTemplatePreview
     """工作区 Workload 容量配置（默认周工时 + 成员覆盖）。"""
     workloadCapacity: WorkloadCapacity!
     """任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表；遵守任务可见性）。"""
@@ -4540,6 +4579,8 @@ export const typeDefs = /* GraphQL */ `
     deleteProjectUpdate(id: ID!): Boolean!
     """更新工作区 Workload 容量配置（默认周工时 + 成员覆盖；写审计 workload.capacity_updated）。"""
     updateWorkloadCapacity(input: UpdateWorkloadCapacityInput!): WorkloadCapacity!
+    """从内置项目模板一键创建项目并应用配置（仅 Human 工作区所有者 / 管理员）。"""
+    createProjectFromTemplate(input: CreateProjectFromTemplateInput!): CreateProjectFromTemplateResult!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

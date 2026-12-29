@@ -23,3 +23,11 @@
 - **GraphQL / MCP**：Query `workload(from, to, projectId)`、`workloadCapacity`；Mutation `updateWorkloadCapacity`（需 `WORKSPACE_WRITE`；Agent 只读 Token 拒绝）。MCP 操作 `Workload`、`WorkloadCapacity`、`UpdateWorkloadCapacity`。
 - **前端**：Sidebar「工作负荷」→ `/workload` 页面（`src/routes/WorkloadPage.tsx`），支持日期范围 / 项目筛选、容量设置、红黄绿超载进度条、按成员展开任务并快速改派 / 改期（复用 `updateTask`）。
 - **测试**：`tests/server/asanaWorkload.test.ts` 3 项通过（领域函数、报告聚合、private 可见性 / Agent 范围 / 容量 mutation 与审计）；`pnpm typecheck` 通过。
+
+## P0-4 Project Templates / Workflow Bundles 画廊
+
+- **内置模板**：`src/domain/projectTemplate.ts` 定义 5 个领域模板（`software-delivery` 研发交付 / `marketing-campaign` 营销活动 / `ops-pmo` 运营 PMO / `internal-service` 内部服务请求 / `personal-research` 个人研究），每个模板生成合法的 Project Config 包（workflow、estimateSystem、overview、agentGuidance、Saved Views、项目级 Skill、starter tasks、内置 taskTemplates 引用）。
+- **服务与安全导入**：`server/projectTemplates.ts` 提供列表 / 预览（YAML + JSON）/ `createProjectFromTemplate`：先 `createProject` 再复用 `importProjectConfig(conflictPolicy=merge)` 安全应用；仅 Human 工作区 owner/admin 可创建（与 `importProjectConfig` 一致），写入审计 `project.created_from_template` 并刷新链接索引与 workspaceOrg。
+- **GraphQL / MCP**：Query `projectTemplates`、`projectTemplate(id)`；Mutation `createProjectFromTemplate`。MCP `ListProjectTemplates`、`GetProjectTemplate`（WORKSPACE_READ）与 `CreateProjectFromTemplate`（Human-only）。
+- **前端**：Sidebar「项目模板库」→ `/templates`（`src/routes/ProjectTemplatesPage.tsx`），模板卡片、亮点、YAML 配置预览、项目名/Area/说明输入与一键创建后跳转新项目。
+- **测试**：`tests/server/asanaProjectTemplates.test.ts` 2 项通过（5 个模板包合法性；列表/预览/权限/一键创建后 starter tasks、Saved Views、Skill、workflow、guidance 与审计验证）。

@@ -1,0 +1,19 @@
+query GetProjectTemplate($id: String!) {
+  projectTemplate(id: $id) {
+    template {
+      id
+      name
+      category
+      icon
+      description
+      highlights
+      estimateSystem
+      starterTaskCount
+      savedViewCount
+      skillCount
+      workflowSummary
+    }
+    yaml
+    json
+  }
+}

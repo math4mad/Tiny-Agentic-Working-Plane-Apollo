@@ -1,0 +1,15 @@
+query ListProjectTemplates {
+  projectTemplates {
+    id
+    name
+    category
+    icon
+    description
+    highlights
+    estimateSystem
+    starterTaskCount
+    savedViewCount
+    skillCount
+    workflowSummary
+  }
+}

@@ -1,0 +1,6 @@
+mutation CreateProjectFromTemplate($input: CreateProjectFromTemplateInput!) {
+  createProjectFromTemplate(input: $input) {
+    project { id name areaId description overview estimateSystem kind createdAt }
+    importResult
+  }
+}

@@ -483,6 +483,11 @@ import {
 } from '../../src/domain/workflowSettings'
 import { getTaskInsights } from '../insights'
 import {
+  createProjectFromTemplate,
+  getProjectTemplatePreview,
+  listProjectTemplates,
+} from '../projectTemplates'
+import {
   getWorkloadCapacity,
   getWorkloadReport,
   updateWorkloadCapacity,
@@ -3357,6 +3362,18 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'TASKS_READ')
       return getTaskInsights(context, (args.filter ?? {}) as never)
+    },
+    projectTemplates: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listProjectTemplates()
+    },
+    projectTemplate: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return getProjectTemplatePreview(args.id)
     },
     workload: async (
       _parent: unknown,
@@ -6286,6 +6303,45 @@ export const resolvers = {
         targetId: args.projectId,
         workspaceId: context.workspaceId,
         detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
+      })
+      return result
+    },
+    createProjectFromTemplate: async (
+      _parent: unknown,
+      args: {
+        input: {
+          templateId: string
+          name?: string | null
+          description?: string | null
+          areaId?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      const role = await resolveExpertWorkspaceRole(context.workspaceId, account.id)
+      if (role === null) {
+        throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+      }
+      let result
+      try {
+        result = await createProjectFromTemplate(args.input, {
+          userId: account.id,
+          role,
+          auditActor: audit,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await publishWorkspaceOrgChange()
+      await appendAuditEvent({
+        actor: audit,
+        action: 'project.created_from_template',
+        targetType: 'project',
+        targetId: result.project.id,
+        workspaceId: context.workspaceId,
+        detail: `templateId=${args.input.templateId}; valid=${result.importResult.valid}; created=${result.importResult.created}; updated=${result.importResult.updated}; skipped=${result.importResult.skipped}`,
       })
       return result
     },

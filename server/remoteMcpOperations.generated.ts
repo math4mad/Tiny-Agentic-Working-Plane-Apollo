@@ -140,6 +140,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateProjectCustomField($input: CreateProjectCustomFieldInput!) {\n  createProjectCustomField(input: $input) {\n    id\n    projectId\n    name\n    type\n    options\n    required\n    defaultValue\n    appliesToTypeIds\n    version\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
+    "name": "CreateProjectFromTemplate",
+    "source": "mutation CreateProjectFromTemplate($input: CreateProjectFromTemplateInput!) {\n  createProjectFromTemplate(input: $input) {\n    project { id name areaId description overview estimateSystem kind createdAt }\n    importResult\n  }\n}"
+  },
+  {
     "name": "CreateProjectUpdate",
     "source": "mutation CreateProjectUpdate($input: CreateProjectUpdateInput!) {\n  createProjectUpdate(input: $input) {\n    id\n    projectId\n    health\n    body\n    authorId\n    authorName\n    createdAt\n    updatedAt\n    version\n  }\n}"
   },
@@ -416,6 +420,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetProjectCustomField($id: ID!) {\n  projectCustomField(id: $id) {\n    id\n    projectId\n    name\n    type\n    options\n    required\n    defaultValue\n    appliesToTypeIds\n    version\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
+    "name": "GetProjectTemplate",
+    "source": "query GetProjectTemplate($id: String!) {\n  projectTemplate(id: $id) {\n    template {\n      id\n      name\n      category\n      icon\n      description\n      highlights\n      estimateSystem\n      starterTaskCount\n      savedViewCount\n      skillCount\n      workflowSummary\n    }\n    yaml\n    json\n  }\n}"
+  },
+  {
     "name": "GetProjectWorkflowSettings",
     "source": "query GetProjectWorkflowSettings($projectId: ID!) {\n  projectWorkflowSettings(projectId: $projectId) {\n    projectId\n    triageEnabled\n    autoCompleteChildrenOnParentDone\n    autoCompleteParentOnAllChildrenDone\n    timeTrackingEnabled\n    statusDisplay { status category label color order }\n    updatedAt\n    version\n  }\n}"
   },
@@ -546,6 +554,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ListProjectRevisions",
     "source": "query ListProjectRevisions($projectId: ID!) {\n  projectRevisions(projectId: $projectId) {\n    id\n    projectId\n    parentRevisionId\n    source\n    summary\n    hash\n    createdBy\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "ListProjectTemplates",
+    "source": "query ListProjectTemplates {\n  projectTemplates {\n    id\n    name\n    category\n    icon\n    description\n    highlights\n    estimateSystem\n    starterTaskCount\n    savedViewCount\n    skillCount\n    workflowSummary\n  }\n}"
   },
   {
     "name": "ListProjectUpdates",

@@ -47,6 +47,7 @@ const HUMAN_ONLY_TOOLS = new Set<string>([
   'SetUserDisabled',
   'UpdateAgentTokenBudget',
   'ImportProjectConfig',
+  'CreateProjectFromTemplate',
   'ListIntakeForms',
   'GetIntakeForm',
   'CreateIntakeForm',
@@ -185,6 +186,8 @@ const WORKSPACE_READ_TOOLS = new Set([
   'GetMergeDiff',
   'CompareBranchProjectConfig',
   'WorkloadCapacity',
+  'ListProjectTemplates',
+  'GetProjectTemplate',
 ])
 const TASK_WRITE_TOOLS = new Set([
   'CreateTask',
@@ -238,6 +241,7 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'UpdateProjectEstimateSystem',
   'ImportProjectConfig',
   'UpdateWorkloadCapacity',
+  'CreateProjectFromTemplate',
   'CreateSkill',
   'UpdateSkill',
   'SetSkillEnabled',
