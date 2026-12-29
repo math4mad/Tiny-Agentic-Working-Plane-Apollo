@@ -3,6 +3,8 @@
  */
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { useQuery } from '@apollo/client/react'
+import { ME_QUERY } from '@/apollo/authGraphql'
 import { X } from 'lucide-react'
 import { QuickAdd } from '@/components/QuickAdd'
 import { TaskDetail } from '@/components/TaskDetail'
@@ -16,7 +18,13 @@ import { useT } from '@/i18n'
 import { todayIso } from '@/domain/date'
 import { tagMeta } from '@/domain/tags'
 import type { Task } from '@/domain/task'
-import { isViewId, tasksForView, VIEW_META } from '@/domain/views'
+import {
+  isViewId,
+  recentlyAssignedTasks,
+  tasksForView,
+  tasksInWeek,
+  VIEW_META,
+} from '@/domain/views'
 import {
   applyTaskView,
   parseTaskViewSearch,
@@ -44,6 +52,12 @@ export function ViewPage() {
   const dispatch = useAppDispatch()
   const [childParentTask, setChildParentTask] = useState<Task | null>(null)
   const [expandedTaskStacks, setExpandedTaskStacks] = useState<Set<string>>(() => new Set())
+  const [recentOnly, setRecentOnly] = useState(false)
+  const [weekOnly, setWeekOnly] = useState(false)
+  const { data: meData } = useQuery<{ me: { id: string } | null }>(ME_QUERY, {
+    fetchPolicy: 'cache-first',
+  })
+  const currentUserId = meData?.me?.id ?? null
 
   const toggleTaskStack = (rootId: string, next: boolean): void => {
     setExpandedTaskStacks((current) => {
@@ -64,11 +78,17 @@ export function ViewPage() {
   const hasViewParams =
     search.f !== undefined || search.g !== undefined || search.s !== undefined || search.layout !== undefined
   const viewTasks = tasksForView(tasks, view, todayIso())
-  const filteredTasks = hasViewParams ? applyTaskView(viewTasks, viewState) : viewTasks
+  const scopedTasks =
+    weekOnly && (view === 'today' || view === 'upcoming') ? tasksInWeek(tasks) : viewTasks
+  const filteredTasks = hasViewParams ? applyTaskView(scopedTasks, viewState) : scopedTasks
+  const recentFiltered =
+    recentOnly && currentUserId !== null && (view === 'today' || view === 'upcoming')
+      ? recentlyAssignedTasks(filteredTasks, currentUserId, new Date(), 7)
+      : filteredTasks
   const visibleTasks =
     tag === null
-      ? filteredTasks
-      : filteredTasks.filter((task) => task.tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
+      ? recentFiltered
+      : recentFiltered.filter((task) => task.tags.some((item) => item.toLowerCase() === tag.toLowerCase()))
   const allTags = useMemo(
     () => [...new Set(tasks.flatMap((task) => task.tags))].sort((a, b) => a.localeCompare(b)),
     [tasks],
@@ -165,6 +185,43 @@ export function ViewPage() {
           <p className="pt-0.5 pb-2 text-[12.5px] text-muted-foreground">
             {tText(meta.description)}
           </p>
+
+          {(view === 'today' || view === 'upcoming') && (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={weekOnly}
+                onClick={() => setWeekOnly((value) => !value)}
+                className={cn(
+                  'inline-flex h-7 items-center rounded-full border px-2.5 text-[11.5px] transition-colors',
+                  weekOnly
+                    ? 'border-primary/30 bg-primary/10 font-medium text-primary'
+                    : 'border-border/70 bg-card/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                {tText('周视图')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={recentOnly}
+                disabled={currentUserId === null}
+                onClick={() => setRecentOnly((value) => !value)}
+                className={cn(
+                  'inline-flex h-7 items-center rounded-full border px-2.5 text-[11.5px] transition-colors disabled:opacity-45',
+                  recentOnly
+                    ? 'border-primary/30 bg-primary/10 font-medium text-primary'
+                    : 'border-border/70 bg-card/60 text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                {tText('最近分配')}
+              </button>
+              {weekOnly && (
+                <span className="text-[11px] text-muted-foreground/75">
+                  {tText('周一至周日到期任务')}
+                </span>
+              )}
+            </div>
+          )}
 
           <TaskViewBar
             state={viewState}

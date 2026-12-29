@@ -114,6 +114,17 @@ export function TaskList({
     if (groupBy === 'milestone') return key === 'none' ? tText('无里程碑') : key
     if (groupBy === 'cycle') return key === 'none' ? tText('无周期') : key
     if (groupBy === 'module') return key === 'none' ? tText('无模块') : key
+    if (groupBy === 'auto') {
+      const autoLabels: Record<string, string> = {
+        recently_assigned: '最近分配',
+        overdue: '已逾期',
+        today: '今天',
+        this_week: '本周',
+        later: '以后',
+        no_date: '无日期',
+      }
+      return tText(autoLabels[key] ?? key)
+    }
     return key
   }
   const groups =

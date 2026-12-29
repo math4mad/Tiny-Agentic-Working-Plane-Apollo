@@ -6,6 +6,7 @@
  * - 同一套 filter/sort/group 纯函数同时用于：已保存视图、URL 分享状态与前端即时预览。
  */
 import { addDays, todayIso } from './date'
+import { autoPartitionTasks } from './views'
 import {
   blockerCount,
   TASK_BUCKETS,
@@ -30,6 +31,7 @@ export const SAVED_VIEW_GROUP_BYS = [
   'milestone',
   'cycle',
   'module',
+  'auto',
 ] as const
 export type SavedViewGroupBy = (typeof SAVED_VIEW_GROUP_BYS)[number]
 
@@ -358,6 +360,12 @@ export function groupTasksForView(
   groupBy: SavedViewGroupBy,
 ): TaskViewGroup[] {
   if (groupBy === 'none') return [{ key: 'all', tasks: [...tasks] }]
+  if (groupBy === 'auto') {
+    return autoPartitionTasks(tasks, { today: todayIso(), dimension: 'due' }).map((section) => ({
+      key: section.key,
+      tasks: section.tasks,
+    }))
+  }
   const buckets = new Map<string, Task[]>()
   const keysFor = (task: Task): string[] => {
     switch (groupBy) {

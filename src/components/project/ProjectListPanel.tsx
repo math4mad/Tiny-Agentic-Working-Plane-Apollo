@@ -137,6 +137,17 @@ export function ProjectListPanel({
     if (viewState.groupBy === 'milestone') return key === 'none' ? tText('无里程碑') : key
     if (viewState.groupBy === 'cycle') return key === 'none' ? tText('无周期') : key
     if (viewState.groupBy === 'module') return key === 'none' ? tText('无模块') : key
+    if (viewState.groupBy === 'auto') {
+      const autoLabels: Record<string, string> = {
+        recently_assigned: '最近分配',
+        overdue: '已逾期',
+        today: '今天',
+        this_week: '本周',
+        later: '以后',
+        no_date: '无日期',
+      }
+      return tText(autoLabels[key] ?? key)
+    }
     return key
   }
 

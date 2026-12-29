@@ -55,6 +55,7 @@ const GROUP_OPTIONS: Array<{ value: SavedViewGroupBy; label: string }> = [
   { value: 'cycle', label: '周期' },
   { value: 'module', label: '模块' },
   { value: 'bucket', label: '归属' },
+  { value: 'auto', label: '自动分区（到期）' },
   { value: 'none', label: '不分组' },
 ]
 const SORT_OPTIONS: Array<{ value: SavedViewSortBy; label: string }> = [
