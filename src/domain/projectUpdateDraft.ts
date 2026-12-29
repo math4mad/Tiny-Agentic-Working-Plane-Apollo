@@ -106,7 +106,7 @@ export function buildProjectUpdateDraft(input: {
   }
 
   const highlights: string[] = []
-  const limit = Math.max(1, input.highlightLimit ?? 4)
+  const limit = Math.max(1, input.highlightLimit ?? 5)
   if (completedRecent.length > 0) highlights.push(`近 7 天完成 ${completedRecent.length} 项任务`)
   if (review.length > 0) highlights.push(`${review.length} 项任务等待评审`)
   if (overdue.length > 0) highlights.push(`${overdue.length} 项任务已逾期`)
