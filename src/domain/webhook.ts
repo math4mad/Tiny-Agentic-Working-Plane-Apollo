@@ -7,6 +7,14 @@
  *   previous_attributes / data；
  * - 仅保存配置与校验规则，实际投递（HMAC-SHA256 签名、并发控制、超时）在 server/webhooks.ts。
  */
+import { todayIso } from './date'
+import {
+  filterTasks,
+  normalizeTaskViewFilters,
+  type TaskViewFilters,
+} from './savedView'
+import type { Task } from './task'
+
 export const WEBHOOK_EVENT_TYPES = [
   'task.created',
   'task.updated',
@@ -55,6 +63,8 @@ export interface WebhookEndpoint {
   events: string[]
   /** 空数组表示所有项目；非空时仅投递这些项目的事件。 */
   projectIds: string[]
+  /** 可选任务筛选（复用 TaskViewFilters）；有筛选时事件 data 必须带 task 且命中，否则跳过（不默认全投）。 */
+  filters: TaskViewFilters | null
   enabled: boolean
   createdAt: string
   updatedAt: string
@@ -70,6 +80,7 @@ export interface WebhookEndpointDraft {
   url: string
   events: string[]
   projectIds?: string[]
+  filters?: TaskViewFilters | null
   enabled?: boolean
 }
 
@@ -78,8 +89,41 @@ export interface WebhookEndpointPatch {
   url?: string
   events?: string[]
   projectIds?: string[]
+  filters?: TaskViewFilters | null
   enabled?: boolean
   expectedVersion?: number | null
+}
+
+export const WEBHOOK_DELIVERY_STATUSES = ['pending', 'success', 'failed'] as const
+export type WebhookDeliveryStatus = (typeof WEBHOOK_DELIVERY_STATUSES)[number]
+
+/** 一次事件投递记录（用于投递日志 / 重试 / 重放）。 */
+export interface WebhookDelivery {
+  id: string
+  endpointId: string
+  eventId: string
+  event: string
+  status: WebhookDeliveryStatus
+  attempts: number
+  lastStatusCode: number | null
+  lastError: string | null
+  nextAttemptAt: string | null
+  createdAt: string
+  completedAt: string | null
+  /** 内部重放载荷（不暴露到 GraphQL；保留原始事件数据、previous_attributes 与 occurred_at）。 */
+  payload?: {
+    data: unknown
+    previousAttributes: Record<string, unknown>
+    occurredAt: string
+  } | null
+}
+
+export type WebhookDeliveryView = Omit<WebhookDelivery, 'payload'>
+
+export interface WebhookDeliveryPage {
+  deliveries: WebhookDeliveryView[]
+  totalCount: number
+  nextCursor: string | null
 }
 
 export interface WebhookDeliveryPayload<T = unknown> {
@@ -170,6 +214,41 @@ export function normalizeWebhookProjectIds(value: unknown): string[] {
   return ids
 }
 
+/** 归一化 Webhook 任务筛选（复用 TaskViewFilters；空筛选归一为 null）。 */
+export function normalizeWebhookTaskFilters(value: unknown): TaskViewFilters | null {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Webhook 任务筛选格式不合法')
+  }
+  const normalized = normalizeTaskViewFilters(value)
+  return Object.keys(normalized).length > 0 ? normalized : null
+}
+
+/**
+ * 判断事件 data 是否命中端点的任务筛选。
+ * - 无筛选：通过；
+ * - 有筛选但 data 缺少 task 对象 / 评估抛错：返回 false（跳过，不默认全投）；
+ * - 有筛选且 task 命中 filterTasks：通过。
+ */
+export function matchesWebhookTaskFilters(
+  filters: TaskViewFilters | null | undefined,
+  data: unknown,
+  today: string = todayIso(),
+): boolean {
+  if (filters === null || filters === undefined) return true
+  try {
+    const normalized = normalizeTaskViewFilters(filters)
+    if (Object.keys(normalized).length === 0) return true
+    if (typeof data !== 'object' || data === null) return false
+    const candidate = (data as { task?: unknown }).task
+    if (typeof candidate !== 'object' || candidate === null) return false
+    return filterTasks([candidate as Task], normalized, { today }).length > 0
+  } catch {
+    // 过滤失败时跳过该事件，避免把未经验证的事件默认投递给所有端点。
+    return false
+  }
+}
+
 /** 归一化端点名称。 */
 export function normalizeWebhookEndpointName(value: unknown): string {
   if (typeof value !== 'string') throw new Error('Webhook 名称不能为空')
@@ -235,8 +314,10 @@ export function normalizeWebhookEndpoint(raw: unknown): WebhookEndpoint | null {
     return null
   }
   let projectIds: string[]
+  let filters: TaskViewFilters | null
   try {
     projectIds = normalizeWebhookProjectIds(item.projectIds)
+    filters = normalizeWebhookTaskFilters(item.filters)
   } catch {
     return null
   }
@@ -254,6 +335,7 @@ export function normalizeWebhookEndpoint(raw: unknown): WebhookEndpoint | null {
     secret: item.secret,
     events,
     projectIds,
+    filters,
     enabled: item.enabled !== false,
     createdAt: item.createdAt,
     updatedAt,
@@ -264,7 +346,74 @@ export function normalizeWebhookEndpoint(raw: unknown): WebhookEndpoint | null {
 
 /** 脱敏视图：移除 secret。 */
 export function toWebhookEndpointView(endpoint: WebhookEndpoint): WebhookEndpointView {
-  const { secret: _secret, ...view } = endpoint
-  void _secret
-  return view
+  const view: Record<string, unknown> = { ...endpoint }
+  delete view.secret
+  return view as unknown as WebhookEndpointView
+}
+
+/** 归一化持久化投递记录。 */
+export function normalizeWebhookDelivery(raw: unknown): WebhookDelivery | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const item = raw as Partial<WebhookDelivery>
+  if (typeof item.id !== 'string' || item.id.length === 0) return null
+  if (typeof item.endpointId !== 'string' || item.endpointId.length === 0) return null
+  if (typeof item.eventId !== 'string' || item.eventId.length === 0) return null
+  if (typeof item.event !== 'string' || item.event.length === 0) return null
+  if (typeof item.createdAt !== 'string' || item.createdAt.length === 0) return null
+  const status: WebhookDeliveryStatus =
+    item.status === 'success' || item.status === 'failed' || item.status === 'pending'
+      ? item.status
+      : 'failed'
+  const attempts =
+    typeof item.attempts === 'number' && Number.isFinite(item.attempts) && item.attempts >= 0
+      ? Math.trunc(item.attempts)
+      : 0
+  const payloadRaw = item.payload
+  const payload =
+    typeof payloadRaw === 'object' &&
+    payloadRaw !== null &&
+    typeof (payloadRaw as { data?: unknown }).data !== 'undefined'
+      ? {
+          data: (payloadRaw as { data: unknown }).data,
+          previousAttributes:
+            typeof (payloadRaw as { previousAttributes?: unknown }).previousAttributes ===
+              'object' &&
+            (payloadRaw as { previousAttributes?: unknown }).previousAttributes !== null
+              ? ((payloadRaw as { previousAttributes: Record<string, unknown> }).previousAttributes)
+              : {},
+          occurredAt:
+            typeof (payloadRaw as { occurredAt?: unknown }).occurredAt === 'string' &&
+            (payloadRaw as { occurredAt: string }).occurredAt.length > 0
+              ? (payloadRaw as { occurredAt: string }).occurredAt
+              : item.createdAt,
+        }
+      : null
+  return {
+    id: item.id,
+    endpointId: item.endpointId,
+    eventId: item.eventId,
+    event: item.event,
+    status,
+    attempts,
+    lastStatusCode:
+      typeof item.lastStatusCode === 'number' && Number.isFinite(item.lastStatusCode)
+        ? Math.trunc(item.lastStatusCode)
+        : null,
+    lastError: typeof item.lastError === 'string' ? item.lastError : null,
+    nextAttemptAt:
+      typeof item.nextAttemptAt === 'string' && item.nextAttemptAt.length > 0
+        ? item.nextAttemptAt
+        : null,
+    createdAt: item.createdAt,
+    completedAt:
+      typeof item.completedAt === 'string' && item.completedAt.length > 0 ? item.completedAt : null,
+    payload,
+  }
+}
+
+/** 脱敏投递记录视图：移除内部 payload。 */
+export function toWebhookDeliveryView(delivery: WebhookDelivery): WebhookDeliveryView {
+  const view: Record<string, unknown> = { ...delivery }
+  delete view.payload
+  return view as unknown as WebhookDeliveryView
 }

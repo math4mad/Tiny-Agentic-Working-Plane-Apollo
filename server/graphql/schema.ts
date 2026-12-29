@@ -2129,11 +2129,42 @@ export const typeDefs = /* GraphQL */ `
     events: [String!]!
     """项目范围：空数组表示所有项目。"""
     projectIds: [ID!]!
+    """可选任务筛选（复用 TaskViewFilters）；配置后事件 data.task 必须命中，评估失败则跳过该端点。"""
+    filters: TaskViewFilters
     enabled: Boolean!
     createdAt: String!
     updatedAt: String!
     createdBy: ID!
     version: Int!
+  }
+
+  """Webhook 投递状态：等待重试 / 成功 / 失败（重试耗尽或端点禁用等）。"""
+  enum WebhookDeliveryStatus {
+    pending
+    success
+    failed
+  }
+
+  """一次 Webhook 投递记录（用于投递日志、重试与手动重放）。"""
+  type WebhookDelivery {
+    id: ID!
+    endpointId: ID!
+    eventId: ID!
+    event: String!
+    status: WebhookDeliveryStatus!
+    attempts: Int!
+    lastStatusCode: Int
+    lastError: String
+    nextAttemptAt: String
+    createdAt: String!
+    completedAt: String
+  }
+
+  """Webhook 投递日志分页结果（新 → 旧）。"""
+  type WebhookDeliveryPage {
+    deliveries: [WebhookDelivery!]!
+    totalCount: Int!
+    nextCursor: String
   }
 
   """创建 / 轮换 Webhook secret 的响应（secret 仅本次返回一次）。"""
@@ -2159,6 +2190,7 @@ export const typeDefs = /* GraphQL */ `
     url: String!
     events: [String!]!
     projectIds: [ID!]
+    filters: TaskViewFiltersInput
     enabled: Boolean
   }
 
@@ -2169,6 +2201,7 @@ export const typeDefs = /* GraphQL */ `
     url: String
     events: [String!]
     projectIds: [ID!]
+    filters: TaskViewFiltersInput
     enabled: Boolean
   }
 
@@ -2985,6 +3018,8 @@ export const typeDefs = /* GraphQL */ `
     webhookEndpoints: [WebhookEndpoint!]!
     """按 id 读取出站 Webhook 端点（仅 Human 工作区所有者 / 管理员；secret 脱敏）。"""
     webhookEndpoint(id: ID!): WebhookEndpoint
+    """Webhook 投递日志（新 → 旧，游标分页；仅 Human 工作区所有者 / 管理员）。"""
+    webhookDeliveries(endpointId: ID, limit: Int, cursor: String): WebhookDeliveryPage!
     """知识库文档列表（按可见性与作用域 / 项目过滤）。"""
     documents(projectId: ID, scope: DocumentScope): [Document!]!
     """按 id 读取文档。"""
@@ -3204,6 +3239,8 @@ export const typeDefs = /* GraphQL */ `
     rotateWebhookSecret(id: ID!): WebhookEndpointSecretPayload!
     """向出站 Webhook 端点发送测试事件（仅 Human 工作区所有者 / 管理员）。"""
     testWebhookEndpoint(id: ID!): WebhookTestResult!
+    """手动重放一条 Webhook 投递记录（创建新记录并立即尝试；端点禁用 / 不存在时拒绝；仅 Human 工作区所有者 / 管理员）。"""
+    redeliverWebhookDelivery(id: ID!): WebhookDelivery!
     """立即运行一次 Automation（仅工作区所有者 / 管理员）。"""
     runAutomation(id: ID!): AgentRunResult!
     """批量更新任务（逐条校验权限与版本；部分失败不阻断其余任务）。"""

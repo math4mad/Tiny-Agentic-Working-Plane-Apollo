@@ -1,15 +1,16 @@
 mutation UpdateWebhookEndpoint($input: UpdateWebhookEndpointInput!) {
   updateWebhookEndpoint(input: $input) {
-    id
-    workspaceId
-    name
-    url
-    events
-    projectIds
-    enabled
-    createdAt
-    updatedAt
-    createdBy
-    version
+      id
+      workspaceId
+      name
+      url
+      events
+      projectIds
+      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }
+      enabled
+      createdAt
+      updatedAt
+      createdBy
+      version
   }
 }

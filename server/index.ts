@@ -14,6 +14,7 @@ import { handleAgentMcpRequest } from './agent/mcp'
 import { handleContentRequest } from './content'
 import { handleRemoteMcpRequest } from './remoteMcp'
 import { tickAutomations } from './automations'
+import { tickWebhookRetries } from './webhooks'
 import { getModelConfigSummary, initModelConfig } from './agent/modelConfig'
 import {
   buildProjectAttachmentsExport,
@@ -600,11 +601,44 @@ if (automationIntervalMs > 0) {
   automationTimer.unref?.()
 }
 
+// Webhook 投递重试调度器（单实例进程内；多实例部署需 leader 锁或后续队列化）。
+const webhookRetryIntervalMs = (() => {
+  const raw = process.env.WORKING_PLANE_WEBHOOK_RETRY_INTERVAL_MS?.trim()
+  const parsed = raw ? Number.parseInt(raw, 10) : 5_000
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+})()
+let webhookRetryTimer: NodeJS.Timeout | null = null
+if (webhookRetryIntervalMs > 0) {
+  const runWebhookRetryTick = async (): Promise<void> => {
+    try {
+      const workspaceRecords = await listAllWorkspaces()
+      for (const record of workspaceRecords) {
+        await runWithWorkspace(runtimeOf(record), async () => {
+          const result = await tickWebhookRetries()
+          if (result.attempted > 0) {
+            console.log(
+              `[webhook] workspace=${record.id} attempted=${result.attempted} succeeded=${result.succeeded} failed=${result.failed}`,
+            )
+          }
+        })
+      }
+    } catch (cause) {
+      console.warn(
+        '[webhook] 重试扫描失败:',
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    }
+  }
+  webhookRetryTimer = setInterval(() => void runWebhookRetryTick(), webhookRetryIntervalMs)
+  webhookRetryTimer.unref?.()
+}
+
 let shuttingDown = false
 const shutdown = async (): Promise<void> => {
   if (shuttingDown) return
   shuttingDown = true
   if (automationTimer !== null) clearInterval(automationTimer)
+  if (webhookRetryTimer !== null) clearInterval(webhookRetryTimer)
   await wsCleanup.dispose()
   for (const client of wsServer.clients) client.terminate()
   await new Promise<void>((resolve) => httpServer.close(() => resolve()))

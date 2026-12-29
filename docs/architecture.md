@@ -116,7 +116,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 ## 5. 存储与并发
 
-- 存储层在 `server/storage.ts`：每个工作区拥有独立 `dataDir`（默认 `.agentworkingplane/`），主要文件包括 `tasks.json`、`task-activity.json`、`task-comments.json`、`proposals.json`、`projects.json`、`saved-views.json`、`milestones.json`、`project-updates.json`、`inbox.json`、`context-map.json`、`research.json`、`attachments.json`、`experts.json`、`agent-memory.json`、`context-links.json`、`rag-index.json`（RAG 索引登记：来源 URI ↔ LightRAG `fileSource` / `lightragDocId` / 状态），以及 `Memo/`、`Review/`、`Attachments/`、`Stage/`、`Research/` 目录。RAG 可选配置在 `<dataDir>/rag.json`（不含密钥），LightRAG 地址 / API Key 通过 `LIGHTRAG_BASE_URL` / `LIGHTRAG_API_KEY` 环境变量提供；详见 [rag.md](./rag.md)。
+- 存储层在 `server/storage.ts`：每个工作区拥有独立 `dataDir`（默认 `.agentworkingplane/`），主要文件包括 `tasks.json`、`task-activity.json`、`task-comments.json`、`proposals.json`、`projects.json`、`saved-views.json`、`milestones.json`、`project-updates.json`、`webhook-endpoints.json`、`webhook-deliveries.json`、`inbox.json`、`context-map.json`、`research.json`、`attachments.json`、`experts.json`、`agent-memory.json`、`context-links.json`、`rag-index.json`（RAG 索引登记：来源 URI ↔ LightRAG `fileSource` / `lightragDocId` / 状态），以及 `Memo/`、`Review/`、`Attachments/`、`Stage/`、`Research/` 目录。RAG 可选配置在 `<dataDir>/rag.json`（不含密钥），LightRAG 地址 / API Key 通过 `LIGHTRAG_BASE_URL` / `LIGHTRAG_API_KEY` 环境变量提供；详见 [rag.md](./rag.md)。
 - 写入通过单进程串行队列 `enqueue` + 原子写（临时文件 + rename）避免并发覆盖；多实例部署时跨实例写同一 JSON 尚无分布式锁（见部署文档边界说明）。
 - 请求通过 `AsyncLocalStorage` 绑定当前工作区；工作区由 Cookie `wp_workspace`、请求头 `x-working-plane-workspace` 或 Agent Bearer Token 决定，未指定时回退默认工作区。
 
@@ -132,7 +132,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 - 前端用 `GraphQLWsLink` + `graphql-ws` 连接 `WS /graphql`（`graphql-transport-ws`）。
 - 服务端 PubSub 默认进程内（单实例）；设置 `REDIS_URL` 后切换为 Redis PubSub，多实例共享事件。
 - 订阅事件：任务变化（`taskChanged`）、任务状态变化（`taskStatusChanged`）、活动变化（`activityChanged`）、Agent 运行流式事件（`agentRunEvent`）、任务互动计数（`taskEngagementChanged`）、工作区组织变化（`workspaceOrgChanged`）、Inbox 通知变化（`inboxChanged`，仅当前用户）。
-- 任务状态迁移还可通过 `WORKING_PLANE_TASK_HOOK_URLS` 配置外部 HTTP webhook。
+- 任务状态迁移还可通过旧版 `WORKING_PLANE_TASK_HOOK_URLS` 配置外部 HTTP webhook（旧格式、无签名）；新版统一出站 Webhook v2（端点管理 / HMAC-SHA256 签名 / 投递日志 / 重试 / 重放 / 过滤）见 [webhooks.md](./webhooks.md)，由 `server/index.ts` 的进程内定时器按 `WORKING_PLANE_WEBHOOK_RETRY_INTERVAL_MS` 扫描重试。
 
 ## 8. Agent Runtime（服务端 Mastra）
 
@@ -162,7 +162,7 @@ RAG 知识检索（LightRAG）相关 MCP 工具：`RagStatus` / `RagSearch`（�
 
 - `pnpm build`：`tsc -b && vite build` → `dist/`；esbuild 打包 `server/index.ts` → `dist-server/index.mjs`。
 - `pnpm start`：单端口同时托管静态前端、GraphQL HTTP、WebSocket 与 `/health`；默认 `HOST=127.0.0.1`、`PORT=4000`。
-- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DATA_DIR`、`WORKING_PLANE_DIST`、`REDIS_URL`、`WORKING_PLANE_TASK_HOOK_URLS`、`WORKING_PLANE_INSTANCE_OWNER`、`WORKING_PLANE_MODEL_CONFIG`、`WORKING_PLANE_AGENT_MODEL`、`WORKING_PLANE_AGENT_MODEL_<ROLE>`、RAG 相关 `WORKING_PLANE_RAG_ENABLED` / `LIGHTRAG_BASE_URL` / `LIGHTRAG_API_KEY` / `WORKING_PLANE_RAG_QUERY_TIMEOUT_MS` 等。
+- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DATA_DIR`、`WORKING_PLANE_DIST`、`REDIS_URL`、`WORKING_PLANE_TASK_HOOK_URLS`（旧版 task hook）、Webhook v2 相关 `WORKING_PLANE_WEBHOOK_TIMEOUT_MS` / `WORKING_PLANE_WEBHOOK_MAX_CONCURRENT` / `WORKING_PLANE_WEBHOOK_DELIVERY_MAX_RECORDS` / `WORKING_PLANE_WEBHOOK_RETRY_DELAYS_MS` / `WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS` / `WORKING_PLANE_WEBHOOK_RETRY_INTERVAL_MS`、`WORKING_PLANE_INSTANCE_OWNER`、`WORKING_PLANE_MODEL_CONFIG`、`WORKING_PLANE_AGENT_MODEL`、`WORKING_PLANE_AGENT_MODEL_<ROLE>`、RAG 相关 `WORKING_PLANE_RAG_ENABLED` / `LIGHTRAG_BASE_URL` / `LIGHTRAG_API_KEY` / `WORKING_PLANE_RAG_QUERY_TIMEOUT_MS` 等。
 - Docker：多阶段 `Dockerfile`（Node 24 Alpine），需持久化 `/data` 与 `/home/app/.agentworking-plane`，健康检查 `GET /health`。
 - 私有数据目录 `~/.agentworking-plane/` 保存账号、会话、工作区注册表、Agent Token 等；多实例部署需共享该目录并设置相同 `REDIS_URL`。
 

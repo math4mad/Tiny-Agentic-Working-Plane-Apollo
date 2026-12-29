@@ -8,6 +8,7 @@ mutation CreateWebhookEndpoint($input: CreateWebhookEndpointInput!) {
       url
       events
       projectIds
+      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }
       enabled
       createdAt
       updatedAt

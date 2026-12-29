@@ -27,11 +27,17 @@ import { listAuditEvents } from '../../server/audit'
 import {
   computeWebhookSignature,
   emitWebhookEvent,
+  getWebhookDelivery,
   getWebhookEndpoint,
+  listWebhookDeliveries,
   listWebhookEndpoints,
+  redeliverWebhookDelivery,
   testWebhookEndpoint,
+  tickWebhookRetries,
   verifyWebhookSignature,
 } from '../../server/webhooks'
+import { emitTaskStatusChange } from '../../server/taskHooks'
+import { makeTask } from '../../src/domain/task'
 import { typeDefs } from '../../server/graphql/schema'
 import { resolvers } from '../../server/graphql/resolvers'
 import type { GraphQLContext } from '../../server/context'
@@ -192,22 +198,31 @@ async function startSink(options: { status?: number; delayMs?: number } = {}): P
   return sink
 }
 
+const ENDPOINT_SELECTION = `
+  id workspaceId name url events projectIds
+  filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }
+  enabled createdAt updatedAt createdBy version
+`
 const createEndpointMutation = `
   mutation($input: CreateWebhookEndpointInput!) {
     createWebhookEndpoint(input: $input) {
       secret
-      endpoint { id workspaceId name url events projectIds enabled createdAt updatedAt createdBy version }
+      endpoint { ${ENDPOINT_SELECTION} }
     }
   }
 `
 const listEndpointsQuery = `
   query {
-    webhookEndpoints { id workspaceId name url events projectIds enabled createdAt updatedAt createdBy version }
+    webhookEndpoints { ${ENDPOINT_SELECTION} }
   }
 `
 const updateEndpointMutation = `
   mutation($input: UpdateWebhookEndpointInput!) {
-    updateWebhookEndpoint(input: $input) { id name url events projectIds enabled version }
+    updateWebhookEndpoint(input: $input) {
+      id name url events projectIds
+      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }
+      enabled version
+    }
   }
 `
 const rotateSecretMutation = `
@@ -222,6 +237,22 @@ const testEndpointMutation = `
 `
 const deleteEndpointMutation = `
   mutation($id: ID!) { deleteWebhookEndpoint(id: $id) }
+`
+const deliveriesQuery = `
+  query($endpointId: ID, $limit: Int, $cursor: String) {
+    webhookDeliveries(endpointId: $endpointId, limit: $limit, cursor: $cursor) {
+      deliveries { id endpointId eventId event status attempts lastStatusCode lastError nextAttemptAt createdAt completedAt }
+      totalCount
+      nextCursor
+    }
+  }
+`
+const redeliverMutation = `
+  mutation($id: ID!) {
+    redeliverWebhookDelivery(id: $id) {
+      id endpointId eventId event status attempts lastStatusCode lastError nextAttemptAt createdAt completedAt
+    }
+  }
 `
 
 beforeEach(async () => {
@@ -370,6 +401,427 @@ describe('Webhook endpoint management', () => {
     expect(actions).toContain('webhook.updated')
     expect(actions).toContain('webhook.secret_rotated')
     expect(actions).toContain('webhook.deleted')
+  })
+})
+
+describe('Webhook delivery log, retry, redelivery, filters and legacy hooks', () => {
+  it('persists delivery log, paginates newest-first and strips internal payload in GraphQL', async () => {
+    const sink = await startSink()
+    try {
+      const created = await runGql(createEndpointMutation, fakeUserContext('u1'), {
+        input: { name: 'Logged', url: sink.url, events: ['task.created'] },
+      })
+      const endpointId = created.data?.createWebhookEndpoint.endpoint.id as string
+      for (let i = 0; i < 3; i += 1) {
+        await emitWebhookEvent({
+          event: 'task.created',
+          projectId,
+          data: { task: { id: `t${i}`, title: `Task ${i}` } },
+        })
+      }
+      const all = await listWebhookDeliveries({ endpointId })
+      expect(all.totalCount).toBe(3)
+      expect(all.deliveries.every((item) => item.status === 'success')).toBe(true)
+      expect(all.deliveries[0]?.attempts).toBe(1)
+      expect(all.deliveries[0]?.lastStatusCode).toBe(200)
+      expect(all.deliveries[0]?.completedAt).not.toBeNull()
+      expect(all.deliveries[0]?.payload?.data).toMatchObject({ task: { id: 't2' } })
+
+      const page1 = await listWebhookDeliveries({ endpointId, limit: 2 })
+      expect(page1.deliveries).toHaveLength(2)
+      expect(page1.nextCursor).not.toBeNull()
+      const page2 = await listWebhookDeliveries({
+        endpointId,
+        limit: 2,
+        cursor: page1.nextCursor,
+      })
+      expect(page2.deliveries).toHaveLength(1)
+      expect(page2.nextCursor).toBeNull()
+      await expect(listWebhookDeliveries({ cursor: 'bad' })).rejects.toThrow('分页游标不合法')
+
+      // GraphQL 需要 owner/admin；返回脱敏视图（无 payload）。
+      const memberDenied = await runGql(deliveriesQuery, fakeUserContext('u2'))
+      expect(memberDenied.errors?.[0]?.extensions?.code).toBe('FORBIDDEN')
+      const gql = await runGql(deliveriesQuery, fakeUserContext('u1'), { endpointId })
+      expect(gql.errors).toBeUndefined()
+      expect(gql.data?.webhookDeliveries.totalCount).toBe(3)
+      expect(gql.data?.webhookDeliveries.deliveries[0]).not.toHaveProperty('payload')
+      expect(gql.data?.webhookDeliveries.deliveries[0]).toMatchObject({
+        endpointId,
+        event: 'task.created',
+        status: 'success',
+        attempts: 1,
+        lastStatusCode: 200,
+      })
+
+      // 保留上限：仅保留最新 N 条。
+      const originalMax = process.env.WORKING_PLANE_WEBHOOK_DELIVERY_MAX_RECORDS
+      process.env.WORKING_PLANE_WEBHOOK_DELIVERY_MAX_RECORDS = '2'
+      try {
+        await emitWebhookEvent({
+          event: 'task.created',
+          projectId,
+          data: { task: { id: 't-new' } },
+        })
+        const pruned = await listWebhookDeliveries({ endpointId })
+        expect(pruned.totalCount).toBe(2)
+        expect(pruned.deliveries[0]?.payload?.data).toMatchObject({ task: { id: 't-new' } })
+      } finally {
+        if (originalMax === undefined) delete process.env.WORKING_PLANE_WEBHOOK_DELIVERY_MAX_RECORDS
+        else process.env.WORKING_PLANE_WEBHOOK_DELIVERY_MAX_RECORDS = originalMax
+      }
+    } finally {
+      await sink.close()
+    }
+  })
+
+  it('retries with exponential backoff, keeps event_id for dedupe and succeeds later', async () => {
+    const sink = await startSink({ status: 500 })
+    const originalDelays = process.env.WORKING_PLANE_WEBHOOK_RETRY_DELAYS_MS
+    const originalAttempts = process.env.WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS
+    process.env.WORKING_PLANE_WEBHOOK_RETRY_DELAYS_MS = '1000,5000'
+    process.env.WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS = '3'
+    try {
+      const created = await runGql(createEndpointMutation, fakeUserContext('u1'), {
+        input: { name: 'Retry', url: sink.url, events: ['task.created'] },
+      })
+      const endpointId = created.data?.createWebhookEndpoint.endpoint.id as string
+      const attempts = await emitWebhookEvent({
+        event: 'task.created',
+        projectId,
+        data: { task: { id: 'retry-task' } },
+      })
+      expect(attempts).toHaveLength(1)
+      expect(attempts[0]).toMatchObject({ ok: false, statusCode: 500 })
+      const firstRequest = sink.requests[0]!
+      const firstDeliveryId = firstRequest.headers['x-wp-delivery'] as string
+      const firstEventId = firstRequest.json.event_id as string
+
+      let [delivery] = (await listWebhookDeliveries({ endpointId })).deliveries
+      expect(delivery).toMatchObject({
+        status: 'pending',
+        attempts: 1,
+        lastStatusCode: 500,
+        lastError: 'HTTP 500',
+        completedAt: null,
+      })
+      expect(delivery?.nextAttemptAt).not.toBeNull()
+      const nextAttemptMs = Date.parse(delivery!.nextAttemptAt!)
+      expect(nextAttemptMs - Date.parse(delivery!.createdAt)).toBeGreaterThanOrEqual(900)
+
+      // 未到时间不重试。
+      expect(await tickWebhookRetries(new Date(Date.now() + 500))).toMatchObject({
+        attempted: 0,
+        succeeded: 0,
+        failed: 0,
+      })
+      expect(sink.requests).toHaveLength(1)
+
+      // 到时间后重试成功；event_id / delivery_id 保持一致，接收端可按 event_id 去重。
+      sink.status = 200
+      const tick = await tickWebhookRetries(new Date(Date.now() + 2000))
+      expect(tick).toMatchObject({ attempted: 1, succeeded: 1, failed: 0 })
+      expect(sink.requests).toHaveLength(2)
+      const secondRequest = sink.requests[1]!
+      expect(secondRequest.json.event_id).toBe(firstEventId)
+      expect(secondRequest.headers['x-wp-delivery']).toBe(firstDeliveryId)
+      expect(secondRequest.headers['x-wp-signature']).toBe(
+        computeWebhookSignature(created.data?.createWebhookEndpoint.secret as string, secondRequest.rawBody),
+      )
+
+      ;[delivery] = (await listWebhookDeliveries({ endpointId })).deliveries
+      expect(delivery).toMatchObject({
+        id: firstDeliveryId,
+        status: 'success',
+        attempts: 2,
+        lastStatusCode: 200,
+        lastError: null,
+        nextAttemptAt: null,
+      })
+      expect(delivery?.completedAt).not.toBeNull()
+      // 已完成记录不会再被 tick。
+      expect(await tickWebhookRetries(new Date(Date.now() + 60_000))).toMatchObject({
+        attempted: 0,
+      })
+    } finally {
+      if (originalDelays === undefined) delete process.env.WORKING_PLANE_WEBHOOK_RETRY_DELAYS_MS
+      else process.env.WORKING_PLANE_WEBHOOK_RETRY_DELAYS_MS = originalDelays
+      if (originalAttempts === undefined) delete process.env.WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS
+      else process.env.WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS = originalAttempts
+      await sink.close()
+    }
+  })
+
+  it('marks delivery failed after exhausting retries or when endpoint is disabled', async () => {
+    const sink = await startSink({ status: 500 })
+    const originalDelays = process.env.WORKING_PLANE_WEBHOOK_RETRY_DELAYS_MS
+    const originalAttempts = process.env.WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS
+    process.env.WORKING_PLANE_WEBHOOK_RETRY_DELAYS_MS = '1000'
+    process.env.WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS = '2'
+    try {
+      const created = await runGql(createEndpointMutation, fakeUserContext('u1'), {
+        input: { name: 'Exhaust', url: sink.url, events: ['task.created'] },
+      })
+      const endpointId = created.data?.createWebhookEndpoint.endpoint.id as string
+      await emitWebhookEvent({
+        event: 'task.created',
+        projectId,
+        data: { task: { id: 'exhaust' } },
+      })
+      const tick = await tickWebhookRetries(new Date(Date.now() + 2000))
+      expect(tick).toMatchObject({ attempted: 1, succeeded: 0, failed: 1 })
+      const [delivery] = (await listWebhookDeliveries({ endpointId })).deliveries
+      expect(delivery).toMatchObject({
+        status: 'failed',
+        attempts: 2,
+        lastStatusCode: 500,
+        nextAttemptAt: null,
+      })
+      expect(delivery?.completedAt).not.toBeNull()
+      expect(await tickWebhookRetries(new Date(Date.now() + 60_000))).toMatchObject({
+        attempted: 0,
+      })
+
+      // 端点禁用后不再排队重试：第一次失败后禁用，tick 直接标记 failed 且不发请求。
+      const second = await runGql(createEndpointMutation, fakeUserContext('u1'), {
+        input: { name: 'Disabled', url: sink.url, events: ['task.updated'] },
+      })
+      const secondId = second.data?.createWebhookEndpoint.endpoint.id as string
+      process.env.WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS = '3'
+      await emitWebhookEvent({
+        event: 'task.updated',
+        projectId,
+        data: { task: { id: 'disable-after-fail' } },
+      })
+      const beforeDisableRequests = sink.requests.length
+      await runGql(updateEndpointMutation, fakeUserContext('u1'), {
+        input: { id: secondId, enabled: false },
+      })
+      const disabledTick = await tickWebhookRetries(new Date(Date.now() + 20_000))
+      expect(disabledTick.attempted).toBeGreaterThanOrEqual(1)
+      expect(sink.requests.length).toBe(beforeDisableRequests)
+      const disabledDelivery = (await listWebhookDeliveries({ endpointId: secondId })).deliveries[0]
+      expect(disabledDelivery).toMatchObject({
+        status: 'failed',
+        attempts: 1,
+        lastError: 'Webhook endpoint 已禁用',
+        nextAttemptAt: null,
+      })
+      expect(disabledDelivery?.completedAt).not.toBeNull()
+      expect(disabledTick.failed).toBeGreaterThanOrEqual(1)
+    } finally {
+      if (originalDelays === undefined) delete process.env.WORKING_PLANE_WEBHOOK_RETRY_DELAYS_MS
+      else process.env.WORKING_PLANE_WEBHOOK_RETRY_DELAYS_MS = originalDelays
+      if (originalAttempts === undefined) delete process.env.WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS
+      else process.env.WORKING_PLANE_WEBHOOK_MAX_ATTEMPTS = originalAttempts
+      await sink.close()
+    }
+  })
+
+  it('redelivers a delivery with a new delivery id and same event_id (GraphQL + audit + disabled rejection)', async () => {
+    const sink = await startSink()
+    try {
+      const created = await runGql(createEndpointMutation, fakeUserContext('u1'), {
+        input: { name: 'Redeliver', url: sink.url, events: ['task.created'] },
+      })
+      const endpointId = created.data?.createWebhookEndpoint.endpoint.id as string
+      await emitWebhookEvent({
+        event: 'task.created',
+        projectId,
+        data: { task: { id: 'redeliver' } },
+      })
+      const original = (await listWebhookDeliveries({ endpointId })).deliveries[0]!
+      const redelivered = await runGql(redeliverMutation, fakeUserContext('u1'), {
+        id: original.id,
+      })
+      expect(redelivered.errors).toBeUndefined()
+      const next = redelivered.data?.redeliverWebhookDelivery
+      expect(next.id).not.toBe(original.id)
+      expect(next.eventId).toBe(original.eventId)
+      expect(next.event).toBe('task.created')
+      expect(next).toMatchObject({ status: 'success', attempts: 1, lastStatusCode: 200 })
+      expect(sink.requests).toHaveLength(2)
+      expect(sink.requests[1]?.json.event_id).toBe(original.eventId)
+      expect(sink.requests[1]?.headers['x-wp-delivery']).toBe(next.id)
+      expect((await getWebhookDelivery(next.id))?.payload?.data).toMatchObject({
+        task: { id: 'redeliver' },
+      })
+      const audit = await listAuditEvents({
+        workspaceId,
+        action: 'webhook.delivery_redelivered',
+        limit: 10,
+      })
+      expect(audit.events).toHaveLength(1)
+      expect(audit.events[0]?.detail).toContain(original.id)
+
+      // 禁用端点后手工重放被拒绝（不排队、不发请求）。
+      await runGql(updateEndpointMutation, fakeUserContext('u1'), {
+        input: { id: endpointId, enabled: false },
+      })
+      const denied = await runGql(redeliverMutation, fakeUserContext('u1'), {
+        id: original.id,
+      })
+      expect(denied.errors?.[0]?.message).toContain('不存在或已禁用')
+      await expect(redeliverWebhookDelivery('missing')).rejects.toThrow('投递记录不存在')
+      expect(sink.requests).toHaveLength(2)
+    } finally {
+      await sink.close()
+    }
+  })
+
+  it('filters events by TaskViewFilters and skips when task is missing / fails evaluation', async () => {
+    const sink = await startSink()
+    try {
+      const created = await runGql(createEndpointMutation, fakeUserContext('u1'), {
+        input: {
+          name: 'Filtered',
+          url: sink.url,
+          events: ['*'],
+          filters: { statuses: ['open'], priorities: ['high'], tag: 'Bug' },
+        },
+      })
+      expect(created.errors).toBeUndefined()
+      const endpoint = created.data?.createWebhookEndpoint.endpoint
+      const endpointId = endpoint.id as string
+      expect(endpoint.filters).toMatchObject({
+        statuses: ['open'],
+        priorities: ['high'],
+        tag: 'Bug',
+      })
+      const listed = await runGql(listEndpointsQuery, fakeUserContext('u1'))
+      expect(listed.data?.webhookEndpoints[0].filters).toMatchObject({
+        statuses: ['open'],
+        priorities: ['high'],
+        tag: 'Bug',
+      })
+
+      const matchingTask = makeTask('t-match', {
+        title: 'Bug high',
+        priority: 'high',
+        tags: ['bug'],
+      })
+      expect(
+        await emitWebhookEvent({
+          event: 'task.created',
+          projectId,
+          data: { task: matchingTask },
+        }),
+      ).toHaveLength(1)
+      expect(sink.requests).toHaveLength(1)
+
+      const lowTask = makeTask('t-low', {
+        title: 'Low',
+        priority: 'low',
+        tags: ['bug'],
+      })
+      expect(
+        await emitWebhookEvent({ event: 'task.created', projectId, data: { task: lowTask } }),
+      ).toHaveLength(0)
+      const inProgressTask = {
+        ...makeTask('t-progress', { title: 'Progress', priority: 'high', tags: ['bug'] }),
+        status: 'in_progress' as const,
+      }
+      expect(
+        await emitWebhookEvent({
+          event: 'task.updated',
+          projectId,
+          data: { task: inProgressTask },
+        }),
+      ).toHaveLength(0)
+      // 配置了筛选但事件缺少 task（如 document.created）：跳过而非全投。
+      expect(
+        await emitWebhookEvent({
+          event: 'document.created',
+          projectId,
+          data: { document: { id: 'doc-1' } },
+        }),
+      ).toHaveLength(0)
+      expect(sink.requests).toHaveLength(1)
+
+      // 清除 filters 后可接收无 task 的事件。
+      const cleared = await runGql(updateEndpointMutation, fakeUserContext('u1'), {
+        input: { id: endpointId, filters: null },
+      })
+      expect(cleared.data?.updateWebhookEndpoint).toMatchObject({ filters: null })
+      expect(
+        await emitWebhookEvent({
+          event: 'document.created',
+          projectId,
+          data: { document: { id: 'doc-2' } },
+        }),
+      ).toHaveLength(1)
+      expect(sink.requests).toHaveLength(2)
+    } finally {
+      await sink.close()
+    }
+  })
+
+  it('keeps legacy WORKING_PLANE_TASK_HOOK_URLS delivery working', async () => {
+    const sink = await startSink()
+    const original = process.env.WORKING_PLANE_TASK_HOOK_URLS
+    process.env.WORKING_PLANE_TASK_HOOK_URLS = sink.url
+    try {
+      const task = makeTask('legacy-task', { title: 'Legacy Hook', projectId })
+      await emitTaskStatusChange({
+        task,
+        from: 'open',
+        to: 'in_progress',
+        reason: 'claim',
+        actor: { id: 'u1', kind: 'human', name: 'Alice' },
+      })
+      const request = await waitFor(() => sink.requests[0])
+      expect(request.headers['x-working-plane-event']).toBe('task:status-changed')
+      expect(request.json).toMatchObject({
+        event: 'task:status-changed',
+        taskId: 'legacy-task',
+        from: 'open',
+        to: 'in_progress',
+        transition: 'todo->doing',
+        reason: 'claim',
+      })
+      expect(request.json.task.title).toBe('Legacy Hook')
+    } finally {
+      if (original === undefined) delete process.env.WORKING_PLANE_TASK_HOOK_URLS
+      else process.env.WORKING_PLANE_TASK_HOOK_URLS = original
+      await sink.close()
+    }
+  })
+
+  it('keeps task comment / proposal / document / agent_run events available to wildcard endpoints', async () => {
+    const sink = await startSink()
+    try {
+      await runGql(createEndpointMutation, fakeUserContext('u1'), {
+        input: { name: 'All 2', url: sink.url, events: ['*'] },
+      })
+      const owner = fakeUserContext('u1')
+      const created = await runGql(
+        `mutation($input: CreateTaskInput!) { createTask(input: $input) { id } }`,
+        owner,
+        { input: { title: 'Events Task', projectId } },
+      )
+      const taskId = created.data?.createTask.id as string
+      await waitFor(() => sink.requests.find((request) => request.json.event === 'task.created'))
+      await runGql(
+        `mutation($input: CreateTaskCommentInput!) { createTaskComment(input: $input) { id } }`,
+        owner,
+        { input: { taskId, body: 'hello @bob' } },
+      )
+      const commentRequest = await waitFor(() =>
+        sink.requests.find((request) => request.json.event === 'task_comment.created'),
+      )
+      expect(commentRequest.json.data.comment.body).toBe('hello @bob')
+      await runGql(
+        `mutation($input: CreateProposalInput!) { createProposal(input: $input) { id } }`,
+        owner,
+        { input: { projectId, title: 'Webhook Proposal' } },
+      )
+      const proposalRequest = await waitFor(() =>
+        sink.requests.find((request) => request.json.event === 'proposal.created'),
+      )
+      expect(proposalRequest.json.data.proposal.title).toBe('Webhook Proposal')
+    } finally {
+      await sink.close()
+    }
   })
 })
 

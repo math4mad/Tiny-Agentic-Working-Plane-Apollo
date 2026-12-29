@@ -125,7 +125,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "CreateWebhookEndpoint",
-    "source": "mutation CreateWebhookEndpoint($input: CreateWebhookEndpointInput!) {\n  createWebhookEndpoint(input: $input) {\n    secret\n    endpoint {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n    }\n  }\n}"
+    "source": "mutation CreateWebhookEndpoint($input: CreateWebhookEndpointInput!) {\n  createWebhookEndpoint(input: $input) {\n    secret\n    endpoint {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n    }\n  }\n}"
   },
   {
     "name": "DeclineTriageTask",
@@ -305,7 +305,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "GetWebhookEndpoint",
-    "source": "query GetWebhookEndpoint($id: ID!) {\n  webhookEndpoint(id: $id) {\n    id\n    workspaceId\n    name\n    url\n    events\n    projectIds\n    enabled\n    createdAt\n    updatedAt\n    createdBy\n    version\n  }\n}"
+    "source": "query GetWebhookEndpoint($id: ID!) {\n  webhookEndpoint(id: $id) {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n  }\n}"
   },
   {
     "name": "Inbox",
@@ -400,8 +400,12 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ListUsageCalls($filter: UsageFilterInput, $limit: Int, $offset: Int) {\n  usageCalls(filter: $filter, limit: $limit, offset: $offset) {\n    total\n    limit\n    offset\n    records {\n      id\n      workspaceId\n      projectId\n      taskId\n      runId\n      role\n      actorName\n      provider\n      model\n      status\n      startedAt\n      finishedAt\n      durationMs\n      inputTokens\n      outputTokens\n      cacheReadTokens\n      cacheWriteTokens\n      reasoningTokens\n      totalTokens\n      usageSource\n      pricingStatus\n      estimatedCostUsd\n      currency\n      pricingVersion\n      errorSummary\n      createdAt\n    }\n  }\n}"
   },
   {
+    "name": "ListWebhookDeliveries",
+    "source": "query ListWebhookDeliveries($endpointId: ID, $limit: Int, $cursor: String) {\n  webhookDeliveries(endpointId: $endpointId, limit: $limit, cursor: $cursor) {\n    deliveries {\n      id\n      endpointId\n      eventId\n      event\n      status\n      attempts\n      lastStatusCode\n      lastError\n      nextAttemptAt\n      createdAt\n      completedAt\n    }\n    totalCount\n    nextCursor\n  }\n}"
+  },
+  {
     "name": "ListWebhookEndpoints",
-    "source": "query ListWebhookEndpoints {\n  webhookEndpoints {\n    id\n    workspaceId\n    name\n    url\n    events\n    projectIds\n    enabled\n    createdAt\n    updatedAt\n    createdBy\n    version\n  }\n}"
+    "source": "query ListWebhookEndpoints {\n  webhookEndpoints {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n  }\n}"
   },
   {
     "name": "ListWorkspaceOrg",
@@ -452,6 +456,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ReadReviewBody($id: ID!) {\n  reviewBody(id: $id)\n}"
   },
   {
+    "name": "RedeliverWebhookDelivery",
+    "source": "mutation RedeliverWebhookDelivery($id: ID!) {\n  redeliverWebhookDelivery(id: $id) {\n    id\n    endpointId\n    eventId\n    event\n    status\n    attempts\n    lastStatusCode\n    lastError\n    nextAttemptAt\n    createdAt\n    completedAt\n  }\n}"
+  },
+  {
     "name": "ReleaseTask",
     "source": "mutation ReleaseTask($id: ID!) {\n  releaseTask(id: $id) {\n    id\n    title\n    claimedBy\n    claimedAt\n    version\n    updatedAt\n  }\n}"
   },
@@ -473,7 +481,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "RotateWebhookSecret",
-    "source": "mutation RotateWebhookSecret($id: ID!) {\n  rotateWebhookSecret(id: $id) {\n    secret\n    endpoint {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n    }\n  }\n}"
+    "source": "mutation RotateWebhookSecret($id: ID!) {\n  rotateWebhookSecret(id: $id) {\n    secret\n    endpoint {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n    }\n  }\n}"
   },
   {
     "name": "RunAgent",
@@ -609,6 +617,6 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "UpdateWebhookEndpoint",
-    "source": "mutation UpdateWebhookEndpoint($input: UpdateWebhookEndpointInput!) {\n  updateWebhookEndpoint(input: $input) {\n    id\n    workspaceId\n    name\n    url\n    events\n    projectIds\n    enabled\n    createdAt\n    updatedAt\n    createdBy\n    version\n  }\n}"
+    "source": "mutation UpdateWebhookEndpoint($input: UpdateWebhookEndpointInput!) {\n  updateWebhookEndpoint(input: $input) {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n  }\n}"
   }
 ]

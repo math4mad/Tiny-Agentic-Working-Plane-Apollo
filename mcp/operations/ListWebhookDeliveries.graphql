@@ -1,0 +1,19 @@
+query ListWebhookDeliveries($endpointId: ID, $limit: Int, $cursor: String) {
+  webhookDeliveries(endpointId: $endpointId, limit: $limit, cursor: $cursor) {
+    deliveries {
+      id
+      endpointId
+      eventId
+      event
+      status
+      attempts
+      lastStatusCode
+      lastError
+      nextAttemptAt
+      createdAt
+      completedAt
+    }
+    totalCount
+    nextCursor
+  }
+}

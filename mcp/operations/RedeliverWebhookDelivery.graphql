@@ -1,0 +1,15 @@
+mutation RedeliverWebhookDelivery($id: ID!) {
+  redeliverWebhookDelivery(id: $id) {
+    id
+    endpointId
+    eventId
+    event
+    status
+    attempts
+    lastStatusCode
+    lastError
+    nextAttemptAt
+    createdAt
+    completedAt
+  }
+}

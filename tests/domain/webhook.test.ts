@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest'
 import {
   isValidWebhookEventPattern,
   isWebhookEventMatch,
+  matchesWebhookTaskFilters,
+  normalizeWebhookDelivery,
   normalizeWebhookEndpoint,
   normalizeWebhookEndpointName,
   normalizeWebhookEndpointUrl,
   normalizeWebhookEvents,
   normalizeWebhookProjectIds,
+  normalizeWebhookTaskFilters,
+  toWebhookDeliveryView,
   toWebhookEndpointView,
 } from '../../src/domain/webhook'
+import { makeTask } from '../../src/domain/task'
 
 describe('webhook domain', () => {
   it('validates and normalizes event subscriptions and wildcards', () => {
@@ -60,6 +65,65 @@ describe('webhook domain', () => {
     expect(normalizeWebhookProjectIds(undefined)).toEqual([])
     expect(normalizeWebhookProjectIds([' p1 ', 'p1', '', 'p2'])).toEqual(['p1', 'p2'])
     expect(() => normalizeWebhookProjectIds('p1')).toThrow('项目范围格式不合法')
+  })
+
+  it('normalizes task filters and skips events when filters fail to evaluate', () => {
+    expect(normalizeWebhookTaskFilters(undefined)).toBeNull()
+    expect(normalizeWebhookTaskFilters({})).toBeNull()
+    expect(normalizeWebhookTaskFilters({ statuses: ['open'], priorities: ['high'], tag: ' Bug ' })).toEqual({
+      statuses: ['open'],
+      priorities: ['high'],
+      tag: 'Bug',
+    })
+    expect(() => normalizeWebhookTaskFilters([])).toThrow('任务筛选格式不合法')
+
+    const task = makeTask('t1', { title: 'Bug', priority: 'high', tags: ['Bug'] })
+    expect(matchesWebhookTaskFilters(null, { task })).toBe(true)
+    expect(matchesWebhookTaskFilters({}, { task })).toBe(true)
+    expect(
+      matchesWebhookTaskFilters({ statuses: ['open'], priorities: ['high'], tag: 'bug' }, { task }),
+    ).toBe(true)
+    expect(matchesWebhookTaskFilters({ statuses: ['in_progress'] }, { task })).toBe(false)
+    expect(matchesWebhookTaskFilters({ priorities: ['low'] }, { task })).toBe(false)
+    expect(matchesWebhookTaskFilters({ tag: 'feature' }, { task })).toBe(false)
+    // 配置了任务筛选但事件缺少 task / 评估异常：跳过，不默认全投。
+    expect(matchesWebhookTaskFilters({ statuses: ['open'] }, { document: { id: 'd1' } })).toBe(false)
+    expect(matchesWebhookTaskFilters({ statuses: ['open'] }, { task: 'not-an-object' })).toBe(false)
+    expect(matchesWebhookTaskFilters({ statuses: ['open'] }, null)).toBe(false)
+  })
+
+  it('normalizes delivery records and strips internal payload in view', () => {
+    const raw = {
+      id: 'd1',
+      endpointId: 'e1',
+      eventId: 'ev1',
+      event: 'task.created',
+      status: 'pending',
+      attempts: 2,
+      lastStatusCode: 500,
+      lastError: 'HTTP 500',
+      nextAttemptAt: '2026-01-01T00:05:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      completedAt: null,
+      payload: {
+        data: { task: { id: 't1' } },
+        previousAttributes: { status: 'open' },
+        occurredAt: '2026-01-01T00:00:00.000Z',
+      },
+    }
+    const delivery = normalizeWebhookDelivery(raw)
+    expect(delivery).toMatchObject({
+      id: 'd1',
+      status: 'pending',
+      attempts: 2,
+      lastStatusCode: 500,
+    })
+    expect(delivery?.payload?.data).toEqual({ task: { id: 't1' } })
+    const view = toWebhookDeliveryView(delivery!)
+    expect(view).not.toHaveProperty('payload')
+    expect(JSON.stringify(view)).not.toContain('previousAttributes')
+    expect(normalizeWebhookDelivery({ ...raw, status: 'weird' })?.status).toBe('failed')
+    expect(normalizeWebhookDelivery({ ...raw, id: '' })).toBeNull()
   })
 
   it('normalizes stored endpoints and strips secret in public view', () => {

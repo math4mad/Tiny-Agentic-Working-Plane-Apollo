@@ -337,12 +337,17 @@ import {
   diffWebhookAttributes,
   emitWebhookEventSafe,
   getWebhookEndpoint,
+  listWebhookDeliveries,
   listWebhookEndpoints,
+  redeliverWebhookDelivery,
   rotateWebhookSecret,
   testWebhookEndpoint,
   updateWebhookEndpoint,
 } from '../webhooks'
-import { toWebhookEndpointView } from '../../src/domain/webhook'
+import {
+  toWebhookDeliveryView,
+  toWebhookEndpointView,
+} from '../../src/domain/webhook'
 import {
   acceptTriageTask,
   createTriageRule,
@@ -2454,6 +2459,27 @@ export const resolvers = {
       await requireWorkspaceManager(context)
       const endpoint = await getWebhookEndpoint(args.id)
       return endpoint === null ? null : toWebhookEndpointView(endpoint)
+    },
+    webhookDeliveries: async (
+      _parent: unknown,
+      args: { endpointId?: string | null; limit?: number | null; cursor?: string | null },
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      try {
+        const page = await listWebhookDeliveries({
+          endpointId: args.endpointId ?? null,
+          limit: args.limit ?? null,
+          cursor: args.cursor ?? null,
+        })
+        return {
+          deliveries: page.deliveries.map(toWebhookDeliveryView),
+          totalCount: page.totalCount,
+          nextCursor: page.nextCursor,
+        }
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
     mcpConnector: async (
       _parent: unknown,
@@ -5215,6 +5241,7 @@ export const resolvers = {
           url: string
           events: string[]
           projectIds?: string[] | null
+          filters?: Record<string, unknown> | null
           enabled?: boolean | null
         }
       },
@@ -5229,6 +5256,7 @@ export const resolvers = {
             url: args.input.url,
             events: args.input.events,
             projectIds: args.input.projectIds ?? [],
+            filters: (args.input.filters ?? null) as never,
             enabled: args.input.enabled ?? true,
           },
           account.id,
@@ -5256,6 +5284,7 @@ export const resolvers = {
           url?: string | null
           events?: string[] | null
           projectIds?: string[] | null
+          filters?: Record<string, unknown> | null
           enabled?: boolean | null
         }
       },
@@ -5273,6 +5302,7 @@ export const resolvers = {
           ...(raw.projectIds !== undefined && raw.projectIds !== null
             ? { projectIds: raw.projectIds }
             : {}),
+          ...(raw.filters !== undefined ? { filters: (raw.filters ?? null) as never } : {}),
           ...(raw.enabled !== undefined && raw.enabled !== null ? { enabled: raw.enabled } : {}),
         })
       } catch (cause) {
@@ -5352,6 +5382,28 @@ export const resolvers = {
         detail: `ok=${result.ok}; status=${result.statusCode ?? '-'}; delivery=${result.deliveryId}`,
       })
       return result
+    },
+    redeliverWebhookDelivery: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let delivery
+      try {
+        delivery = await redeliverWebhookDelivery(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'webhook.delivery_redelivered',
+        targetType: 'webhook_delivery',
+        targetId: delivery.id,
+        workspaceId: context.workspaceId,
+        detail: `source=${args.id}; endpoint=${delivery.endpointId}; event=${delivery.event}; status=${delivery.status}`,
+      })
+      return toWebhookDeliveryView(delivery)
     },
     runAutomation: async (
       _parent: unknown,
