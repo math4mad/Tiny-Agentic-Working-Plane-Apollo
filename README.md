@@ -1,5 +1,7 @@
 # Working Plane（Apollo B/S 重构版）
 
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+
 基于 **Apollo Server + Apollo Client + GraphQL Subscriptions** 的多人（Human + Agent）协作工作平面，使用 Task Card 作为任务与上下文交接单元。
 
 ## 特性
@@ -159,6 +161,14 @@ pnpm site:preview    # 本地预览构建产物: http://localhost:4180
 ```
 
 站点发布在 `gh-pages` 分支，由该分支根目录提供页面（Settings → Pages → Source: Deploy from a branch → `gh-pages` / `(root)`）。`push main`（改动 `site/**`、`README.md`、`app/README.md`、`llms.txt`、`docs/**/*.md`、`src/**`、`server/**`、TypeDoc / tsconfig 配置或依赖等路径时）或手动触发 `.github/workflows/pages.yml`（Actions → Deploy project site to GitHub Pages → Run workflow）会自动运行 `pnpm site:build`，再用 `peaceiris/actions-gh-pages@v4` 把 `site/dist` 强制 orphan 推送到 `gh-pages` 分支；不需要配置任何额外密钥，使用仓库默认的 `GITHUB_TOKEN`。PR 阶段由 `.github/workflows/docs-check.yml` 对相关路径执行同一 `pnpm site:build` 校验（只校验、不部署），避免注释 / TypeDoc 配置问题在合并后才暴露。
+
+## 许可证
+
+本项目采用 [Apache License 2.0](./LICENSE) 开源许可证。
+
+- 许可证全文：[LICENSE](./LICENSE)
+- 版权与归属声明：[NOTICE](./NOTICE)（Tiny-Agentic-Working-Plane-Apollo，Copyright 2026 math4mad）
+- 第三方依赖保留其各自许可证；分发时请保留本项目的 `LICENSE` 与 `NOTICE` 文件。
 
 ## 目录结构
 
