@@ -67,6 +67,7 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `CreateTaskType` / `UpdateTaskType` / `DeleteTaskType` | Mutation | 任务类型 CRUD（支持 `expectedVersion`；删除清空任务 `typeId` 与字段引用；需 `WORKSPACE_WRITE`） |
 | `ProjectCustomFields` / `GetProjectCustomField` | Query | 项目自定义字段定义列表 / 单个字段（需 `WORKSPACE_READ` 且项目可见） |
 | `CreateProjectCustomField` / `UpdateProjectCustomField` / `DeleteProjectCustomField` | Mutation | 自定义字段定义 CRUD（支持 `expectedVersion`；删除清理任务 `customFields` 键；需 `WORKSPACE_WRITE`） |
+| `UpdateProjectEstimateSystem` | Mutation | 设置项目级可选 Estimate 估算系统（`none` 关闭 / `points` / `categories` / `time`；需 `WORKSPACE_WRITE`；审计 `project.estimate_system_updated`） |
 | `ListProjectUpdates` / `CreateProjectUpdate` / `UpdateProjectUpdate` / `DeleteProjectUpdate` | Query / Mutation | 项目健康更新：`health: on_track | at_risk | off_track` + Markdown 正文（读需 `WORKSPACE_READ`，写需 `WORKSPACE_WRITE`） |
 | `GetTaskAgentSession` | Query | 读取任务级 Agent 会话摘要：delegate、状态（idle / active / waiting_input / completed / failed / cancelled）、最近运行列表（需 `TASKS_READ`） |
 | `RunDelegatedAgent` | Mutation | 运行任务当前被委派的专家（`input: { taskId, extraInstructions? }`；外部 Agent 由委派 webhook/MCP 认领；需 `TASKS_WRITE + ACTIVITY_WRITE`） |
@@ -166,7 +167,7 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 - Read-only share links（Plane P0-3a）：`ListShareLinks`（`WORKSPACE_READ`）；`CreateShareLink`、`RevokeShareLink`、`RotateShareLinkToken`（`WORKSPACE_WRITE`）；实际 resolver 仅 Human 工作区 owner/admin 可用；公开访问 `GET /share/<token>` 不经过 MCP / GraphQL 鉴权；详见 `docs/share-links.md`
 - Project cycles（Plane P1-1a）：`ProjectCycles`、`GetCycle`（`WORKSPACE_READ`）；`CreateCycle`、`UpdateCycle`、`DeleteCycle`、`CompleteCycle`（`WORKSPACE_WRITE`）；`CreateTask / UpdateTask / GetTask / ListTasks` 选择集包含 `cycleId`；详见 `docs/cycles.md`
 - Project modules（Plane P1-1b）：`ProjectModules`、`GetModule`（`WORKSPACE_READ`）；`CreateModule`、`UpdateModule`、`DeleteModule`（`WORKSPACE_WRITE`）；`CreateTask / UpdateTask / GetTask / ListTasks` 选择集包含 `moduleIds`；`ListSavedViews` 含 `filters.cycleId / filters.moduleId`；详见 `docs/modules.md`
-- Task types & project custom fields（Plane P1-2a）：`ProjectTaskTypes`、`GetTaskType`、`ProjectCustomFields`、`GetProjectCustomField`（`WORKSPACE_READ`）；`CreateTaskType`、`UpdateTaskType`、`DeleteTaskType`、`CreateProjectCustomField`、`UpdateProjectCustomField`、`DeleteProjectCustomField`（`WORKSPACE_WRITE`）；`CreateTask / UpdateTask / GetTask / ListTasks` 选择集包含 `typeId`、`customFields`；`BatchUpdateTasks` 输入支持 `typeId/customFields`；详见 `docs/custom-fields.md`
+- Task types & project custom fields（Plane P1-2a/b）：`ProjectTaskTypes`、`GetTaskType`、`ProjectCustomFields`、`GetProjectCustomField`（`WORKSPACE_READ`）；`CreateTaskType`、`UpdateTaskType`、`DeleteTaskType`、`CreateProjectCustomField`、`UpdateProjectCustomField`、`DeleteProjectCustomField`、`UpdateProjectEstimateSystem`（`WORKSPACE_WRITE`）；`CreateTask / UpdateTask / GetTask / ListTasks` 选择集包含 `typeId`、`customFields`、`estimate`；`BatchUpdateTasks` 输入支持 `typeId/customFields/estimate`；`ListWorkspaceOrg` 项目选择集含 `estimateSystem`；详见 `docs/custom-fields.md`
 - RAG（LightRAG）：`RagStatus`、`RagSearch`、`RagSync`（`ragStatus / ragSearch` 需 `TASKS_READ`；`RagSync`/`ragSync` 写操作：Human 需工作区所有者/管理员，Agent Token 需 `WORKSPACE_WRITE`；详见 `docs/rag.md`）
 
 **远程 MCP 端点**（与主服务同源，由 `server/remoteMcp.ts` 提供，无需本地 Apollo MCP Server）：

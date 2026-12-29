@@ -36,6 +36,7 @@ import { fetchProjectMilestones } from '@/api/milestones'
 import { recordTaskRead } from '@/api/taskEngagement'
 import { claimTask, releaseTask } from '@/api/tasks'
 import { AddLinkedIcon } from '@/components/AddLinkedIcon'
+import { CustomFieldInputs } from '@/components/CustomFieldInputs'
 import { TaskActivityPanel } from '@/components/activity/TaskActivityPanel'
 import { EntityLinksPanel } from '@/components/links/EntityLinksPanel'
 import { TaskNotesField } from '@/components/task-detail/TaskNotesField'
@@ -62,6 +63,8 @@ import { useT } from '@/i18n'
 import type { Proposal } from '@/domain/proposal'
 import type { Milestone } from '@/domain/milestone'
 import type { Expert } from '@/domain/expert'
+import { customFieldAppliesToType } from '@/domain/customField'
+import { useProjectFieldMeta } from '@/hooks/useProjectFieldMeta'
 import type { Task, TaskBucket, TaskPatch, TaskStatus } from '@/domain/task'
 import { VIEW_META } from '@/domain/views'
 import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
@@ -123,7 +126,9 @@ export function TaskDetail({
   const scrollContentRef = useRef<HTMLDivElement | null>(null)
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [estimateDraft, setEstimateDraft] = useState(task.estimate ?? '')
   const dispatch = useAppDispatch()
+  const { taskTypes, customFields: projectCustomFields } = useProjectFieldMeta(task.projectId)
   const projects = useAppSelector(selectProjects)
   const allTasks = useAppSelector(selectAllTasks)
   const workspaceId = useAppSelector(selectWorkspaceId)
@@ -187,6 +192,10 @@ export function TaskDetail({
       alive = false
     }
   }, [task.projectId])
+
+  useEffect(() => {
+    setEstimateDraft(task.estimate ?? '')
+  }, [task.estimate])
 
   // 监听详情滚动容器：滚过顶部后标题区进入紧凑吸顶态，方便随时标记完成。
   useEffect(() => {
@@ -446,6 +455,28 @@ export function TaskDetail({
             </div>
           </div>
 
+          {(() => {
+            const applicableFields = projectCustomFields.filter((field) =>
+              customFieldAppliesToType(field, task.typeId),
+            )
+            if (applicableFields.length === 0) return null
+            return (
+              <div className="mt-4 rounded-lg border border-border/70 px-2.5 py-2">
+                <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                  {tText('自定义字段')}
+                </div>
+                <CustomFieldInputs
+                  fields={projectCustomFields}
+                  typeId={task.typeId}
+                  values={task.customFields ?? {}}
+                  onChange={(next) => update({ customFields: next })}
+                  users={users}
+                  compact
+                />
+              </div>
+            )
+          })()}
+
           <div className="mt-4 flex min-w-0 flex-col divide-y divide-border/60 overflow-hidden rounded-lg border border-border/70">
             <div className="flex h-9 items-center gap-2 px-2.5">
               <FieldLabel icon={CalendarDays}>{t('到期日')}</FieldLabel>
@@ -553,6 +584,51 @@ export function TaskDetail({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
+
+            <div className="flex min-h-9 items-center gap-2 px-2.5 py-1">
+              <FieldLabel icon={Layers}>{tText('任务类型')}</FieldLabel>
+              <select
+                value={task.typeId ?? ''}
+                aria-label={tText('任务类型')}
+                onChange={(event) =>
+                  update({ typeId: event.target.value === '' ? null : event.target.value })
+                }
+                className="h-7 min-w-0 flex-1 rounded-md border-0 bg-transparent px-0 text-right text-[12.5px] text-foreground/90 outline-none focus-visible:ring-0"
+              >
+                <option value="">{tText('无类型')}</option>
+                {taskTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {((project?.estimateSystem ?? 'none') !== 'none' || task.estimate !== null) && (
+              <div className="flex h-9 items-center gap-2 px-2.5">
+                <FieldLabel icon={CircleDot}>{tText('估算')}</FieldLabel>
+                <Input
+                  value={estimateDraft}
+                  aria-label={tText('估算')}
+                  placeholder={
+                    project?.estimateSystem === 'points'
+                      ? tText('点数')
+                      : project?.estimateSystem === 'categories'
+                        ? tText('分类')
+                        : tText('工时')
+                  }
+                  onChange={(event) => setEstimateDraft(event.target.value)}
+                  onBlur={() => {
+                    const next = estimateDraft.trim() === '' ? null : estimateDraft.trim()
+                    if (next !== (task.estimate ?? null)) update({ estimate: next })
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur()
+                  }}
+                  className="h-7 min-w-0 flex-1 border-0 bg-transparent px-0 text-right text-[12.5px] text-foreground/90 shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
+                />
+              </div>
+            )}
 
             <div className="flex h-9 items-center gap-2 px-2.5">
               <FieldLabel icon={CircleDot}>{t('状态')}</FieldLabel>

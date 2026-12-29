@@ -4,6 +4,7 @@
  * 这里只放纯函数与类型；持久化在 `store/workspaceSlice.ts`。
  */
 import { sortTasks, isOverdue, type Task, type TaskStatus } from './task'
+import type { EstimateSystem } from './estimate'
 
 /** Area 标识。 */
 export type AreaId = string
@@ -26,6 +27,8 @@ export interface Project {
   description: string
   /** Overview 页签「项目概览文字」的 Markdown 内容（所有工作区成员共享）。 */
   overview: string
+  /** 项目级可选 Estimate 估算系统（none 表示关闭，默认）。 */
+  estimateSystem: EstimateSystem
   createdAt: string
 }
 

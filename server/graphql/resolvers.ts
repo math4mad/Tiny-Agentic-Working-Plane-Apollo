@@ -239,6 +239,7 @@ import {
   updateTaskType,
 } from '../customFields'
 import { normalizeTaskCustomFields } from '../../src/domain/customField'
+import { resolveTaskEstimate, resolveUpdatedTaskEstimate } from '../estimates'
 import {
   proposalUri,
   type Proposal,
@@ -254,6 +255,7 @@ import {
   createArea,
   createProject,
   getWorkspaceOrg,
+  updateProjectEstimateSystem,
   updateProjectOverview,
 } from '../workspaceOrg'
 import {
@@ -2931,6 +2933,12 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+      let estimate: string | null
+      try {
+        estimate = await resolveTaskEstimate(args.input.projectId ?? null, args.input.estimate)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
       const { delegate: rawDelegate, ...draftInput } = args.input
       const delegate = await resolveTaskDelegateInput(context, rawDelegate)
       let matchedRuleIds: string[] = []
@@ -2938,6 +2946,7 @@ export const resolvers = {
         {
           ...draftInput,
           ...typeFields,
+          estimate,
           ...(delegate !== undefined ? { delegate } : {}),
           // Agent 创建的任务默认工作区可见，避免 reporterId 为空导致创建者不可见。
           visibility: draftInput.visibility ?? 'workspace',
@@ -3091,6 +3100,12 @@ export const resolvers = {
         })
         if (typeFields.typeId !== undefined) patch.typeId = typeFields.typeId
         if (typeFields.customFields !== undefined) patch.customFields = typeFields.customFields
+        const estimateFields = await resolveUpdatedTaskEstimate({
+          previous,
+          nextProjectId,
+          patch,
+        })
+        if (estimateFields.estimate !== undefined) patch.estimate = estimateFields.estimate
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
@@ -4345,7 +4360,14 @@ export const resolvers = {
     },
     createProject: async (
       _parent: unknown,
-      args: { input: { name: string; areaId?: string | null; description?: string | null } },
+      args: {
+        input: {
+          name: string
+          areaId?: string | null
+          description?: string | null
+          estimateSystem?: string | null
+        }
+      },
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'WORKSPACE_WRITE')
@@ -4364,6 +4386,28 @@ export const resolvers = {
       await refreshLinksIndexSafe()
       await publishWorkspaceOrgChange()
       return project
+    },
+    updateProjectEstimateSystem: async (
+      _parent: unknown,
+      args: { projectId: string; estimateSystem: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const project = await updateProjectEstimateSystem(args.projectId, args.estimateSystem)
+        await publishWorkspaceOrgChange()
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'project.estimate_system_updated',
+          targetType: 'project',
+          targetId: project.id,
+          workspaceId: context.workspaceId,
+          detail: `estimateSystem=${project.estimateSystem}`,
+        })
+        return project
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
     createProposal: async (
       _parent: unknown,
@@ -6180,6 +6224,7 @@ export const resolvers = {
             removeTags?: string[] | null
             typeId?: string | null
             customFields?: Record<string, unknown> | null
+            estimate?: string | null
           }
           expectedVersions?: Array<{ id: string; version: number }> | null
         }
@@ -6237,6 +6282,9 @@ export const resolvers = {
           if (inputPatch.customFields !== undefined) {
             patch.customFields = normalizeTaskCustomFields(inputPatch.customFields ?? {})
           }
+          if (inputPatch.estimate !== undefined) {
+            patch.estimate = inputPatch.estimate
+          }
           const batchNextProjectId =
             patch.projectId !== undefined ? patch.projectId : previous.projectId
           try {
@@ -6247,6 +6295,12 @@ export const resolvers = {
             })
             if (typeFields.typeId !== undefined) patch.typeId = typeFields.typeId
             if (typeFields.customFields !== undefined) patch.customFields = typeFields.customFields
+            const estimateFields = await resolveUpdatedTaskEstimate({
+              previous,
+              nextProjectId: batchNextProjectId,
+              patch,
+            })
+            if (estimateFields.estimate !== undefined) patch.estimate = estimateFields.estimate
           } catch (cause) {
             throw toGraphQLError(cause, 'BAD_USER_INPUT')
           }

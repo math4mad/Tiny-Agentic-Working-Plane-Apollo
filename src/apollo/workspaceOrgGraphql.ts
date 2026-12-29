@@ -15,6 +15,7 @@ const PROJECT_FIELDS = gql`
     areaId
     description
     overview
+    estimateSystem
     createdAt
   }
 `
@@ -69,6 +70,16 @@ export const UPDATE_PROJECT_OVERVIEW_MUTATION = gql`
   ${PROJECT_FIELDS}
   mutation UpdateProjectOverview($projectId: ID!, $overview: String!) {
     updateProjectOverview(projectId: $projectId, overview: $overview) {
+      ...ProjectFields
+    }
+  }
+`
+
+/** 更新项目级 Estimate 估算系统。 */
+export const UPDATE_PROJECT_ESTIMATE_SYSTEM_MUTATION = gql`
+  ${PROJECT_FIELDS}
+  mutation UpdateProjectEstimateSystem($projectId: ID!, $estimateSystem: EstimateSystem!) {
+    updateProjectEstimateSystem(projectId: $projectId, estimateSystem: $estimateSystem) {
       ...ProjectFields
     }
   }

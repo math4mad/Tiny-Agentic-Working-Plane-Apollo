@@ -5,9 +5,11 @@ import { apolloClient } from '@/apollo/client'
 import {
   CREATE_AREA_MUTATION,
   CREATE_PROJECT_MUTATION,
+  UPDATE_PROJECT_ESTIMATE_SYSTEM_MUTATION,
   UPDATE_PROJECT_OVERVIEW_MUTATION,
   WORKSPACE_ORG_QUERY,
 } from '@/apollo/workspaceOrgGraphql'
+import type { EstimateSystem } from '@/domain/estimate'
 import type { Area, Project, WorkspaceOrganization } from '@/domain/workspace'
 
 interface WorkspaceOrgData {
@@ -53,6 +55,7 @@ export async function createWorkspaceProject(input: {
   name: string
   areaId?: string | null
   description?: string | null
+  estimateSystem?: EstimateSystem
 }): Promise<Project> {
   const result = await apolloClient.mutate<CreateProjectData, { input: typeof input }>({
     mutation: CREATE_PROJECT_MUTATION,
@@ -77,5 +80,22 @@ export async function updateProjectOverview(
   })
   const project = result.data?.updateProjectOverview
   if (!project) throw new Error('保存项目概览失败')
+  return project
+}
+
+/** 更新项目级 Estimate 估算系统。 */
+export async function updateProjectEstimateSystem(
+  projectId: string,
+  estimateSystem: EstimateSystem,
+): Promise<Project> {
+  const result = await apolloClient.mutate<
+    { updateProjectEstimateSystem: Project },
+    { projectId: string; estimateSystem: EstimateSystem }
+  >({
+    mutation: UPDATE_PROJECT_ESTIMATE_SYSTEM_MUTATION,
+    variables: { projectId, estimateSystem },
+  })
+  const project = result.data?.updateProjectEstimateSystem
+  if (!project) throw new Error('保存估算系统失败')
   return project
 }

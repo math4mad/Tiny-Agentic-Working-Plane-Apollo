@@ -145,6 +145,8 @@ export const typeDefs = /* GraphQL */ `
     typeId: ID
     """项目自定义字段值（字段 id → JSON 值）；旧任务/未填为空对象。"""
     customFields: JSON!
+    """可选估算值（由项目 estimateSystem 决定格式）；未设置为 null。"""
+    estimate: String
     """被委派的 Agent / 专家（与 Human 负责人 assigneeId 分离）；未委派为 null。"""
     delegate: TaskDelegate
     """独立验收/审查状态：待验收 / 通过 / 需修改（与任务 status 分离）。"""
@@ -314,6 +316,8 @@ export const typeDefs = /* GraphQL */ `
     typeId: ID
     """项目自定义字段值（字段 id → JSON 值；按项目字段定义校验）。"""
     customFields: JSON
+    """可选估算值（按项目 estimateSystem 校验；默认关闭）。"""
+    estimate: String
     """被委派的 Agent / 专家（可选；与 Human 负责人分离）。"""
     delegate: TaskDelegateInput
     dueDate: String
@@ -351,6 +355,8 @@ export const typeDefs = /* GraphQL */ `
     typeId: ID
     """项目自定义字段值（整体替换；传 {} 可清空）。"""
     customFields: JSON
+    """可选估算值；传 null 可清空。"""
+    estimate: String
     """被委派的 Agent / 专家；传 null 可取消委派。"""
     delegate: TaskDelegateInput
     dueDate: String
@@ -600,6 +606,8 @@ export const typeDefs = /* GraphQL */ `
     description: String!
     """Overview 页签「项目概览文字」的 Markdown 内容（旧数据为空字符串）。"""
     overview: String!
+    """项目级可选 Estimate 估算系统（none 表示关闭，默认）。"""
+    estimateSystem: EstimateSystem!
     createdAt: String!
     """稳定 URI：workingplane://workspace/<workspaceId>/project/<id>。"""
     uri: String!
@@ -609,6 +617,7 @@ export const typeDefs = /* GraphQL */ `
     name: String!
     areaId: ID
     description: String
+    estimateSystem: EstimateSystem
   }
 
   # —— Proposals（把复杂任务聚合成总卡片） ——
@@ -2183,6 +2192,14 @@ export const typeDefs = /* GraphQL */ `
   """任意 JSON 值（用于任务自定义字段值）。"""
   scalar JSON
 
+  """项目级可选 Estimate 估算系统（none 表示关闭）。"""
+  enum EstimateSystem {
+    none
+    points
+    categories
+    time
+  }
+
   """项目级任务类型（Work item type）。"""
   type TaskType {
     id: ID!
@@ -2740,6 +2757,7 @@ export const typeDefs = /* GraphQL */ `
     removeTags: [String!]
     typeId: ID
     customFields: JSON
+    estimate: String
   }
 
   input TaskVersionInput {
@@ -3412,6 +3430,8 @@ export const typeDefs = /* GraphQL */ `
     createProject(input: CreateProjectInput!): Project!
     """更新项目 Overview 概览文字（Markdown，≤20000 字符）。"""
     updateProjectOverview(projectId: ID!, overview: String!): Project!
+    """更新项目级 Estimate 估算系统（none 关闭 / points / categories / time；需 WORKSPACE_WRITE）。"""
+    updateProjectEstimateSystem(projectId: ID!, estimateSystem: EstimateSystem!): Project!
     """新建提案（聚合多张任务卡的总卡片）。"""
     createProposal(input: CreateProposalInput!): Proposal!
     """更新提案标题 / 目标 / 状态。"""

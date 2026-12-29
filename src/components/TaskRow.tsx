@@ -11,8 +11,10 @@ import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskPeople } from '@/components/TaskPeople'
 import { useT } from '@/i18n'
 import { formatDueDate } from '@/domain/date'
+import { customFieldAppliesToType, formatCustomFieldValue } from '@/domain/customField'
 import { tagMeta } from '@/domain/tags'
 import { isOverdue, type Task } from '@/domain/task'
+import { useProjectFieldMeta } from '@/hooks/useProjectFieldMeta'
 import { PRIORITY_META } from '@/lib/taskMeta'
 import { cn } from '@/lib/utils'
 import { useAppSelector } from '@/store/hooks'
@@ -35,9 +37,21 @@ export function TaskRow({ task, selected, onSelect, onToggle, onAddChild }: Task
   const overdue = isOverdue(task, new Date())
   const projects = useAppSelector(selectProjects)
   const workspaceId = useAppSelector(selectWorkspaceId)
+  const { taskTypeById, customFields, userName } = useProjectFieldMeta(task.projectId)
   const project = task.projectId
     ? (projects.find((candidate) => candidate.id === task.projectId) ?? null)
     : null
+  const taskType = task.typeId ? taskTypeById.get(task.typeId) : undefined
+  const displayFields = customFields
+    .filter((field) => {
+      if (!customFieldAppliesToType(field, task.typeId)) return false
+      const value = task.customFields?.[field.id]
+      if (value === null || value === undefined) return false
+      if (typeof value === 'string' && value.trim().length === 0) return false
+      if (Array.isArray(value) && value.length === 0) return false
+      return true
+    })
+    .slice(0, 2)
   const priority = PRIORITY_META[task.priority]
 
   return (
@@ -128,6 +142,25 @@ export function TaskRow({ task, selected, onSelect, onToggle, onAddChild }: Task
                 <span className="truncate">{project.name}</span>
               </>
             )}
+            {taskType !== undefined && (
+              <>
+                <span className="text-border">·</span>
+                <Badge
+                  variant="outline"
+                  className="h-4.25 rounded-md border-border/80 px-1.5 text-[10px] font-normal text-muted-foreground"
+                >
+                  {taskType.name}
+                </Badge>
+              </>
+            )}
+            {task.estimate !== null && task.estimate.length > 0 && (
+              <>
+                <span className="text-border">·</span>
+                <span className="shrink-0 tabular-nums">
+                  {tText('估算')} {task.estimate}
+                </span>
+              </>
+            )}
             {task.status === 'in_progress' && (
               <Badge
                 variant="outline"
@@ -157,6 +190,15 @@ export function TaskRow({ task, selected, onSelect, onToggle, onAddChild }: Task
 
           <div className="mt-1.5 flex items-end justify-between gap-2">
             <div className="flex min-w-0 flex-wrap gap-1">
+              {displayFields.map((field) => (
+                <Badge
+                  key={field.id}
+                  variant="outline"
+                  className="h-4.5 max-w-full truncate rounded-md border-primary/25 bg-primary/5 px-1.5 text-[10.5px] font-normal text-primary"
+                >
+                  {field.name}: {formatCustomFieldValue(field, task.customFields?.[field.id], userName)}
+                </Badge>
+              ))}
               {task.tags.map((tag) => {
                 const meta = tagMeta(tag)
                 return (

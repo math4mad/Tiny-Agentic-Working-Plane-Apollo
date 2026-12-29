@@ -20,6 +20,7 @@ import {
 import { USERS_QUERY } from '@/apollo/authGraphql'
 import { MarkdownEditor } from '@/components/MarkdownEditor'
 import { ProjectMilestonesSection, ProjectUpdatesSection } from '@/components/project/ProjectPlanningSections'
+import { ProjectFieldsSection } from '@/components/project/ProjectFieldsSection'
 import { MarkdownView } from '@/components/MarkdownView'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -371,6 +372,9 @@ export function OverviewPanel({ project, onSwitchTab, onOpenTask }: OverviewPane
           <ProjectMilestonesSection projectId={project.id} tasks={projectTasks} />
           <ProjectUpdatesSection projectId={project.id} />
         </div>
+
+        {/* 任务类型、自定义字段与可选 Estimate */}
+        <ProjectFieldsSection project={project} />
 
         {/* 2x2 仪表盘卡片 */}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

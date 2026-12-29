@@ -44,6 +44,13 @@ export const workspaceSlice = createSlice({
       const project = state.projects.find((item) => item.id === action.payload.projectId)
       if (project) project.overview = action.payload.overview
     },
+
+    /** 服务端返回完整项目对象后替换（如估算系统更新）。 */
+    projectUpdated(state, action: PayloadAction<Project>) {
+      const index = state.projects.findIndex((item) => item.id === action.payload.id)
+      if (index >= 0) state.projects[index] = action.payload
+      else state.projects.push(action.payload)
+    },
   },
 })
 

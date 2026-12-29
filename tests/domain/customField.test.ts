@@ -8,6 +8,7 @@ import {
   normalizeProjectCustomField,
   normalizeTaskCustomFields,
   normalizeTaskType,
+  formatCustomFieldValue,
   validateCustomFieldValue,
   validateCustomFieldValues,
   type ProjectCustomField,
@@ -75,6 +76,11 @@ describe('custom field domain', () => {
       appliesToTypeIds: ['t1'],
     })
     expect(normalizeProjectCustomField({ id: 'f1', projectId: 'p1', name: ' ' })).toBeNull()
+    expect(formatCustomFieldValue(field({ type: 'boolean' }), true)).toBe('是')
+    expect(formatCustomFieldValue(field({ type: 'multi_select' }), ['A', 'B'])).toBe('A、B')
+    expect(formatCustomFieldValue(field({ type: 'member' }), 'u1', () => 'Alice')).toBe('Alice')
+    expect(formatCustomFieldValue(field({ type: 'number' }), 3)).toBe('3')
+    expect(formatCustomFieldValue(field({ type: 'text' }), null)).toBe('')
   })
 
   it('validates values by type', () => {

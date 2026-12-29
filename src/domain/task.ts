@@ -170,6 +170,8 @@ export interface Task {
   typeId: string | null
   /** 项目自定义字段值（字段 id → JSON 值）；旧任务/未填为空对象。 */
   customFields: CustomFieldValues
+  /** 可选估算值（由项目 estimateSystem 决定格式：points / categories / time）；未设置为 null。 */
+  estimate: string | null
   /** 被委派的 Agent / 专家；与 Human 负责人 assigneeId 分离。 */
   delegate: TaskDelegate | null
   /** 独立验收/审查状态（与任务生命周期 status 分离）。 */
@@ -245,6 +247,8 @@ export interface TaskDraft {
   typeId?: string | null
   /** 自定义字段值（可选；由 resolver 按项目字段校验）。 */
   customFields?: CustomFieldValues | null
+  /** 可选估算值（可选；由项目 estimateSystem 校验）。 */
+  estimate?: string | null
   /** 被委派的 Agent / 专家（可选）。 */
   delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
@@ -284,6 +288,8 @@ export interface TaskPatch {
   typeId?: string | null
   /** 变更自定义字段值（整体替换）；传 {} 可清空。 */
   customFields?: CustomFieldValues | null
+  /** 变更可选估算值；传 null 可清空。 */
+  estimate?: string | null
   /** 变更委派；传 null 可取消委派。 */
   delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
@@ -367,6 +373,10 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
     typeId:
       typeof draft.typeId === 'string' && draft.typeId.length > 0 ? draft.typeId : null,
     customFields: normalizeTaskCustomFields(draft.customFields),
+    estimate:
+      typeof draft.estimate === 'string' && draft.estimate.trim().length > 0
+        ? draft.estimate.trim()
+        : null,
     delegate: normalizeTaskDelegate(draft.delegate),
     reviewStatus: 'pending',
     reviewedBy: null,
@@ -415,9 +425,10 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
     Object.entries(patch).filter(([, value]) => value !== undefined),
   ) as TaskPatch
   const { team } = defined
-  const rest: Omit<TaskPatch, 'team' | 'customFields'> = { ...defined }
+  const rest: Omit<TaskPatch, 'team' | 'customFields' | 'estimate'> = { ...defined }
   delete (rest as TaskPatch).team
   delete (rest as TaskPatch).customFields
+  delete (rest as TaskPatch).estimate
   const next: Task = {
     ...task,
     team: task.team ?? [],
@@ -459,6 +470,12 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
   }
   if (patch.customFields !== undefined) {
     next.customFields = normalizeTaskCustomFields(patch.customFields)
+  }
+  if (patch.estimate !== undefined) {
+    next.estimate =
+      typeof patch.estimate === 'string' && patch.estimate.trim().length > 0
+        ? patch.estimate.trim()
+        : null
   }
   if (patch.delegate !== undefined) {
     next.delegate = normalizeTaskDelegate(patch.delegate)
@@ -599,6 +616,10 @@ export function normalizeTask(task: Task): Task {
     moduleIds: normalizeTaskModuleIds(task.moduleIds),
     typeId: typeof task.typeId === 'string' && task.typeId.length > 0 ? task.typeId : null,
     customFields: normalizeTaskCustomFields(task.customFields),
+    estimate:
+      typeof task.estimate === 'string' && task.estimate.trim().length > 0
+        ? task.estimate.trim()
+        : null,
     delegate: normalizeTaskDelegate(task.delegate),
     reviewStatus: isReviewStatus(task.reviewStatus) ? task.reviewStatus : 'pending',
     reviewedBy: normalizeReviewActor(task.reviewedBy),

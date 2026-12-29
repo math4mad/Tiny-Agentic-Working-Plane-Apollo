@@ -13,6 +13,7 @@ query GetTask($id: ID!) {
     moduleIds
     typeId
     customFields
+    estimate
     reviewStatus
     reviewedBy {
       kind

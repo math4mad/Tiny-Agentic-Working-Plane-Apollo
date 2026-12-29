@@ -1,0 +1,11 @@
+mutation UpdateProjectEstimateSystem($projectId: ID!, $estimateSystem: EstimateSystem!) {
+  updateProjectEstimateSystem(projectId: $projectId, estimateSystem: $estimateSystem) {
+    id
+    name
+    areaId
+    description
+    overview
+    estimateSystem
+    createdAt
+  }
+}

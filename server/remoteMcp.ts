@@ -168,6 +168,7 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'CreateArea',
   'CreateProject',
   'UpdateProjectOverview',
+  'UpdateProjectEstimateSystem',
   'CreateProposal',
   'UpdateProposal',
   'DeleteProposal',

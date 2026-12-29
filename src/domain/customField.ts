@@ -110,6 +110,21 @@ export function normalizeTaskCustomFields(raw: unknown): CustomFieldValues {
   return values
 }
 
+/** 将自定义字段值格式化为展示文本（空值返回空字符串）。 */
+export function formatCustomFieldValue(
+  field: Pick<ProjectCustomField, 'type'>,
+  value: CustomFieldValue | undefined,
+  memberLabel?: (id: string) => string,
+): string {
+  if (value === undefined || value === null) return ''
+  if (field.type === 'boolean') return value === true ? '是' : '否'
+  if (Array.isArray(value)) return value.join('、')
+  if (field.type === 'member' && typeof value === 'string') {
+    return memberLabel !== undefined ? memberLabel(value) : value
+  }
+  return String(value)
+}
+
 /** 字段是否适用于指定任务类型：appliesToTypeIds 为空表示适用于所有类型。 */
 export function customFieldAppliesToType(
   field: Pick<ProjectCustomField, 'appliesToTypeIds'>,

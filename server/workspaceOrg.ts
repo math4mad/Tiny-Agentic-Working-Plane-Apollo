@@ -8,6 +8,11 @@
 import { join } from 'node:path'
 import type { Area, Project, WorkspaceOrganization } from '../src/domain/workspace'
 import {
+  isValidEstimateSystem,
+  normalizeEstimateSystem,
+  type EstimateSystem,
+} from '../src/domain/estimate'
+import {
   enqueue,
   getDataDir,
   getDefaultWorkspaceRuntime,
@@ -29,6 +34,7 @@ const SEED_PROJECTS: Project[] = [
     areaId: 'area-product',
     description: 'Human-Agent 协作工作台',
     overview: '',
+    estimateSystem: 'none',
     createdAt: '2026-01-01T00:00:00.000Z',
   },
 ]
@@ -60,11 +66,12 @@ function isProject(value: unknown): value is Project {
   )
 }
 
-/** 兼容旧 projects.json：缺失 overview 时补空字符串。 */
+/** 兼容旧 projects.json：缺失 overview 时补空字符串，缺失 estimateSystem 时默认 none。 */
 function normalizeProject(project: Project): Project {
   return {
     ...project,
     overview: typeof project.overview === 'string' ? project.overview : '',
+    estimateSystem: normalizeEstimateSystem(project.estimateSystem),
   }
 }
 
@@ -90,6 +97,7 @@ async function defaultOrgFile(): Promise<OrgFile> {
         areaId: null,
         description: '',
         overview: '',
+        estimateSystem: 'none',
         createdAt,
       },
     ],
@@ -142,12 +150,20 @@ export async function createProject(input: {
   name: string
   areaId?: string | null
   description?: string | null
+  estimateSystem?: string | null
 }): Promise<Project> {
   const name = input.name.trim()
   const description = (input.description ?? '').trim()
   if (name.length === 0) throw new Error('项目名称不能为空')
   if (name.length > 64) throw new Error('项目名称不能超过 64 个字符')
   if (description.length > 200) throw new Error('项目说明不能超过 200 个字符')
+  let estimateSystem: EstimateSystem = 'none'
+  if (input.estimateSystem !== undefined && input.estimateSystem !== null) {
+    if (!isValidEstimateSystem(input.estimateSystem)) {
+      throw new Error('Estimate 估算系统不合法（可用：none / points / categories / time）')
+    }
+    estimateSystem = input.estimateSystem
+  }
 
   return enqueue(async () => {
     const file = await readOrgFile()
@@ -162,6 +178,7 @@ export async function createProject(input: {
       areaId,
       description,
       overview: '',
+      estimateSystem,
       createdAt: new Date().toISOString(),
     }
     file.projects.push(project)
@@ -182,6 +199,29 @@ export async function updateProjectOverview(
     const current = file.projects.find((project) => project.id === projectId)
     if (!current) throw new Error('项目不存在或无权访问')
     const updated: Project = { ...current, overview }
+    file.projects = file.projects.map((project) => (project.id === projectId ? updated : project))
+    await writeOrgFile(file)
+    return updated
+  })
+}
+
+/** 更新项目级 Estimate 估算系统（none 关闭 / points / categories / time）。 */
+export async function updateProjectEstimateSystem(
+  projectId: string,
+  estimateSystemInput: string,
+): Promise<Project> {
+  if (!isValidEstimateSystem(estimateSystemInput)) {
+    throw new Error('Estimate 估算系统不合法（可用：none / points / categories / time）')
+  }
+  const estimateSystem: EstimateSystem = estimateSystemInput
+  return enqueue(async () => {
+    const file = await readOrgFile()
+    const current = file.projects.find((project) => project.id === projectId)
+    if (!current) throw new Error('项目不存在或无权访问')
+    const updated: Project = {
+      ...current,
+      estimateSystem: normalizeEstimateSystem(estimateSystem),
+    }
     file.projects = file.projects.map((project) => (project.id === projectId ? updated : project))
     await writeOrgFile(file)
     return updated

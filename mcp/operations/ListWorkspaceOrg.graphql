@@ -12,6 +12,8 @@ query ListWorkspaceOrg {
       name
       areaId
       description
+      overview
+      estimateSystem
       createdAt
     }
   }

@@ -20,8 +20,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useT } from '@/i18n'
 import { formatDueDate } from '@/domain/date'
+import { customFieldAppliesToType, formatCustomFieldValue } from '@/domain/customField'
 import { tagMeta } from '@/domain/tags'
 import { isOverdue, type Task, type TaskStatus } from '@/domain/task'
+import { useProjectFieldMeta } from '@/hooks/useProjectFieldMeta'
 import { PRIORITY_META } from '@/lib/taskMeta'
 import { copyToClipboard, taskMarkdownLink } from '@/lib/taskLink'
 import { cn } from '@/lib/utils'
@@ -65,6 +67,18 @@ export function KanbanCard({
   const overdue = isOverdue(task)
   const done = task.status === 'completed'
   const workspaceId = useAppSelector(selectWorkspaceId)
+  const { taskTypeById, customFields, userName } = useProjectFieldMeta(task.projectId)
+  const taskType = task.typeId ? taskTypeById.get(task.typeId) : undefined
+  const displayFields = customFields
+    .filter((field) => {
+      if (!customFieldAppliesToType(field, task.typeId)) return false
+      const value = task.customFields?.[field.id]
+      if (value === null || value === undefined) return false
+      if (typeof value === 'string' && value.trim().length === 0) return false
+      if (Array.isArray(value) && value.length === 0) return false
+      return true
+    })
+    .slice(0, 2)
 
   return (
     <TaskContextMenu task={task}>
@@ -195,6 +209,25 @@ export function KanbanCard({
                   {formatDueDate(task.dueDate, new Date(), lang)}
                 </span>
               )}
+              {taskType !== undefined && (
+                <span className="inline-flex max-w-full shrink-0 items-center truncate rounded bg-muted/60 px-1.5 py-px text-[10px]">
+                  {taskType.name}
+                </span>
+              )}
+              {task.estimate !== null && task.estimate.length > 0 && (
+                <span className="inline-flex shrink-0 items-center rounded bg-muted/60 px-1.5 py-px text-[10px] tabular-nums">
+                  {task.estimate}
+                </span>
+              )}
+              {displayFields.map((field) => (
+                <span
+                  key={field.id}
+                  title={`${field.name}: ${formatCustomFieldValue(field, task.customFields?.[field.id], userName)}`}
+                  className="inline-flex max-w-full shrink-0 items-center truncate rounded bg-primary/5 px-1.5 py-px text-[10px] text-primary"
+                >
+                  {field.name}: {formatCustomFieldValue(field, task.customFields?.[field.id], userName)}
+                </span>
+              ))}
               {task.tags.slice(0, 2).map((tag) => {
                 const meta = tagMeta(tag)
                 return (

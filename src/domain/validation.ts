@@ -48,6 +48,7 @@ export interface NormalizedTaskDraft {
   moduleIds: string[]
   typeId: string | null
   customFields: CustomFieldValues
+  estimate: string | null
   delegate: TaskDelegate | null
   dueDate: IsoDate | null
   tags: string[]
@@ -118,6 +119,10 @@ export function validateTaskDraft(
       ? draft.typeId.trim()
       : null
   const customFields = normalizeTaskCustomFields(draft.customFields)
+  const estimate =
+    typeof draft.estimate === 'string' && draft.estimate.trim().length > 0
+      ? draft.estimate.trim()
+      : null
   const delegate =
     draft.delegate !== undefined && draft.delegate !== null
       ? {
@@ -183,6 +188,7 @@ export function validateTaskDraft(
     moduleIds,
     typeId,
     customFields,
+    estimate,
     delegate,
     dueDate: bucket === 'pending' ? null : dueDate,
     tags,

@@ -13,6 +13,7 @@ mutation CreateTask($input: CreateTaskInput!) {
     moduleIds
     typeId
     customFields
+    estimate
     dueDate
     tags
     pinned

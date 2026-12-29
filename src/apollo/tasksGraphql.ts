@@ -17,6 +17,7 @@ const TASK_FIELDS = gql`
     moduleIds
     typeId
     customFields
+    estimate
     delegate {
       kind
       id

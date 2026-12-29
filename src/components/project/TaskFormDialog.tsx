@@ -11,6 +11,7 @@
  *   备忘录默认折叠，隐藏提交信息、评论、时间轴、Snapshot 等区块。
  */
 import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@apollo/client/react'
 import {
   CalendarDays,
   FileText,
@@ -27,6 +28,8 @@ import {
   Tags,
 } from 'lucide-react'
 import { TaskActivityPanel } from '@/components/activity/TaskActivityPanel'
+import { USERS_QUERY } from '@/apollo/authGraphql'
+import { CustomFieldInputs } from '@/components/CustomFieldInputs'
 import { QuickTagInput, SelectControl } from '@/components/project/TaskFormQuickControls'
 import { MarkdownEditor } from '@/components/MarkdownEditor'
 import { MarkdownView } from '@/components/MarkdownView'
@@ -37,6 +40,7 @@ import { Modal } from '@/components/ui/modal'
 import { addMemo, addSubmission } from '@/api/activity'
 import { fetchProposals } from '@/api/proposals'
 import { fetchProjectMilestones } from '@/api/milestones'
+import { fetchProjectCustomFields, fetchProjectTaskTypes } from '@/api/customFields'
 import { createTask, updateTask } from '@/api/tasks'
 import { useT } from '@/i18n'
 import { addDays, formatDueDate, todayIso } from '@/domain/date'
@@ -46,6 +50,14 @@ import {
 } from '@/domain/activity'
 import type { Proposal } from '@/domain/proposal'
 import type { Milestone } from '@/domain/milestone'
+import {
+  customFieldAppliesToType,
+  validateCustomFieldValues,
+  type CustomFieldValues,
+  type ProjectCustomField,
+  type TaskType,
+} from '@/domain/customField'
+import { validateEstimateValue } from '@/domain/estimate'
 import type { TaskTemplate } from '@/domain/taskTemplates'
 import type { Task, TaskBucket, TaskPriority, TaskStatus } from '@/domain/task'
 import { parseTags } from '@/domain/validation'
@@ -54,6 +66,12 @@ import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
 import { selectProjects, selectWorkspaceId } from '@/store/workspaceSelectors'
+
+function sortCustomFieldValues(values: CustomFieldValues): CustomFieldValues {
+  return Object.fromEntries(
+    Object.entries(values).sort(([a], [b]) => a.localeCompare(b)),
+  ) as CustomFieldValues
+}
 
 const STATUS_OPTIONS: TaskStatus[] = ['open', 'in_progress', 'review', 'completed']
 const PRIORITY_OPTIONS: TaskPriority[] = ['high', 'medium', 'low']
@@ -113,6 +131,14 @@ export function TaskFormDialog({
   const [milestoneId, setMilestoneId] = useState(task?.milestoneId ?? parentTask?.milestoneId ?? '')
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [taskTypes, setTaskTypes] = useState<TaskType[]>([])
+  const [customFieldDefs, setCustomFieldDefs] = useState<ProjectCustomField[]>([])
+  const [typeId, setTypeId] = useState(task?.typeId ?? parentTask?.typeId ?? '')
+  const [customFieldValues, setCustomFieldValues] = useState<CustomFieldValues>(
+    task?.customFields ?? parentTask?.customFields ?? {},
+  )
+  const [estimate, setEstimate] = useState(task?.estimate ?? parentTask?.estimate ?? '')
+  const previousProjectRef = useRef(projectId)
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? inheritedStatus)
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? parentTask?.priority ?? template?.defaultPriority ?? 'medium',
@@ -163,8 +189,52 @@ export function TaskFormDialog({
     }
   }, [projectId])
 
+  const { data: usersData } = useQuery<{
+    users: Array<{ id: string; username: string; name: string }>
+  }>(USERS_QUERY, { fetchPolicy: 'cache-first' })
+  const users = usersData?.users ?? []
+
+  useEffect(() => {
+    let alive = true
+    const projectChanged = previousProjectRef.current !== projectId
+    previousProjectRef.current = projectId
+    if (projectChanged) {
+      setCustomFieldValues({})
+      setEstimate('')
+    }
+    if (projectId === '') {
+      setTaskTypes([])
+      setCustomFieldDefs([])
+      setTypeId('')
+      return
+    }
+    void Promise.all([fetchProjectTaskTypes(projectId), fetchProjectCustomFields(projectId)])
+      .then(([types, fields]) => {
+        if (!alive) return
+        setTaskTypes(types)
+        setCustomFieldDefs(fields)
+        setTypeId((current) => {
+          if (types.some((type) => type.id === current)) return current
+          if (projectChanged || (!editing && current === '')) {
+            return types.find((type) => type.isDefault)?.id ?? ''
+          }
+          return current
+        })
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [editing, projectId])
+
+  const effectiveTypeId = typeId === '' ? null : typeId
+  const applicableCustomFields = customFieldDefs.filter((field) =>
+    customFieldAppliesToType(field, effectiveTypeId),
+  )
   const parsedTags = parseTags(tagsText)
   const project = projects.find((item) => item.id === projectId)
+  const estimateSystem = project?.estimateSystem ?? 'none'
+  const selectedTaskType = taskTypes.find((type) => type.id === typeId) ?? null
   const effectiveDueDate = bucket === 'pending' || dueDate === '' ? null : dueDate
   const today = todayIso()
   const weekEnd = addDays(today, (7 - new Date().getDay()) % 7)
@@ -181,8 +251,43 @@ export function TaskFormDialog({
     }
     setSaving(true)
     setError(null)
+    const knownFieldIds = new Set(customFieldDefs.map((field) => field.id))
+    const cleanedCustomFields: CustomFieldValues = {}
+    for (const [key, value] of Object.entries(customFieldValues)) {
+      if (!knownFieldIds.has(key)) continue
+      if (value === null || value === undefined) continue
+      if (typeof value === 'string' && value.trim().length === 0) continue
+      if (Array.isArray(value) && value.length === 0) continue
+      cleanedCustomFields[key] = value
+    }
+    const nextTypeId = effectiveTypeId
+    const nextEstimate = estimate.trim() === '' ? null : estimate.trim()
     try {
       if (editing && task !== undefined) {
+        const typeChanged = (task.typeId ?? null) !== nextTypeId
+        const customChanged =
+          JSON.stringify(sortCustomFieldValues(cleanedCustomFields)) !==
+          JSON.stringify(sortCustomFieldValues(task.customFields ?? {}))
+        const estimateChanged = (task.estimate ?? null) !== nextEstimate
+        if (typeChanged || customChanged) {
+          const validation = validateCustomFieldValues({
+            fields: customFieldDefs,
+            values: cleanedCustomFields,
+            typeId: nextTypeId,
+            memberIds: users.length > 0 ? users.map((user) => user.id) : undefined,
+          })
+          if (validation.errors.length > 0) {
+            setError(validation.errors[0])
+            return
+          }
+        }
+        if (estimateChanged) {
+          const validation = validateEstimateValue(estimateSystem, nextEstimate)
+          if (!validation.ok) {
+            setError(validation.error)
+            return
+          }
+        }
         const updated = await updateTask(task.id, {
           title: nextTitle,
           notes,
@@ -194,6 +299,9 @@ export function TaskFormDialog({
           bucket,
           dueDate: effectiveDueDate,
           tags: parsedTags,
+          ...(typeChanged ? { typeId: nextTypeId } : {}),
+          ...(customChanged ? { customFields: cleanedCustomFields } : {}),
+          ...(estimateChanged ? { estimate: nextEstimate } : {}),
         })
         dispatch(todoActions.taskSynced(updated))
         onSaved?.(updated)
@@ -201,6 +309,21 @@ export function TaskFormDialog({
         return
       }
 
+      const fieldValidation = validateCustomFieldValues({
+        fields: customFieldDefs,
+        values: cleanedCustomFields,
+        typeId: nextTypeId,
+        memberIds: users.length > 0 ? users.map((user) => user.id) : undefined,
+      })
+      if (fieldValidation.errors.length > 0) {
+        setError(fieldValidation.errors[0])
+        return
+      }
+      const estimateValidation = validateEstimateValue(estimateSystem, nextEstimate)
+      if (!estimateValidation.ok) {
+        setError(estimateValidation.error)
+        return
+      }
       const created = await createTask({
         title: nextTitle,
         notes,
@@ -212,6 +335,9 @@ export function TaskFormDialog({
         priority,
         dueDate: effectiveDueDate,
         tags: parsedTags,
+        typeId: nextTypeId,
+        customFields: cleanedCustomFields,
+        estimate: nextEstimate,
       })
       dispatch(todoActions.taskSynced(created))
 
@@ -254,6 +380,8 @@ export function TaskFormDialog({
         setTitle('')
         setNotes('')
         setTagsText('')
+        setCustomFieldValues({})
+        setEstimate('')
         setMemoTitle('')
         setMemoBody('')
         setMemoExpanded(false)
@@ -491,6 +619,47 @@ export function TaskFormDialog({
                   </SelectControl>
                 </label>
 
+                <label className="col-span-2 flex flex-col gap-1.5">
+                  <span className="text-[10.5px] font-medium text-muted-foreground">
+                    {tText('任务类型')}
+                  </span>
+                  <SelectControl
+                    value={typeId}
+                    onChange={setTypeId}
+                    ariaLabel={tText('任务类型')}
+                    leading={<Layers className="size-3.5 text-muted-foreground" />}
+                  >
+                    <option value="">{tText('无类型')}</option>
+                    {taskTypes.map((type) => (
+                      <option key={type.id} value={type.id}>
+                        {type.name}
+                        {type.isDefault ? ` · ${tText('默认')}` : ''}
+                      </option>
+                    ))}
+                  </SelectControl>
+                </label>
+
+                {estimateSystem !== 'none' && (
+                  <label className="col-span-2 flex flex-col gap-1.5">
+                    <span className="text-[10.5px] font-medium text-muted-foreground">
+                      {tText('估算')}
+                    </span>
+                    <Input
+                      value={estimate}
+                      onChange={(event) => setEstimate(event.target.value)}
+                      placeholder={
+                        estimateSystem === 'points'
+                          ? tText('点数，如 3')
+                          : estimateSystem === 'categories'
+                            ? tText('分类，如 M / L / XL')
+                            : tText('工时，如 2h / 30m')
+                      }
+                      aria-label={tText('估算')}
+                      className="h-9 text-[12px]"
+                    />
+                  </label>
+                )}
+
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[10.5px] font-medium text-muted-foreground">
                     {t('状态')}
@@ -614,6 +783,22 @@ export function TaskFormDialog({
                   </span>
                   <QuickTagInput tags={parsedTags} onChange={(next) => setTagsText(next.join(', '))} />
                 </div>
+
+                {applicableCustomFields.length > 0 && (
+                  <div className="col-span-2 flex flex-col gap-1.5">
+                    <span className="text-[10.5px] font-medium text-muted-foreground">
+                      {tText('自定义字段')}
+                    </span>
+                    <CustomFieldInputs
+                      fields={customFieldDefs}
+                      typeId={effectiveTypeId}
+                      values={customFieldValues}
+                      onChange={setCustomFieldValues}
+                      users={users}
+                      compact
+                    />
+                  </div>
+                )}
               </div>
             </section>
 
@@ -764,6 +949,41 @@ export function TaskFormDialog({
                 </select>
               </label>
               <label className="flex flex-col gap-1 text-[10.5px] text-muted-foreground">
+                {tText('任务类型')}
+                <select
+                  value={typeId}
+                  onChange={(event) => setTypeId(event.target.value)}
+                  className={selectClass}
+                  aria-label={tText('任务类型')}
+                >
+                  <option value="">{tText('无类型')}</option>
+                  {taskTypes.map((type) => (
+                    <option key={type.id} value={type.id}>
+                      {type.name}
+                      {type.isDefault ? ` · ${tText('默认')}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {estimateSystem !== 'none' && (
+                <label className="flex flex-col gap-1 text-[10.5px] text-muted-foreground">
+                  {tText('估算')}
+                  <Input
+                    value={estimate}
+                    onChange={(event) => setEstimate(event.target.value)}
+                    placeholder={
+                      estimateSystem === 'points'
+                        ? tText('点数，如 3')
+                        : estimateSystem === 'categories'
+                          ? tText('分类，如 M / L / XL')
+                          : tText('工时，如 2h / 30m')
+                    }
+                    aria-label={tText('估算')}
+                    className="h-8 text-[12px]"
+                  />
+                </label>
+              )}
+              <label className="flex flex-col gap-1 text-[10.5px] text-muted-foreground">
                 {t('状态')}
                 <select
                   value={status}
@@ -841,6 +1061,24 @@ export function TaskFormDialog({
               </label>
             </div>
           </section>
+
+          {applicableCustomFields.length > 0 && (
+            <section className="rounded-xl border border-border/70 bg-background/35 p-3">
+              <div className="mb-2">
+                <h3 className="text-[12.5px] font-semibold">{tText('自定义字段')}</h3>
+                <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                  {tText('带 * 的字段为项目必填项；保存时由服务端做最终校验。')}
+                </p>
+              </div>
+              <CustomFieldInputs
+                fields={customFieldDefs}
+                typeId={effectiveTypeId}
+                values={customFieldValues}
+                onChange={setCustomFieldValues}
+                users={users}
+              />
+            </section>
+          )}
 
           {/* 2. 任务描述 */}
           <section className="rounded-xl border border-border/70 bg-background/35 p-3">
@@ -948,6 +1186,18 @@ export function TaskFormDialog({
                 <span>{project?.name ?? t('无项目')}</span>
                 <span aria-hidden="true">·</span>
                 <span>{tText(PRIORITY_META[priority].label)}</span>
+                {selectedTaskType !== null && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{selectedTaskType.name}</span>
+                  </>
+                )}
+                {estimate.trim().length > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{tText('估算')} {estimate.trim()}</span>
+                  </>
+                )}
                 {effectiveDueDate !== null && (
                   <>
                     <span aria-hidden="true">·</span>

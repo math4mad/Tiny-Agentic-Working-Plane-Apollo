@@ -13,6 +13,7 @@ query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {
     moduleIds
     typeId
     customFields
+    estimate
     reviewStatus
     reviewedBy {
       kind
