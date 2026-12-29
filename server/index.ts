@@ -16,6 +16,7 @@ import { handleRemoteMcpRequest } from './remoteMcp'
 import { handleShareRequest } from './share'
 import { handleIntakeRequest } from './intake'
 import { handleDocumentShareRequest } from './documentShare'
+import { tickAuditForwarders } from './auditForward'
 import {
   incCounter,
   incGauge,
@@ -769,6 +770,43 @@ if (webhookRetryIntervalMs > 0) {
   webhookRetryTimer.unref?.()
 }
 
+const auditForwardIntervalMs = (() => {
+  const raw = process.env.WORKING_PLANE_AUDIT_FORWARD_INTERVAL_MS?.trim()
+  const parsed = raw ? Number.parseInt(raw, 10) : 30_000
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+})()
+let auditForwardTimer: NodeJS.Timeout | null = null
+if (auditForwardIntervalMs > 0) {
+  const runAuditForwardTick = async (): Promise<void> => {
+    const startedAt = performance.now()
+    try {
+      const workspaceRecords = await listAllWorkspaces()
+      for (const record of workspaceRecords) {
+        await runWithWorkspace(runtimeOf(record), async () => {
+          const result = await tickAuditForwarders()
+          if (result.attempted > 0) {
+            console.log(
+              `[audit-forward] workspace=${record.id} attempted=${result.attempted} succeeded=${result.succeeded} failed=${result.failed}`,
+            )
+          }
+        })
+      }
+    } catch (cause) {
+      incCounter('wp_background_tick_errors_total', { task: 'audit_forward' })
+      console.warn(
+        '[audit-forward] 扫描失败:',
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    } finally {
+      observeHistogram('wp_background_tick_ms', performance.now() - startedAt, {
+        task: 'audit_forward',
+      })
+    }
+  }
+  auditForwardTimer = setInterval(() => void runAuditForwardTick(), auditForwardIntervalMs)
+  auditForwardTimer.unref?.()
+}
+
 const metricsSampleIntervalMs = (() => {
   const raw = process.env.WORKING_PLANE_METRICS_INTERVAL_MS?.trim()
   const parsed = raw ? Number.parseInt(raw, 10) : 5_000
@@ -789,6 +827,7 @@ metricsSampleTimer.unref?.()
 let shuttingDown = false
 const shutdown = async (): Promise<void> => {
   if (metricsSampleTimer !== undefined) clearInterval(metricsSampleTimer)
+  if (auditForwardTimer !== null) clearInterval(auditForwardTimer)
   if (shuttingDown) return
   shuttingDown = true
   if (automationTimer !== null) clearInterval(automationTimer)

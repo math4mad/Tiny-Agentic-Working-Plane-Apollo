@@ -31,6 +31,14 @@ import { appendAuditEvent, auditActorFromUser, exportAuditEvents, listAuditEvent
 import { formatAuditCsv, formatAuditJson, redactAuditEvent } from '../../src/domain/auditLog'
 import { listSensitiveRules } from '../../src/domain/sensitiveScan'
 import {
+  createAuditForwarder,
+  deleteAuditForwarder,
+  listAuditForwardDeliveries,
+  listAuditForwarders,
+  updateAuditForwarder,
+} from '../auditForward'
+import { toAuditForwarderView } from '../../src/domain/auditForward'
+import {
   getSensitiveScanAllowlist,
   getSensitiveScanResult,
   runSensitiveScan,
@@ -2979,6 +2987,22 @@ export const resolvers = {
     ) => {
       await requireWorkspaceManager(context)
       return getSensitiveScanAllowlist()
+    },
+    auditForwarders: async (
+      _parent: unknown,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      return (await listAuditForwarders()).map(toAuditForwarderView)
+    },
+    auditForwardDeliveries: async (
+      _parent: unknown,
+      args: { forwarderId?: string | null; limit?: number | null },
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      return listAuditForwardDeliveries(args.forwarderId ?? null, args.limit ?? 50)
     },
     // —— 模型调用用量账本（Usage Ledger） ——
     usageSummary: async (
@@ -7956,6 +7980,82 @@ export const resolvers = {
         detail: `ruleIds=${allowlist.ruleIds.length}; valueHashes=${allowlist.valueHashes.length}`,
       })
       return allowlist
+    },
+    createAuditForwarder: async (
+      _parent: unknown,
+      args: {
+        input: { name: string; url: string; eventPrefixes?: string[] | null; enabled?: boolean | null }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      let created
+      try {
+        created = await createAuditForwarder(args.input, account.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'audit_forwarder.created',
+        targetType: 'audit_forwarder',
+        targetId: created.forwarder.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${created.forwarder.name}; url=${created.forwarder.url}; prefixes=${created.forwarder.eventPrefixes.join(',')}`,
+      })
+      return { forwarder: toAuditForwarderView(created.forwarder), secret: created.secret }
+    },
+    updateAuditForwarder: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          name?: string | null
+          url?: string | null
+          eventPrefixes?: string[] | null
+          enabled?: boolean | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const { id, ...patch } = args.input
+      let forwarder
+      try {
+        forwarder = await updateAuditForwarder(id, patch)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'audit_forwarder.updated',
+        targetType: 'audit_forwarder',
+        targetId: forwarder.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${forwarder.name}; enabled=${forwarder.enabled}; prefixes=${forwarder.eventPrefixes.join(',')}`,
+      })
+      return toAuditForwarderView(forwarder)
+    },
+    deleteAuditForwarder: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let deleted
+      try {
+        deleted = await deleteAuditForwarder(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'audit_forwarder.deleted',
+        targetType: 'audit_forwarder',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
     },
     createMcpConnector: async (
       _parent: unknown,

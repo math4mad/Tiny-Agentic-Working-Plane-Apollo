@@ -1625,6 +1625,54 @@ export const typeDefs = /* GraphQL */ `
     valueHashes: [String!]
   }
 
+  type AuditForwarder {
+    id: ID!
+    name: String!
+    url: String!
+    enabled: Boolean!
+    eventPrefixes: [String!]!
+    createdAt: String!
+    createdBy: ID!
+    updatedAt: String!
+    lastEventId: ID
+    lastEventAt: String
+    consecutiveFailures: Int!
+    nextAttemptAt: String
+    deadLetter: Boolean!
+  }
+
+  type AuditForwarderSecretPayload {
+    forwarder: AuditForwarder!
+    """转发签名 secret（仅创建时返回一次，之后不可查询）。"""
+    secret: String!
+  }
+
+  type AuditForwardDelivery {
+    id: ID!
+    forwarderId: ID!
+    at: String!
+    status: String!
+    eventCount: Int!
+    statusCode: Int
+    error: String
+    lastEventId: ID
+  }
+
+  input CreateAuditForwarderInput {
+    name: String!
+    url: String!
+    eventPrefixes: [String!]
+    enabled: Boolean
+  }
+
+  input UpdateAuditForwarderInput {
+    id: ID!
+    name: String
+    url: String
+    eventPrefixes: [String!]
+    enabled: Boolean
+  }
+
   type InstanceAuditLog {
     events: [AuditEvent!]!
     total: Int!
@@ -3672,6 +3720,10 @@ export const typeDefs = /* GraphQL */ `
     sensitiveScanRules: [SensitiveScanRule!]!
     """敏感数据扫描 allowlist（规则 id / 值哈希）。"""
     sensitiveScanAllowlist: SensitiveScanAllowlist!
+    """审计日志外部转发配置列表（仅 Human 工作区所有者 / 管理员；secret 不回显）。"""
+    auditForwarders: [AuditForwarder!]!
+    """审计日志外部转发投递日志（新 → 旧；仅 Human 工作区所有者 / 管理员）。"""
+    auditForwardDeliveries(forwarderId: ID, limit: Int): [AuditForwardDelivery!]!
     """模型调用用量汇总与分维度统计（需 TASKS_READ；遵守工作区与 private 任务可见性）。"""
     usageSummary(filter: UsageFilterInput): UsageSummary!
     """按指定维度聚合模型调用用量（需 TASKS_READ）。"""
@@ -4075,6 +4127,12 @@ export const typeDefs = /* GraphQL */ `
     scanSensitiveData(maxFindings: Int): SensitiveScanResult!
     """更新敏感数据扫描 allowlist（规则 id / 值哈希忽略；仅 Human 工作区所有者 / 管理员）。"""
     updateSensitiveScanAllowlist(input: SensitiveScanAllowlistInput!): SensitiveScanAllowlist!
+    """创建审计日志外部转发配置（仅 Human 工作区所有者 / 管理员；secret 仅本次返回）。"""
+    createAuditForwarder(input: CreateAuditForwarderInput!): AuditForwarderSecretPayload!
+    """更新审计日志外部转发配置（仅 Human 工作区所有者 / 管理员；重置失败退避）。"""
+    updateAuditForwarder(input: UpdateAuditForwarderInput!): AuditForwarder!
+    """删除审计日志外部转发配置（仅 Human 工作区所有者 / 管理员）。"""
+    deleteAuditForwarder(id: ID!): Boolean!
     """创建外部 MCP connector（仅工作区所有者 / 管理员）。"""
     createMcpConnector(input: CreateMcpConnectorInput!): McpConnector!
     """更新外部 MCP connector（仅工作区所有者 / 管理员；支持 expectedVersion）。"""
