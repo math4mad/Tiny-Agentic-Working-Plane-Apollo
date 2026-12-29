@@ -288,6 +288,10 @@ export interface NotifyTaskEventInput {
   actorName: string
   /** 触发动作的 Human userId（不通知自己）；Agent 可不传。 */
   excludeUserId?: string | null
+  /** 额外排除的接收者 id 列表（例如已在 @提及通知中提醒的用户）。 */
+  excludeUserIds?: string[] | null
+  /** 显式指定接收者 id 列表（如评论 @提及，可包含 Agent id）；提供时不再套用自动参与者规则。 */
+  recipientUserIds?: string[] | null
   activityId?: string | null
   runId?: string | null
   dedupeKey?: string | null
@@ -319,29 +323,43 @@ export async function notifyTaskEvent(input: NotifyTaskEventInput): Promise<Noti
       }
     }
   }
-  const autoIds = new Set<string>()
-  for (const raw of [task.reporterId, task.assigneeId, task.claimedBy, ...task.visibleUserIds]) {
-    if (typeof raw === 'string' && raw.length > 0 && memberIds.has(raw)) autoIds.add(raw)
-  }
-  for (const id of userNameMatches) autoIds.add(id)
-
-  const subscriberIds = new Set(
-    allSubscriptions
-      .filter((subscription) => subscription.taskId === task.id && memberIds.has(subscription.userId))
-      .map((subscription) => subscription.userId),
-  )
-  const recipients = new Set<string>(autoIds)
-  if (task.visibility !== 'private') {
-    for (const id of subscriberIds) recipients.add(id)
+  const hasExplicitRecipients = Array.isArray(input.recipientUserIds)
+  const recipients = new Set<string>()
+  if (hasExplicitRecipients) {
+    for (const raw of input.recipientUserIds ?? []) {
+      if (typeof raw === 'string' && raw.trim().length > 0) recipients.add(raw.trim())
+    }
   } else {
-    for (const id of subscriberIds) if (autoIds.has(id)) recipients.add(id)
+    const autoIds = new Set<string>()
+    for (const raw of [task.reporterId, task.assigneeId, task.claimedBy, ...task.visibleUserIds]) {
+      if (typeof raw === 'string' && raw.length > 0 && memberIds.has(raw)) autoIds.add(raw)
+    }
+    for (const id of userNameMatches) autoIds.add(id)
+
+    const subscriberIds = new Set(
+      allSubscriptions
+        .filter((subscription) => subscription.taskId === task.id && memberIds.has(subscription.userId))
+        .map((subscription) => subscription.userId),
+    )
+    for (const id of autoIds) recipients.add(id)
+    if (task.visibility !== 'private') {
+      for (const id of subscriberIds) recipients.add(id)
+    } else {
+      for (const id of subscriberIds) if (autoIds.has(id)) recipients.add(id)
+    }
   }
   if (input.excludeUserId !== undefined && input.excludeUserId !== null) {
     recipients.delete(input.excludeUserId)
   }
+  if (Array.isArray(input.excludeUserIds)) {
+    for (const id of input.excludeUserIds) {
+      if (typeof id === 'string') recipients.delete(id)
+    }
+  }
   // 待评审提醒需要有 Human 接收：Agent 创建的任务通常没有 reporter / assignee / Human 认领人，
   // 若按参与者规则没有找到任何接收人，则回退通知工作区所有者 / 管理员（仅 workspace 可见任务）。
   if (
+    !hasExplicitRecipients &&
     recipients.size === 0 &&
     input.kind === 'task_review_requested' &&
     task.visibility !== 'private'
@@ -354,6 +372,11 @@ export async function notifyTaskEvent(input: NotifyTaskEventInput): Promise<Noti
     }
     if (input.excludeUserId !== undefined && input.excludeUserId !== null) {
       recipients.delete(input.excludeUserId)
+    }
+    if (Array.isArray(input.excludeUserIds)) {
+      for (const id of input.excludeUserIds) {
+        if (typeof id === 'string') recipients.delete(id)
+      }
     }
   }
   if (recipients.size === 0) return []

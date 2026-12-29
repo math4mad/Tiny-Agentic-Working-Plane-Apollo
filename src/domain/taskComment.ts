@@ -34,6 +34,12 @@ export interface TaskComment {
   deletedAt: string | null
 }
 
+export interface TaskCommentPage {
+  comments: TaskComment[]
+  totalCount: number
+  nextCursor: string | null
+}
+
 export interface TaskCommentDraft {
   taskId: string
   parentCommentId?: string | null
@@ -60,6 +66,26 @@ export function normalizeTaskCommentBody(value: unknown): string {
     throw new Error(`评论正文不能超过 ${MAX_TASK_COMMENT_BODY_LENGTH} 个字符`)
   }
   return body
+}
+
+/**
+ * 从评论正文中提取 `@token` 提及（支持字母 / 数字 / 下划线 / 中文 / . -）。
+ * 邮箱（前面紧跟字母数字）不会匹配；末尾的 `.` / `-` 会被去除。
+ */
+export function extractTaskCommentMentionTokens(body: string): string[] {
+  if (typeof body !== 'string' || body.length === 0) return []
+  const tokens: string[] = []
+  const seen = new Set<string>()
+  const pattern = /(^|[^\p{L}\p{N}_])@([\p{L}\p{N}][\p{L}\p{N}_.-]*)/gu
+  for (const match of body.matchAll(pattern)) {
+    const token = match[2].replace(/[.-]+$/g, '')
+    if (token.length === 0) continue
+    const key = token.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    tokens.push(token)
+  }
+  return tokens
 }
 
 /** 归一化结构化提及列表：去 @ 前缀、去空、去重、限长、限制数量。 */

@@ -358,7 +358,7 @@ describe('TaskComment GraphQL permissions, scopes and audit', () => {
 
     // Workspace owner (Alice) can edit/delete someone else's comment.
     const ownerEdit = await runGql(updateMutation, alice, {
-      input: { id: commentId, body: 'owner edit', expectedVersion: 2 },
+      input: { id: commentId, body: 'owner edit @alice', expectedVersion: 2 },
     })
     expect(ownerEdit.errors).toBeUndefined()
     expect(ownerEdit.data?.updateTaskComment.version).toBe(3)
@@ -368,8 +368,8 @@ describe('TaskComment GraphQL permissions, scopes and audit', () => {
     expect(listed.data?.taskComments.totalCount).toBe(1)
     expect(listed.data?.taskComments.comments[0]).toMatchObject({
       id: commentId,
-      body: 'owner edit',
-      mentions: ['alice'],
+      body: 'owner edit @alice',
+      mentions: ['u1'],
       version: 3,
     })
 

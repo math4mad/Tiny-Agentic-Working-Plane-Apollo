@@ -26,7 +26,7 @@ import { useT } from '@/i18n'
 import type { Notification } from '@/domain/inbox'
 import { cn } from '@/lib/utils'
 
-type InboxTab = 'all' | 'unread' | 'priority'
+type InboxTab = 'all' | 'unread' | 'priority' | 'mentions'
 
 const KIND_LABELS: Record<Notification['kind'], string> = {
   task_assigned: '任务分配',
@@ -35,6 +35,8 @@ const KIND_LABELS: Record<Notification['kind'], string> = {
   task_review_requested: '待评审',
   task_completed: '已完成',
   activity_created: '新协作记录',
+  comment_created: '新评论',
+  comment_mention: '@提及',
   agent_run_waiting: 'Agent 等待处理',
   agent_run_completed: 'Agent 完成',
   agent_run_failed: 'Agent 失败',
@@ -70,7 +72,9 @@ export function NotificationsPage() {
           ? { unreadOnly: true }
           : tab === 'priority'
             ? { priority: 'high' as const }
-            : {}
+            : tab === 'mentions'
+              ? { mentionsOnly: true }
+              : {}
       setNotifications(await fetchInbox(filter))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tText('加载通知失败'))
@@ -213,6 +217,7 @@ export function NotificationsPage() {
           {(
             [
               ['all', '全部'],
+              ['mentions', '提及我的'],
               ['unread', '未读'],
               ['priority', '高优先级'],
             ] as Array<[InboxTab, string]>

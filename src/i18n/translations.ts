@@ -1864,6 +1864,31 @@ export const en = {
   '知识检索': 'Knowledge Search',
   'RAG（LightRAG）：同步工作区共享知识，语义检索并溯源引用': 'RAG (LightRAG): sync shared workspace knowledge, semantic search with citation traceability',
   '任务卡': 'Task card',
+  // —— 任务讨论（Plane P0-1b） ——
+  '请输入评论内容': 'Please enter a comment',
+  '发表评论失败': 'Failed to post comment',
+  '支持 Markdown 与 @提及成员 / Agent': 'Supports Markdown and @mentions of members / agents',
+  '加载讨论失败': 'Failed to load discussion',
+  '加载更多讨论失败': 'Failed to load more comments',
+  '确定删除这条评论？删除后正文会清空且不可恢复。':
+    'Delete this comment? Its body will be cleared and cannot be recovered.',
+  '删除评论失败': 'Failed to delete comment',
+  '编辑评论': 'Edit comment',
+  '回复评论': 'Reply to comment',
+  '编辑评论…': 'Edit comment…',
+  '回复': 'Reply',
+  '回复 {{name}}…': 'Reply to {{name}}…',
+  '讨论': 'Discussion',
+  '发表评论': 'Post comment',
+  '写下讨论，使用 @ 提及成员或 Agent…': 'Write a comment; use @ to mention members or agents…',
+  '正在加载讨论…': 'Loading discussion…',
+  '还没有讨论；发表第一条评论，@ 同事或 Agent 会通知对方。':
+    'No discussion yet; post the first comment. Mentioning a teammate or agent sends them a notification.',
+  '正在加载…': 'Loading…',
+  '加载更多评论': 'Load more comments',
+  '提及我的': 'Mentions',
+  '新评论': 'New comment',
+  '@提及': '@Mention',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

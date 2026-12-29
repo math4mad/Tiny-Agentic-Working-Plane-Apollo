@@ -126,8 +126,43 @@ function parseBlocks(source: string): Block[] {
 /** 行内语法：粗体、斜体、行内代码、图片、链接。 */
 const INLINE = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\))/g
 
-/** 渲染一行里的行内元素。 */
-function renderInline(text: string, keyPrefix: string): ReactNode[] {
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** 把纯文本里的 @提及 高亮为品牌色。 */
+function highlightMentionsInText(
+  text: string,
+  keyPrefix: string,
+  mentions: readonly string[],
+): ReactNode {
+  const terms = mentions
+    .map((mention) => mention.trim())
+    .filter((mention) => mention.length > 0)
+    .sort((a, b) => b.length - a.length)
+  if (terms.length === 0 || !text.includes('@')) return text
+  const pattern = new RegExp(
+    `(@(?:${terms.map(escapeRegExp).join('|')}))(?![\\p{L}\\p{N}_-])`,
+    'giu',
+  )
+  const parts = text.split(pattern)
+  if (parts.length <= 1) return text
+  return parts.map((part, index) =>
+    index % 2 === 1 ? (
+      <span
+        key={`${keyPrefix}-mention-${index}`}
+        className="rounded bg-primary/10 px-0.5 font-medium text-primary"
+      >
+        {part}
+      </span>
+    ) : (
+      <Fragment key={`${keyPrefix}-text-${index}`}>{part}</Fragment>
+    ),
+  )
+}
+
+/** 渲染一行里的行内元素；mentions 为需要高亮的 @名称（不含 @ 前缀）。 */
+function renderInline(text: string, keyPrefix: string, mentions: readonly string[] = []): ReactNode[] {
   return text.split(INLINE).map((part, index) => {
     const key = `${keyPrefix}-${index}`
     if (part === '') return null
@@ -173,7 +208,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
         </a>
       )
     }
-    return <Fragment key={key}>{part}</Fragment>
+    return <Fragment key={key}>{highlightMentionsInText(part, key, mentions)}</Fragment>
   })
 }
 
@@ -181,10 +216,16 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
 export interface MarkdownViewProps {
   markdown: string
   className?: string
+  /** 需要高亮的 @名称列表（不含 @ 前缀，例如 username / Agent name）。 */
+  highlightMentions?: readonly string[]
 }
 
 /** 渲染 Markdown；空内容显示占位提示。 */
-export function MarkdownView({ markdown, className }: MarkdownViewProps) {
+export function MarkdownView({
+  markdown,
+  className,
+  highlightMentions = [],
+}: MarkdownViewProps) {
   const { t } = useT()
   const blocks = useMemo(() => parseBlocks(markdown), [markdown])
 
@@ -208,14 +249,14 @@ export function MarkdownView({ markdown, className }: MarkdownViewProps) {
                   : 'text-[13.5px]'
             return (
               <p key={key} className={cn('font-semibold', size)}>
-                {renderInline(block.text, key)}
+                {renderInline(block.text, key, highlightMentions)}
               </p>
             )
           }
           case 'paragraph':
             return (
               <p key={key} className="whitespace-pre-wrap">
-                {renderInline(block.text, key)}
+                {renderInline(block.text, key, highlightMentions)}
               </p>
             )
           case 'quote':
@@ -225,7 +266,7 @@ export function MarkdownView({ markdown, className }: MarkdownViewProps) {
                 className="border-l-2 border-border pl-2.5 text-muted-foreground"
               >
                 {block.lines.map((line, lineIndex) => (
-                  <p key={`${key}-${lineIndex}`}>{renderInline(line, `${key}-${lineIndex}`)}</p>
+                  <p key={`${key}-${lineIndex}`}>{renderInline(line, `${key}-${lineIndex}`, highlightMentions)}</p>
                 ))}
               </blockquote>
             )
@@ -237,7 +278,7 @@ export function MarkdownView({ markdown, className }: MarkdownViewProps) {
                 className={cn('flex flex-col gap-0.5 pl-4', block.ordered ? 'list-decimal' : 'list-disc')}
               >
                 {block.items.map((item, itemIndex) => (
-                  <li key={`${key}-${itemIndex}`}>{renderInline(item, `${key}-${itemIndex}`)}</li>
+                  <li key={`${key}-${itemIndex}`}>{renderInline(item, `${key}-${itemIndex}`, highlightMentions)}</li>
                 ))}
               </ListTag>
             )
@@ -253,7 +294,7 @@ export function MarkdownView({ markdown, className }: MarkdownViewProps) {
                           key={`${key}-h-${cellIndex}`}
                           className="border-b border-border/80 px-2 py-1 text-left font-medium text-muted-foreground"
                         >
-                          {renderInline(cell, `${key}-h-${cellIndex}`)}
+                          {renderInline(cell, `${key}-h-${cellIndex}`, highlightMentions)}
                         </th>
                       ))}
                     </tr>
@@ -266,7 +307,7 @@ export function MarkdownView({ markdown, className }: MarkdownViewProps) {
                             key={`${key}-r-${rowIndex}-${cellIndex}`}
                             className="px-2 py-1 align-top"
                           >
-                            {renderInline(cell, `${key}-r-${rowIndex}-${cellIndex}`)}
+                            {renderInline(cell, `${key}-r-${rowIndex}-${cellIndex}`, highlightMentions)}
                           </td>
                         ))}
                       </tr>

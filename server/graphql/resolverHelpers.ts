@@ -4,6 +4,7 @@
 import { GraphQLError } from 'graphql'
 import type { TaskActivity } from '../../src/domain/activity'
 import type { Task, TaskPatch } from '../../src/domain/task'
+import type { TaskComment } from '../../src/domain/taskComment'
 import type { WorkspaceOrganization } from '../../src/domain/workspace'
 import type { TaskListQuery } from '../../src/shared/taskApi'
 import type { AgentScope } from '../agents'
@@ -59,8 +60,21 @@ export interface WorkspaceOrgChangePayload {
   org: WorkspaceOrganization
 }
 
+export type TaskCommentChangeType = 'CREATED' | 'UPDATED' | 'DELETED'
+
+export interface TaskCommentChangePayload {
+  workspaceId: string
+  type: TaskCommentChangeType
+  taskId: string
+  comment: TaskComment
+  /** 内部过滤用：任务快照（不暴露到 GraphQL schema）。 */
+  task: Task | null
+  at: string
+}
+
 export const TASK_CHANGED = 'TASK_CHANGED'
 export const ACTIVITY_CHANGED = 'ACTIVITY_CHANGED'
+export const TASK_COMMENT_CHANGED = 'TASK_COMMENT_CHANGED'
 export const WORKSPACE_ORG_CHANGED = 'WORKSPACE_ORG_CHANGED'
 
 /** 受保护字段必须已登录（Human）；否则返回 GraphQL UNAUTHENTICATED 错误。 */
@@ -240,6 +254,24 @@ export async function publishActivityChange(type: ActivityChangeType, taskId: st
     task,
     activity,
   } satisfies ActivityChangePayload)
+}
+
+/** 发布任务评论变更事件（附任务快照，供订阅端做工作区与可见性过滤）。 */
+export async function publishTaskCommentChange(
+  type: TaskCommentChangeType,
+  taskId: string,
+  comment: TaskComment,
+): Promise<void> {
+  const { workspaceId } = await workspaceInfo()
+  const task = await getTask(taskId)
+  publish(TASK_COMMENT_CHANGED, {
+    workspaceId,
+    type,
+    taskId,
+    comment,
+    task,
+    at: new Date().toISOString(),
+  } satisfies TaskCommentChangePayload)
 }
 
 /** 把 GraphQL 入参转成领域查询条件。 */

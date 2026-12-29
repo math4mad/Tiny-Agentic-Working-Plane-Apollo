@@ -11,6 +11,7 @@ import { EntityLinksPanel } from '@/components/links/EntityLinksPanel'
 import { MemoDialog } from '@/components/activity/MemoDialog'
 import { ReviewDialog } from '@/components/activity/ReviewDialog'
 import { SubmissionDialog } from '@/components/activity/SubmissionDialog'
+import { TaskCommentsPanel } from '@/components/activity/TaskCommentsPanel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
@@ -112,6 +113,9 @@ export function TaskActivityPanel({ task, workspaceId }: TaskActivityPanelProps)
 
   return (
     <div className="mt-4 flex flex-col gap-4">
+      {/* 讨论（任务级评论线程） */}
+      <TaskCommentsPanel task={task} />
+
       {/* 备忘录 */}
       <section>
         <SectionHeader

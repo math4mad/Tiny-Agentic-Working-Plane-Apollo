@@ -106,10 +106,12 @@ import {
 import {
   ACTIVITY_CHANGED,
   TASK_CHANGED,
+  TASK_COMMENT_CHANGED,
   WORKSPACE_ORG_CHANGED,
   isInstanceAdminRole,
   publishActivityChange,
   publishTaskChange,
+  publishTaskCommentChange,
   publishWorkspaceOrgChange,
   requireAccount,
   requireHttp,
@@ -126,6 +128,7 @@ import {
   type ActivityChangePayload,
   type TasksArgs,
   type TaskChangePayload,
+  type TaskCommentChangePayload,
   type UpdateTaskInput,
   type WorkspaceOrgChangePayload,
 } from './resolverHelpers'
@@ -272,7 +275,7 @@ import {
 } from '../agent/runs'
 import { instanceEnvApprovedTools } from '../agent/approval'
 import { emitAgentSessionWebhook } from '../agent/sessionWebhook'
-import type { NotificationPriority } from '../../src/domain/inbox'
+import type { NotificationKind, NotificationPriority } from '../../src/domain/inbox'
 import {
   INBOX_CHANGED,
   listInboxNotifications,
@@ -327,6 +330,7 @@ import {
   listTaskComments,
   updateTaskComment,
 } from '../taskComments'
+import { resolveTaskCommentMentions } from '../taskCommentMentions'
 import {
   acceptTriageTask,
   createTriageRule,
@@ -404,6 +408,27 @@ function auditActorFromContext(context: GraphQLContext) {
     return { id: context.agent.id, name: context.agent.name, kind: 'agent' as const }
   }
   return { id: null, name: context.actor.name || 'anonymous', kind: context.actor.kind }
+}
+
+/** 自动订阅任务参与者（创建者 / 负责人 / 评论者等 Human 成员）；失败不影响主流程。 */
+async function autoSubscribeTaskParticipantsSafe(
+  workspaceId: string,
+  task: Task,
+  extraUserIds: Array<string | null | undefined> = [],
+): Promise<void> {
+  try {
+    const memberIds = new Set(await getWorkspaceMemberIds(workspaceId))
+    const candidates = new Set<string>()
+    for (const id of [task.reporterId, task.assigneeId, ...extraUserIds]) {
+      if (typeof id === 'string' && id.length > 0 && memberIds.has(id)) candidates.add(id)
+    }
+    for (const id of candidates) await subscribeTask(id, task.id)
+  } catch (cause) {
+    console.warn(
+      '[inbox] 自动订阅任务参与者失败（不影响主流程）:',
+      cause instanceof Error ? cause.message : String(cause),
+    )
+  }
 }
 
 /** 任务评论编辑/删除权限：评论作者本人，或 Human 工作区所有者 / 管理员。 */
@@ -1932,6 +1957,8 @@ export const resolvers = {
           unreadOnly?: boolean | null
           priority?: NotificationPriority | null
           includeSnoozed?: boolean | null
+          mentionsOnly?: boolean | null
+          kind?: NotificationKind | null
         } | null
       },
       context: GraphQLContext,
@@ -2690,6 +2717,7 @@ export const resolvers = {
           delegate: task.delegate,
         })
       }
+      await autoSubscribeTaskParticipantsSafe(context.workspaceId, task)
       if (task.assigneeId !== null) {
         await notifyTaskEventSafe({
           task,
@@ -2803,6 +2831,7 @@ export const resolvers = {
         })
       }
       if (task.assigneeId !== null && task.assigneeId !== previous.assigneeId) {
+        await autoSubscribeTaskParticipantsSafe(context.workspaceId, task)
         await notifyTaskEventSafe({
           task,
           kind: 'task_assigned',
@@ -3134,25 +3163,66 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
-      await requireVisibleTask(args.input.taskId, context)
+      const task = await requireVisibleTask(args.input.taskId, context)
+      const resolvedMentions = await resolveTaskCommentMentions({
+        task,
+        body: args.input.body,
+        mentions: args.input.mentions ?? null,
+        workspaceId: context.workspaceId,
+      })
       let comment
       try {
-        comment = await createTaskComment(args.input, {
-          id: principal.id,
-          kind: principal.kind,
-          name: context.actor.name || principal.id,
-        })
+        comment = await createTaskComment(
+          { ...args.input, mentions: resolvedMentions.mentions },
+          {
+            id: principal.id,
+            kind: principal.kind,
+            name: context.actor.name || principal.id,
+          },
+        )
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+      await autoSubscribeTaskParticipantsSafe(
+        context.workspaceId,
+        task,
+        principal.kind === 'human' ? [principal.id] : [],
+      )
+      const mentionRecipientIds = resolvedMentions.recipients.map((recipient) => recipient.id)
+      if (mentionRecipientIds.length > 0) {
+        await notifyTaskEventSafe({
+          task,
+          kind: 'comment_mention',
+          priority: 'high',
+          title: `在评论中提及了你：${task.title}`,
+          summary: comment.body,
+          actorKind: context.actor.kind,
+          actorName: context.actor.name,
+          excludeUserId: principal.kind === 'human' ? principal.id : null,
+          recipientUserIds: mentionRecipientIds,
+          dedupeKey: `task_comment:mention:${comment.id}`,
+        })
+      }
+      await notifyTaskEventSafe({
+        task,
+        kind: 'comment_created',
+        title: `新评论：${task.title}`,
+        summary: comment.body,
+        actorKind: context.actor.kind,
+        actorName: context.actor.name,
+        excludeUserId: principal.kind === 'human' ? principal.id : null,
+        excludeUserIds: mentionRecipientIds,
+        dedupeKey: `task_comment:subscriber:${comment.id}`,
+      })
       await appendAuditEvent({
         actor: auditActorForPrincipal(context, principal),
         action: 'task_comment.created',
         targetType: 'task_comment',
         targetId: comment.id,
         workspaceId: context.workspaceId,
-        detail: `taskId=${comment.taskId}; parent=${comment.parentCommentId ?? '-'}`,
+        detail: `taskId=${comment.taskId}; parent=${comment.parentCommentId ?? '-'}; mentions=${resolvedMentions.mentions.join(',') || '-'}`,
       })
+      await publishTaskCommentChange('CREATED', task.id, comment)
       return comment
     },
     updateTaskComment: async (
@@ -3174,20 +3244,23 @@ export const resolvers = {
           extensions: { code: 'BAD_USER_INPUT' },
         })
       }
-      await requireVisibleTask(existing.taskId, context)
+      const task = await requireVisibleTask(existing.taskId, context)
       if (!(await canManageTaskComment(context, principal, existing))) {
         throw new GraphQLError('只有评论作者或工作区管理员可以编辑该评论', {
           extensions: { code: 'FORBIDDEN' },
         })
       }
+      const resolvedMentions = await resolveTaskCommentMentions({
+        task,
+        body: args.input.body,
+        mentions: args.input.mentions ?? null,
+        workspaceId: context.workspaceId,
+      })
       let comment
       try {
         comment = await updateTaskComment(args.input.id, {
           body: args.input.body,
-          mentions:
-            args.input.mentions === undefined || args.input.mentions === null
-              ? undefined
-              : args.input.mentions,
+          mentions: resolvedMentions.mentions,
           expectedVersion: args.input.expectedVersion ?? null,
         })
       } catch (cause) {
@@ -3199,8 +3272,9 @@ export const resolvers = {
         targetType: 'task_comment',
         targetId: comment.id,
         workspaceId: context.workspaceId,
-        detail: `taskId=${comment.taskId}; version=${comment.version}`,
+        detail: `taskId=${comment.taskId}; version=${comment.version}; mentions=${resolvedMentions.mentions.join(',') || '-'}`,
       })
+      await publishTaskCommentChange('UPDATED', task.id, comment)
       return comment
     },
     deleteTaskComment: async (
@@ -3215,7 +3289,7 @@ export const resolvers = {
           extensions: { code: 'BAD_USER_INPUT' },
         })
       }
-      await requireVisibleTask(existing.taskId, context)
+      const task = await requireVisibleTask(existing.taskId, context)
       if (!(await canManageTaskComment(context, principal, existing))) {
         throw new GraphQLError('只有评论作者或工作区管理员可以删除该评论', {
           extensions: { code: 'FORBIDDEN' },
@@ -3237,6 +3311,13 @@ export const resolvers = {
         workspaceId: context.workspaceId,
         detail: `taskId=${existing.taskId}`,
       })
+      const deletedComment = (await getTaskComment(args.id)) ?? {
+        ...existing,
+        body: '',
+        mentions: [],
+        deletedAt: new Date().toISOString(),
+      }
+      await publishTaskCommentChange('DELETED', task.id, deletedComment)
       return deleted
     },
     deleteActivity: async (
@@ -5559,6 +5640,31 @@ export const resolvers = {
         )
       },
       resolve: (payload: ActivityChangePayload) => payload,
+    },
+    taskCommentChanged: {
+      subscribe: (
+        _parent: unknown,
+        args: { taskId?: string | null },
+        context: GraphQLContext,
+      ) => {
+        requirePrincipal(context, 'ACTIVITY_READ')
+        const source = subscribe<TaskCommentChangePayload>(TASK_COMMENT_CHANGED)
+        const taskId = args.taskId ?? null
+        return filterAsyncIterable(
+          source,
+          (payload) =>
+            payload.workspaceId === context.workspaceId &&
+            payload.task !== null &&
+            canViewTask(payload.task, context) &&
+            (taskId === null || payload.taskId === taskId),
+        )
+      },
+      resolve: (payload: TaskCommentChangePayload) => ({
+        type: payload.type,
+        taskId: payload.taskId,
+        comment: payload.comment,
+        at: payload.at,
+      }),
     },
     workspaceOrgChanged: {
       subscribe: (_parent: unknown, _args: unknown, context: GraphQLContext) => {

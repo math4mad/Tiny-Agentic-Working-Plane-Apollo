@@ -12,6 +12,8 @@ export const NOTIFICATION_KINDS = [
   'task_review_requested',
   'task_completed',
   'activity_created',
+  'comment_created',
+  'comment_mention',
   'agent_run_waiting',
   'agent_run_completed',
   'agent_run_failed',
@@ -51,6 +53,10 @@ export interface InboxFilter {
   unreadOnly?: boolean | null
   priority?: NotificationPriority | null
   includeSnoozed?: boolean | null
+  /** 仅看评论中的 @ 提及通知（Inbox「提及」视图）。 */
+  mentionsOnly?: boolean | null
+  /** 按通知类型过滤（如 comment_mention / comment_created）。 */
+  kind?: NotificationKind | null
 }
 
 /** 未被当前 snooze 隐藏（或 includeSnoozed=true）的通知。 */
@@ -76,6 +82,10 @@ export function filterInboxNotifications(
     .filter((notification) => isNotificationVisible(notification, nowIso, filter.includeSnoozed === true))
     .filter((notification) => (filter.unreadOnly === true ? notification.readAt === null : true))
     .filter((notification) => (filter.priority ? notification.priority === filter.priority : true))
+    .filter((notification) =>
+      filter.mentionsOnly === true ? notification.kind === 'comment_mention' : true,
+    )
+    .filter((notification) => (filter.kind ? notification.kind === filter.kind : true))
     .sort(
       (a, b) =>
         priorityRank(b.priority) - priorityRank(a.priority) ||
@@ -110,6 +120,7 @@ export function defaultPriorityForKind(kind: NotificationKind): NotificationPrio
   switch (kind) {
     case 'task_assigned':
     case 'task_review_requested':
+    case 'comment_mention':
     case 'agent_run_waiting':
     case 'agent_run_failed':
       return 'high'
@@ -119,6 +130,7 @@ export function defaultPriorityForKind(kind: NotificationKind): NotificationPrio
     case 'task_claimed':
     case 'task_status_changed':
     case 'activity_created':
+    case 'comment_created':
       return 'normal'
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  extractTaskCommentMentionTokens,
   MAX_TASK_COMMENT_BODY_LENGTH,
   MAX_TASK_COMMENT_MENTIONS,
   normalizeTaskComment,
@@ -10,6 +11,43 @@ import {
 } from '../../src/domain/taskComment'
 
 describe('taskComment domain', () => {
+  it('filters Inbox mentionsOnly/kind and maps new notification kinds', async () => {
+    const inbox = await import('../../src/domain/inbox')
+    const base = {
+      userId: 'u1',
+      priority: 'normal' as const,
+      title: 't',
+      summary: 's',
+      taskId: 't1',
+      activityId: null,
+      runId: null,
+      projectId: null,
+      actorKind: 'human' as const,
+      actorName: 'A',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      readAt: null,
+      snoozedUntil: null,
+      dedupeKey: null,
+    }
+    const notifications = [
+      { ...base, id: '1', kind: 'comment_mention' as const },
+      { ...base, id: '2', kind: 'comment_created' as const },
+      { ...base, id: '3', kind: 'task_assigned' as const },
+    ]
+    expect(inbox.defaultPriorityForKind('comment_mention')).toBe('high')
+    expect(inbox.defaultPriorityForKind('comment_created')).toBe('normal')
+    expect(
+      inbox
+        .filterInboxNotifications(notifications, 'u1', { mentionsOnly: true })
+        .map((n) => n.id),
+    ).toEqual(['1'])
+    expect(
+      inbox
+        .filterInboxNotifications(notifications, 'u1', { kind: 'comment_created' })
+        .map((n) => n.id),
+    ).toEqual(['2'])
+  })
+
   it('normalizes body and rejects empty / oversized content', () => {
     expect(normalizeTaskCommentBody('  hello **world**  ')).toBe('hello **world**')
     expect(() => normalizeTaskCommentBody('   ')).toThrow('评论正文不能为空')
@@ -27,6 +65,16 @@ describe('taskComment domain', () => {
     expect(() => normalizeTaskCommentMentions('bob')).toThrow('提及列表格式不合法')
     const many = Array.from({ length: MAX_TASK_COMMENT_MENTIONS + 10 }, (_, i) => `u${i}`)
     expect(normalizeTaskCommentMentions(many)).toHaveLength(MAX_TASK_COMMENT_MENTIONS)
+  })
+
+  it('extracts @mention tokens from body without matching emails', () => {
+    expect(
+      extractTaskCommentMentionTokens(
+        '@alice hi, email foo@bar.com and @bob. cc @alice @张三 @alice-2',
+      ),
+    ).toEqual(['alice', 'bob', '张三', 'alice-2'])
+    expect(extractTaskCommentMentionTokens('no mentions here')).toEqual([])
+    expect(extractTaskCommentMentionTokens('')).toEqual([])
   })
 
   it('normalizes drafts and authors', () => {

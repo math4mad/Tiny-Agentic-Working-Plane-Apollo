@@ -453,6 +453,14 @@ export const typeDefs = /* GraphQL */ `
     nextCursor: String
   }
 
+  """任务评论变更事件（创建 / 更新 / 软删除）。"""
+  type TaskCommentChange {
+    type: String!
+    taskId: ID!
+    comment: TaskComment
+    at: String!
+  }
+
   input CreateTaskCommentInput {
     taskId: ID!
     parentCommentId: ID
@@ -2060,6 +2068,8 @@ export const typeDefs = /* GraphQL */ `
     task_review_requested
     task_completed
     activity_created
+    comment_created
+    comment_mention
     agent_run_waiting
     agent_run_completed
     agent_run_failed
@@ -2093,6 +2103,10 @@ export const typeDefs = /* GraphQL */ `
     unreadOnly: Boolean
     priority: NotificationPriority
     includeSnoozed: Boolean
+    """仅看评论中的 @提及通知（Inbox「提及」视图）。"""
+    mentionsOnly: Boolean
+    """按通知类型过滤（如 comment_mention / comment_created）。"""
+    kind: NotificationKind
   }
 
   type InboxChange {
@@ -2747,6 +2761,8 @@ export const typeDefs = /* GraphQL */ `
     ): TaskStatusChange!
     """协作记录变更事件（需登录）；传入 taskId 时只接收该任务的事件。"""
     activityChanged(taskId: ID): ActivityChange!
+    """任务评论变更事件（需 ACTIVITY_READ；仅向任务可见者推送）；可按 taskId 过滤。"""
+    taskCommentChanged(taskId: ID): TaskCommentChange!
     """当前工作区 Area / Project 组织信息变更事件。"""
     workspaceOrgChanged: WorkspaceOrganization!
     """任务卡互动计数变化（需 TASKS_READ；private 任务仅向可见者推送）；可按 taskId 过滤。"""
