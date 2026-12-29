@@ -59,6 +59,8 @@ export interface Expert {
   approvalPolicy: ExpertApprovalPolicy
   /** 技能名称 / 提示片段（仅作为提示附加说明，不执行代码）。 */
   skills: string[]
+  /** 绑定的可复用 Skills 库 id 列表（同工作区已启用 Skill；运行时按顺序注入）。 */
+  skillIds: string[]
   defaultProjectId: string | null
   /** 默认工作区根目录（必须是已注册工作区之一）；仅存储与展示，不越界扩展文件权限。 */
   defaultWorkdir: string | null
@@ -85,6 +87,7 @@ export interface ExpertDraft {
   tools?: string[]
   approvalPolicy?: ExpertApprovalPolicy
   skills?: string[]
+  skillIds?: string[]
   defaultProjectId?: string | null
   defaultWorkdir?: string | null
   permissions?: Partial<ExpertPermissions>
@@ -104,6 +107,7 @@ export interface ExpertPatch {
   tools?: string[]
   approvalPolicy?: ExpertApprovalPolicy
   skills?: string[]
+  skillIds?: string[]
   defaultProjectId?: string | null
   defaultWorkdir?: string | null
   permissions?: Partial<ExpertPermissions>

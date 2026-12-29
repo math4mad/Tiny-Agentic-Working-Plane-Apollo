@@ -13,7 +13,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "AddExpertFromTemplate",
-    "source": "mutation AddExpertFromTemplate($input: AddExpertFromTemplateInput!) {\n  addExpertFromTemplate(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "mutation AddExpertFromTemplate($input: AddExpertFromTemplateInput!) {\n  addExpertFromTemplate(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "AgentRoles",
@@ -65,7 +65,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "CreateExpert",
-    "source": "mutation CreateExpert($input: CreateExpertInput!) {\n  createExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "mutation CreateExpert($input: CreateExpertInput!) {\n  createExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "CreateMcpConnector",
@@ -122,6 +122,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "CreateShareLink",
     "source": "mutation CreateShareLink($input: CreateShareLinkInput!) {\n  createShareLink(input: $input) {\n    id\n    workspaceId\n    resourceKind\n    resourceId\n    token\n    expiresAt\n    revokedAt\n    createdAt\n    createdBy\n    lastViewedAt\n    viewCount\n    active\n  }\n}"
+  },
+  {
+    "name": "CreateSkill",
+    "source": "mutation CreateSkill($input: CreateSkillInput!) {\n  createSkill(input: $input) {\n    id\n    workspaceId\n    projectId\n    name\n    description\n    instructions\n    enabled\n    version\n    createdBy\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
     "name": "CreateSubmission",
@@ -220,6 +224,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation DeleteSavedView($id: ID!) {\n  deleteSavedView(id: $id)\n}"
   },
   {
+    "name": "DeleteSkill",
+    "source": "mutation DeleteSkill($id: ID!) {\n  deleteSkill(id: $id)\n}"
+  },
+  {
     "name": "DeleteTask",
     "source": "mutation DeleteTask($id: ID!) {\n  deleteTask(id: $id)\n}"
   },
@@ -289,7 +297,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "GetExpert",
-    "source": "query GetExpert($id: ID!) {\n  expert(id: $id) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "query GetExpert($id: ID!) {\n  expert(id: $id) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "GetInsights",
@@ -322,6 +330,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "GetResearch",
     "source": "query GetResearch($id: ID!) {\n  researchReport(id: $id) {\n    id\n    title\n    summary\n    file\n    createdAt\n    uri\n    bodyUrl\n  }\n}"
+  },
+  {
+    "name": "GetSkill",
+    "source": "query GetSkill($id: ID!) {\n  skill(id: $id) {\n    id\n    workspaceId\n    projectId\n    name\n    description\n    instructions\n    enabled\n    version\n    createdBy\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
     "name": "GetTask",
@@ -401,7 +413,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "ListExperts",
-    "source": "query ListExperts {\n  experts {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "query ListExperts {\n  experts {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "ListMcpConnectors",
@@ -442,6 +454,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ListShareLinks",
     "source": "query ListShareLinks($resourceKind: ShareLinkResourceKind, $resourceId: ID) {\n  shareLinks(resourceKind: $resourceKind, resourceId: $resourceId) {\n    id\n    workspaceId\n    resourceKind\n    resourceId\n    token\n    expiresAt\n    revokedAt\n    createdAt\n    createdBy\n    lastViewedAt\n    viewCount\n    active\n  }\n}"
+  },
+  {
+    "name": "ListSkills",
+    "source": "query ListSkills($projectId: ID) {\n  skills(projectId: $projectId) {\n    id\n    workspaceId\n    projectId\n    name\n    description\n    instructions\n    enabled\n    version\n    createdBy\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
     "name": "ListTaskComments",
@@ -596,6 +612,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation SetMemoryEnabled($id: ID!, $enabled: Boolean!, $expectedVersion: Int) {\n  setMemoryEnabled(id: $id, enabled: $enabled, expectedVersion: $expectedVersion) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    updatedAt\n    version\n  }\n}"
   },
   {
+    "name": "SetSkillEnabled",
+    "source": "mutation SetSkillEnabled($id: ID!, $enabled: Boolean!, $expectedVersion: Int) {\n  setSkillEnabled(id: $id, enabled: $enabled, expectedVersion: $expectedVersion) {\n    id\n    name\n    enabled\n    version\n  }\n}"
+  },
+  {
     "name": "SnoozeNotification",
     "source": "mutation SnoozeNotification($id: ID!, $until: String!) {\n  snoozeNotification(id: $id, until: $until) {\n    id\n    snoozedUntil\n  }\n}"
   },
@@ -649,7 +669,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "UpdateExpert",
-    "source": "mutation UpdateExpert($input: UpdateExpertInput!) {\n  updateExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "mutation UpdateExpert($input: UpdateExpertInput!) {\n  updateExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "UpdateMcpConnector",
@@ -702,6 +722,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateSavedView",
     "source": "mutation UpdateSavedView($input: UpdateSavedViewInput!) {\n  updateSavedView(input: $input) {\n    id\n    scope\n    projectId\n    name\n    description\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    isShared\n    pinned\n    version\n  }\n}"
+  },
+  {
+    "name": "UpdateSkill",
+    "source": "mutation UpdateSkill($input: UpdateSkillInput!) {\n  updateSkill(input: $input) {\n    id\n    workspaceId\n    projectId\n    name\n    description\n    instructions\n    enabled\n    version\n    createdBy\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
     "name": "UpdateTask",

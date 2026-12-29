@@ -88,6 +88,8 @@ export interface AgentRunRecord {
   roleTemplateVersion?: string | null
   modelSource?: string | null
   policySnapshot?: string | null
+  skillIds?: string[] | null
+  skillVersions?: Array<{ skillId: string; name: string; version: number }> | null
 }
 
 /** Agent 流式运行事件（旧类型 + 生命周期/步骤/工具/重连控制事件）。 */

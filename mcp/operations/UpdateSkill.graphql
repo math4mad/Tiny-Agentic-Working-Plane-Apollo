@@ -1,0 +1,15 @@
+mutation UpdateSkill($input: UpdateSkillInput!) {
+  updateSkill(input: $input) {
+    id
+    workspaceId
+    projectId
+    name
+    description
+    instructions
+    enabled
+    version
+    createdBy
+    createdAt
+    updatedAt
+  }
+}

@@ -10,6 +10,29 @@ import type { Expert } from '../../src/domain/expert'
 import { APPROVAL_REQUIRED_TOOLS } from './approval'
 import type { ResolvedTeamAgent } from './team'
 
+/**
+ * 运行指令组装顺序（纯函数，便于测试）：
+ * 基础角色（含 Expert Job / 旧 skills 提示片段）→ Skills → Agent guidance → Memory。
+ */
+export function composeAgentInstructions(input: {
+  base: string
+  skillsSection?: string
+  guidanceSection?: string
+  memorySection?: string
+}): string {
+  const parts: string[] = [input.base]
+  if (input.skillsSection !== undefined && input.skillsSection.trim().length > 0) {
+    parts.push(input.skillsSection)
+  }
+  if (input.guidanceSection !== undefined && input.guidanceSection.trim().length > 0) {
+    parts.push(input.guidanceSection)
+  }
+  if (input.memorySection !== undefined && input.memorySection.trim().length > 0) {
+    parts.push(input.memorySection)
+  }
+  return parts.join('\n\n')
+}
+
 export function applyExpertToResolvedAgent(
   base: ResolvedTeamAgent,
   expert: Expert | null,

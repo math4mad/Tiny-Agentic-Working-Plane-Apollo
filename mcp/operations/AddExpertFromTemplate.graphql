@@ -11,6 +11,7 @@ mutation AddExpertFromTemplate($input: AddExpertFromTemplateInput!) {
     tools
     approvalPolicy
     skills
+    skillIds
     defaultProjectId
     defaultWorkdir
     permissions {

@@ -83,6 +83,7 @@ import {
   getUsableExpertForRun,
   listExpertsForRole,
   readAllExperts,
+  removeSkillFromExperts,
   resolveExpertWorkspaceRole,
   setExpertEnabled,
   updateExpert,
@@ -240,6 +241,17 @@ import {
 } from '../customFields'
 import { normalizeTaskCustomFields } from '../../src/domain/customField'
 import { resolveTaskEstimate, resolveUpdatedTaskEstimate } from '../estimates'
+import {
+  createSkill,
+  deleteSkill,
+  getSkill,
+  listApplicableSkills,
+  listSkills,
+  setSkillEnabled,
+  updateSkill,
+  type SkillActor,
+} from '../skills'
+import type { Skill } from '../../src/domain/skill'
 import {
   proposalUri,
   type Proposal,
@@ -958,6 +970,48 @@ async function requireExpertReader(
   return { kind: 'human', role }
 }
 
+/** Skills 读取：工作区成员或 TASKS_READ Agent Token。 */
+async function requireSkillReader(context: GraphQLContext): Promise<void> {
+  requirePrincipal(context, 'TASKS_READ')
+  if (context.agent !== null) return
+  if (context.user === null) {
+    throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+  }
+  const role = await resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+  if (role === null) {
+    throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+  }
+}
+
+/** Skills 写入：Human owner/admin，或带 WORKSPACE_WRITE 的 Agent Token（只读 Token 自动拒绝）。 */
+async function requireSkillWriteActor(context: GraphQLContext): Promise<SkillActor> {
+  if (context.agent !== null) {
+    requirePrincipal(context, 'WORKSPACE_WRITE')
+    return {
+      userId: context.agent.id,
+      role: 'agent',
+      auditActor: { id: context.agent.id, name: context.agent.name, kind: 'agent' },
+    }
+  }
+  if (context.user === null) {
+    throw new GraphQLError('请先登录', { extensions: { code: 'UNAUTHENTICATED' } })
+  }
+  const role = await resolveExpertWorkspaceRole(context.workspaceId, context.user.id)
+  if (role === null) {
+    throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+  }
+  if (role !== 'owner' && role !== 'admin') {
+    throw new GraphQLError('只有工作区所有者或管理员可以管理 Skills', {
+      extensions: { code: 'FORBIDDEN' },
+    })
+  }
+  return {
+    userId: context.user.id,
+    role,
+    auditActor: auditActorFromUser(context.user),
+  }
+}
+
 async function currentHumanExpertRole(
   context: GraphQLContext,
 ): Promise<NonNullable<ExpertActor['role']> | null> {
@@ -1540,6 +1594,7 @@ export const resolvers = {
   Expert: {
     uri: (expert: Expert, _args: unknown, context: GraphQLContext) =>
       expertEntityUri(context.workspaceId, expert.id),
+    skillIds: (expert: Expert) => expert.skillIds ?? [],
     canEdit: async (expert: Expert, _args: unknown, context: GraphQLContext) => {
       const role = await currentHumanExpertRole(context)
       return role !== null && canEditExpertByRole(expert, role)
@@ -2203,6 +2258,34 @@ export const resolvers = {
     expertTemplates: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       await requireExpertReader(context)
       return listExpertTemplates()
+    },
+    skills: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      await requireSkillReader(context)
+      if (args.projectId !== undefined && args.projectId !== null && args.projectId.length > 0) {
+        await requireVisibleProject(args.projectId, context)
+        return listApplicableSkills(args.projectId)
+      }
+      return listSkills()
+    },
+    skill: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ): Promise<Skill | null> => {
+      await requireSkillReader(context)
+      const skill = await getSkill(args.id)
+      if (skill === null) return null
+      if (skill.projectId !== null) {
+        const allowed = context.agent?.allowedProjectIds ?? []
+        if (context.agent !== null && allowed.length > 0 && !allowed.includes(skill.projectId)) {
+          return null
+        }
+      }
+      return skill
     },
     checkExpertModel: async (
       _parent: unknown,
@@ -4017,6 +4100,7 @@ export const resolvers = {
         tools?: string[] | null
         approvalPolicy?: 'inherit' | 'deny_high_risk' | null
         skills?: string[] | null
+        skillIds?: string[] | null
         defaultProjectId?: string | null
         defaultWorkdir?: string | null
         permissions?: { editRoles?: string[] | null; useRoles?: string[] | null } | null
@@ -4035,6 +4119,7 @@ export const resolvers = {
         tools: raw.tools ?? undefined,
         approvalPolicy: raw.approvalPolicy ?? undefined,
         skills: raw.skills ?? undefined,
+        skillIds: raw.skillIds ?? undefined,
         defaultProjectId: raw.defaultProjectId ?? null,
         defaultWorkdir: raw.defaultWorkdir ?? null,
         permissions: toExpertPermissionsInput(raw.permissions),
@@ -4069,6 +4154,7 @@ export const resolvers = {
         tools?: string[] | null
         approvalPolicy?: 'inherit' | 'deny_high_risk' | null
         skills?: string[] | null
+        skillIds?: string[] | null
         defaultProjectId?: string | null
         defaultWorkdir?: string | null
         permissions?: { editRoles?: string[] | null; useRoles?: string[] | null } | null
@@ -4091,6 +4177,7 @@ export const resolvers = {
         patch.approvalPolicy = raw.approvalPolicy ?? undefined
       }
       if (raw.skills !== undefined) patch.skills = raw.skills ?? undefined
+      if (raw.skillIds !== undefined) patch.skillIds = raw.skillIds ?? []
       if (raw.defaultProjectId !== undefined) patch.defaultProjectId = raw.defaultProjectId
       if (raw.defaultWorkdir !== undefined) patch.defaultWorkdir = raw.defaultWorkdir
       if (raw.permissions !== undefined) {
@@ -4179,6 +4266,117 @@ export const resolvers = {
         const expert = await addExpertFromTemplate(args.input.templateId, overrides, actor, context.workspaceId)
         await refreshLinksIndexSafe()
         return expert
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    createSkill: async (
+      _parent: unknown,
+      args: {
+        input: {
+          name: string
+          description?: string | null
+          instructions: string
+          projectId?: string | null
+          enabled?: boolean | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const actor = await requireSkillWriteActor(context)
+      try {
+        if (args.input.projectId !== undefined && args.input.projectId !== null && args.input.projectId.length > 0) {
+          await requireVisibleProject(args.input.projectId, context)
+        }
+        return await createSkill(
+          {
+            name: args.input.name,
+            description: args.input.description ?? undefined,
+            instructions: args.input.instructions,
+            projectId: args.input.projectId ?? null,
+            enabled: args.input.enabled ?? undefined,
+          },
+          actor,
+          context.workspaceId,
+        )
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    updateSkill: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          name?: string | null
+          description?: string | null
+          instructions?: string | null
+          projectId?: string | null
+          enabled?: boolean | null
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const actor = await requireSkillWriteActor(context)
+      const { id, expectedVersion, ...raw } = args.input
+      const patch: {
+        name?: string
+        description?: string
+        instructions?: string
+        projectId?: string | null
+        enabled?: boolean
+      } = {}
+      if (raw.name !== undefined && raw.name !== null) patch.name = raw.name
+      if (raw.description !== undefined && raw.description !== null) patch.description = raw.description
+      if (raw.instructions !== undefined && raw.instructions !== null) patch.instructions = raw.instructions
+      if (raw.projectId !== undefined) patch.projectId = raw.projectId
+      if (raw.enabled !== undefined && raw.enabled !== null) patch.enabled = raw.enabled
+      try {
+        const existing = await getSkill(id)
+        if (existing === null) throw new Error('Skill 不存在或已被删除')
+        if (patch.projectId !== undefined && patch.projectId !== null) {
+          await requireVisibleProject(patch.projectId, context)
+        } else if (existing.projectId !== null) {
+          await requireVisibleProject(existing.projectId, context)
+        }
+        return await updateSkill(id, patch, actor, context.workspaceId, {
+          expectedVersion: expectedVersion ?? undefined,
+        })
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    setSkillEnabled: async (
+      _parent: unknown,
+      args: { id: string; enabled: boolean; expectedVersion?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const actor = await requireSkillWriteActor(context)
+      try {
+        const existing = await getSkill(args.id)
+        if (existing === null) throw new Error('Skill 不存在或已被删除')
+        if (existing.projectId !== null) await requireVisibleProject(existing.projectId, context)
+        return await setSkillEnabled(args.id, args.enabled, actor, context.workspaceId, {
+          expectedVersion: args.expectedVersion ?? undefined,
+        })
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+    },
+    deleteSkill: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const actor = await requireSkillWriteActor(context)
+      try {
+        const existing = await getSkill(args.id)
+        if (existing === null) throw new Error('Skill 不存在或已被删除')
+        if (existing.projectId !== null) await requireVisibleProject(existing.projectId, context)
+        await deleteSkill(args.id, actor, context.workspaceId)
+        await removeSkillFromExperts(args.id)
+        return true
       } catch (cause) {
         throw toExpertGraphQLError(cause)
       }

@@ -1,0 +1,15 @@
+query GetSkill($id: ID!) {
+  skill(id: $id) {
+    id
+    workspaceId
+    projectId
+    name
+    description
+    instructions
+    enabled
+    version
+    createdBy
+    createdAt
+    updatedAt
+  }
+}

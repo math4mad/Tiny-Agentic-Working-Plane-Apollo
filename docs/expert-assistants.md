@@ -50,6 +50,7 @@
 | `tools` | 必须是 `baseRole` 内置工具的子集（最多 10 个）；空数组表示不使用工具 |
 | `approvalPolicy` | `inherit`（沿用基础角色与工作区策略）或 `deny_high_risk`（运行时从有效工具集中移除 `write_file` / `run_command` / `dispatch_cli_agent`）；不能放宽 |
 | `skills` | 最多 20 条、每条 ≤200 字符，仅作为提示片段追加说明，不执行代码 |
+| `skillIds` | 绑定的可复用 Skills 库 id 列表（最多 20、同工作区存在、新增绑定须为启用 Skill；运行时按顺序注入，见 `docs/skills.md`） |
 | `defaultProjectId` | 可选；必须是当前工作区组织中的项目 |
 | `defaultWorkdir` | 可选；必须是当前实例已注册的工作区目录（或当前根目录）；仅存储展示，不扩展文件权限 |
 | `permissions` | `editRoles` 至少包含 `owner` 或 `admin`（默认 `owner/admin`）；`useRoles` 非空（默认三者）；角色为 `owner/admin/member` |

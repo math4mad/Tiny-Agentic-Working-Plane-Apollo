@@ -1135,6 +1135,13 @@ export const typeDefs = /* GraphQL */ `
     detail: String
   }
 
+  """一次运行注入的 Skill 版本引用（不保存 instructions 全文）。"""
+  type AgentRunSkillVersion {
+    skillId: ID!
+    name: String!
+    version: Int!
+  }
+
   """一次 Agent 运行的可观测记录（持久化到工作区 agent-runs.json，跨重启保留）。"""
   type AgentRunRecord {
     runId: ID!
@@ -1202,6 +1209,10 @@ export const typeDefs = /* GraphQL */ `
     guidanceVersion: Int
     """本次运行加载的外部 MCP connector id 列表。"""
     mcpConnectorIds: [ID!]
+    """本次运行注入的 Skill id 列表（按注入顺序）。"""
+    skillIds: [ID!]
+    """本次运行注入的 Skill 版本引用（不含 instructions 全文）。"""
+    skillVersions: [AgentRunSkillVersion!]
   }
 
   """Mastra Observability trace 中的单个 span 摘要。"""
@@ -1656,6 +1667,8 @@ export const typeDefs = /* GraphQL */ `
     tools: [String!]!
     approvalPolicy: ExpertApprovalPolicy!
     skills: [String!]!
+    """绑定的可复用 Skills 库 id 列表（同工作区已启用 Skill）。"""
+    skillIds: [ID!]!
     defaultProjectId: ID
     defaultWorkdir: String
     permissions: ExpertPermissions!
@@ -1705,6 +1718,8 @@ export const typeDefs = /* GraphQL */ `
     tools: [String!]
     approvalPolicy: ExpertApprovalPolicy
     skills: [String!]
+    """绑定的可复用 Skills 库 id 列表（同工作区已启用 Skill）。"""
+    skillIds: [ID!]
     defaultProjectId: ID
     defaultWorkdir: String
     permissions: ExpertPermissionsInput
@@ -1726,6 +1741,7 @@ export const typeDefs = /* GraphQL */ `
     tools: [String!]
     approvalPolicy: ExpertApprovalPolicy
     skills: [String!]
+    skillIds: [ID!]
     defaultProjectId: ID
     defaultWorkdir: String
     permissions: ExpertPermissionsInput
@@ -1748,6 +1764,42 @@ export const typeDefs = /* GraphQL */ `
     model: String!
     available: Boolean!
     reason: String
+  }
+
+  # —— Plane P1-3a：可复用 Skills 库 ——
+
+  """工作区可复用 Skill；instructions 为 Markdown 指令，运行时按 Expert 绑定注入。"""
+  type Skill {
+    id: ID!
+    workspaceId: ID!
+    """null 表示工作区级 Skill；否则仅对指定项目生效。"""
+    projectId: ID
+    name: String!
+    description: String!
+    instructions: String!
+    enabled: Boolean!
+    version: Int!
+    createdBy: String!
+    createdAt: String!
+    updatedAt: String!
+  }
+
+  input CreateSkillInput {
+    name: String!
+    description: String
+    instructions: String!
+    projectId: ID
+    enabled: Boolean
+  }
+
+  input UpdateSkillInput {
+    id: ID!
+    name: String
+    description: String
+    instructions: String
+    projectId: ID
+    enabled: Boolean
+    expectedVersion: Int
   }
 
   # —— 专家与工作区长期记忆及规则（Job / Background / Lessons / Done） ——
@@ -3205,6 +3257,10 @@ export const typeDefs = /* GraphQL */ `
     expert(id: ID!): Expert
     """静态助手市场模板列表。"""
     expertTemplates: [ExpertTemplate!]!
+    """工作区 Skills 库列表（传入 projectId 时返回工作区级 + 该项目适用的 Skills；需 TASKS_READ）。"""
+    skills(projectId: ID): [Skill!]!
+    """按 id 读取 Skill（需 TASKS_READ）。"""
+    skill(id: ID!): Skill
     """静态检查模型标识是否可用（规则 + 工作区 allowlist，不发起计费调用）。"""
     checkExpertModel(model: String!): ExpertModelAvailability!
     """当前主体可见的长期记忆列表（工作区共享 + 可见专家私有；遵守 private 任务来源可见性）。"""
@@ -3412,6 +3468,14 @@ export const typeDefs = /* GraphQL */ `
     deleteExpert(id: ID!): Boolean!
     """从静态助手市场模板一键添加专家（仅工作区所有者 / 管理员）。"""
     addExpertFromTemplate(input: AddExpertFromTemplateInput!): Expert!
+    """新建可复用 Skill（Human owner/admin 或 WORKSPACE_WRITE Agent；审计 skill.created）。"""
+    createSkill(input: CreateSkillInput!): Skill!
+    """更新可复用 Skill（支持 expectedVersion 乐观锁；审计 skill.updated）。"""
+    updateSkill(input: UpdateSkillInput!): Skill!
+    """启用 / 停用可复用 Skill（支持 expectedVersion；审计 skill.enabled/disabled）。"""
+    setSkillEnabled(id: ID!, enabled: Boolean!, expectedVersion: Int): Skill!
+    """删除可复用 Skill 并清理 Expert.skillIds 引用（审计 skill.deleted）。"""
+    deleteSkill(id: ID!): Boolean!
     """创建长期记忆 / 规则（Human 按作用域权限；Agent Token 仅可创建带来源的 lesson/background）。"""
     createMemory(input: CreateMemoryInput!): MemoryEntry!
     """受控「记住这条规则 / 教训」入口（默认 lesson；权限同 createMemory）。"""

@@ -87,6 +87,10 @@ export interface AgentRunRecord {
   guidanceVersion?: number | null
   /** 本次运行加载的外部 MCP connector id 列表。 */
   mcpConnectorIds?: string[] | null
+  /** 本次运行注入的 Skill id 列表（按注入顺序；不保存 instructions 全文）。 */
+  skillIds?: string[] | null
+  /** 本次运行注入的 Skill 版本引用（id / name / version）。 */
+  skillVersions?: Array<{ skillId: string; name: string; version: number }> | null
 }
 
 interface RunsIndex {
@@ -228,6 +232,25 @@ export function normalizeAgentRunRecord(raw: unknown): AgentRunRecord | null {
     mcpConnectorIds: Array.isArray(item.mcpConnectorIds)
       ? item.mcpConnectorIds.filter((value): value is string => typeof value === 'string')
       : null,
+    skillIds: Array.isArray(item.skillIds)
+      ? item.skillIds.filter((value): value is string => typeof value === 'string')
+      : [],
+    skillVersions: Array.isArray(item.skillVersions)
+      ? item.skillVersions
+          .filter(
+            (value): value is Record<string, unknown> =>
+              typeof value === 'object' &&
+              value !== null &&
+              typeof (value as Record<string, unknown>).skillId === 'string' &&
+              typeof (value as Record<string, unknown>).name === 'string' &&
+              typeof (value as Record<string, unknown>).version === 'number',
+          )
+          .map((value) => ({
+            skillId: value.skillId as string,
+            name: value.name as string,
+            version: Math.trunc(value.version as number),
+          }))
+      : [],
   }
 }
 

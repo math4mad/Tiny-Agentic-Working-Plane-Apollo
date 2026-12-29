@@ -11,6 +11,7 @@ query GetExpert($id: ID!) {
     tools
     approvalPolicy
     skills
+    skillIds
     defaultProjectId
     defaultWorkdir
     permissions {

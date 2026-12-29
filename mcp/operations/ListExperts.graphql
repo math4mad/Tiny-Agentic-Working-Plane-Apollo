@@ -11,6 +11,7 @@ query ListExperts {
     tools
     approvalPolicy
     skills
+    skillIds
     defaultProjectId
     defaultWorkdir
     permissions {

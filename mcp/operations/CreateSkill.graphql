@@ -1,0 +1,15 @@
+mutation CreateSkill($input: CreateSkillInput!) {
+  createSkill(input: $input) {
+    id
+    workspaceId
+    projectId
+    name
+    description
+    instructions
+    enabled
+    version
+    createdBy
+    createdAt
+    updatedAt
+  }
+}

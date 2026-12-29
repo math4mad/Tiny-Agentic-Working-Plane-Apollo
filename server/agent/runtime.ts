@@ -43,7 +43,9 @@ import {
   type AgentContextStats,
 } from './context'
 import { emitAgentRunEvent, type AgentRunEventInput } from './events'
-import { applyExpertToResolvedAgent } from './expertRuntime'
+import { applyExpertToResolvedAgent, composeAgentInstructions } from './expertRuntime'
+import { resolveExpertSkillsForRun } from '../skills'
+import { buildSkillPromptSection, skillVersionRefs } from '../../src/domain/skill'
 import { buildAgentFailureDiagnostics, sanitizeAgentError } from './failure'
 import { agentMemoryKeys, getWorkspaceMastra } from './mastraRuntime'
 import {
@@ -277,8 +279,12 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     matched: matchedMemoryEntries,
     budgetChars: resolveMemoryBudgetChars(process.env.WORKING_PLANE_AGENT_MEMORY_MAX_CHARS),
   })
-  // Agent guidance（P1-5）：项目覆盖工作区；注入顺序 基础角色（含 Expert Job）→ guidance → memory。
-  const effectiveGuidance = await getEffectiveAgentGuidance(task?.projectId ?? project?.id ?? null)
+  // Skills（P1-3a）：仅注入 Expert 绑定、已启用且适用于当前项目的 Skills。
+  const projectContextId = task?.projectId ?? project?.id ?? null
+  const resolvedSkills = await resolveExpertSkillsForRun(expert, projectContextId)
+  const skillsSection = buildSkillPromptSection(resolvedSkills)
+  // Agent guidance（P1-5）：项目覆盖工作区；注入顺序 基础角色（含 Expert Job）→ Skills → guidance → memory。
+  const effectiveGuidance = await getEffectiveAgentGuidance(projectContextId)
   const guidanceSection = buildAgentGuidancePromptSection(effectiveGuidance)
   // Automation 能力限制（P1-3）：allowedModels 仅收窄。
   if (
@@ -289,10 +295,12 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
   ) {
     throw new Error(`自动化能力限制：模型 ${role.model} 不在 allowedModels 白名单中`)
   }
-  const instructionParts = [role.instructions]
-  if (guidanceSection.length > 0) instructionParts.push(guidanceSection)
-  if (memorySection.text.length > 0) instructionParts.push(memorySection.text)
-  const effectiveInstructions = instructionParts.join('\n\n')
+  const effectiveInstructions = composeAgentInstructions({
+    base: role.instructions,
+    skillsSection,
+    guidanceSection,
+    memorySection: memorySection.text,
+  })
   const { resourceId, threadId } = agentMemoryKeys(workspaceId, contextTaskId, role.role)
   const runId = randomUUID()
   const startedAtMs = Date.now()
@@ -403,6 +411,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     guidanceSource: effectiveGuidance.source,
     guidanceVersion: effectiveGuidance.version,
     mcpConnectorIds: null,
+    skillIds: resolvedSkills.map((skill) => skill.id),
+    skillVersions: skillVersionRefs(resolvedSkills),
   })
 
   await emitAgentRunEvent({

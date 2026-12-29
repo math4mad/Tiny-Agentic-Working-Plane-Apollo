@@ -1,0 +1,8 @@
+mutation SetSkillEnabled($id: ID!, $enabled: Boolean!, $expectedVersion: Int) {
+  setSkillEnabled(id: $id, enabled: $enabled, expectedVersion: $expectedVersion) {
+    id
+    name
+    enabled
+    version
+  }
+}

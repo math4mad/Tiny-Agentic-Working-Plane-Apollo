@@ -26,6 +26,8 @@ import {
 } from './storage'
 import { listAllWorkspaces, getWorkspaceRecord, workspaceMemberRole } from './workspaces'
 import { getWorkspaceOrg } from './workspaceOrg'
+import { validateExpertSkillIds } from './skills'
+import { EXPERT_SKILL_IDS_MAX, normalizeSkillIds } from '../src/domain/skill'
 import {
   DEFAULT_EXPERT_AVATAR,
   DEFAULT_EXPERT_PERMISSIONS,
@@ -143,6 +145,7 @@ export function normalizeExpertRecord(raw: unknown): Expert | null {
     tools: rawTools,
     approvalPolicy: isExpertApprovalPolicy(item.approvalPolicy) ? item.approvalPolicy : 'inherit',
     skills: normalizeStringList(item.skills, EXPERT_SKILLS_MAX, EXPERT_SKILL_MAX),
+    skillIds: normalizeSkillIds(item.skillIds).slice(0, EXPERT_SKILL_IDS_MAX),
     defaultProjectId:
       typeof item.defaultProjectId === 'string' && item.defaultProjectId.trim().length > 0
         ? item.defaultProjectId.trim()
@@ -296,6 +299,7 @@ interface ValidatedFields {
   tools: string[]
   approvalPolicy: ExpertApprovalPolicy
   skills: string[]
+  skillIds: string[]
   defaultProjectId: string | null
   defaultWorkdir: string | null
   permissions: ExpertPermissions
@@ -537,6 +541,7 @@ async function validateAllFields(
     tools?: unknown
     approvalPolicy?: unknown
     skills?: unknown
+    skillIds?: unknown
     defaultProjectId?: unknown
     defaultWorkdir?: unknown
     permissions?: unknown
@@ -549,6 +554,7 @@ async function validateAllFields(
     allExperts: readonly Expert[]
     policy: WorkspaceAgentPolicy | null
     defaultEnabled: boolean
+    currentSkillIds?: readonly string[]
   },
 ): Promise<ValidatedFields> {
   const name = validateName(source.name)
@@ -582,6 +588,10 @@ async function validateAllFields(
   const tools = validateTools(baseRole, source.tools)
   const approvalPolicy = validateApprovalPolicy(source.approvalPolicy)
   const skills = validateSkills(source.skills)
+  const skillIds = await validateExpertSkillIds(
+    source.skillIds,
+    context.currentSkillIds ?? [],
+  )
   const defaultProjectId = await validateProjectId(source.defaultProjectId)
   const defaultWorkdir = await validateWorkdir(source.defaultWorkdir)
   const permissions = validatePermissions(source.permissions)
@@ -604,6 +614,7 @@ async function validateAllFields(
     tools,
     approvalPolicy,
     skills,
+    skillIds,
     defaultProjectId,
     defaultWorkdir,
     permissions,
@@ -649,6 +660,7 @@ export async function createExpert(
         tools: input.tools,
         approvalPolicy: input.approvalPolicy ?? 'inherit',
         skills: input.skills ?? [],
+        skillIds: input.skillIds ?? [],
         defaultProjectId: input.defaultProjectId ?? null,
         defaultWorkdir: input.defaultWorkdir ?? null,
         permissions: input.permissions,
@@ -701,6 +713,7 @@ export async function updateExpert(
       tools: patch.tools !== undefined ? patch.tools : current.tools,
       approvalPolicy: patch.approvalPolicy ?? current.approvalPolicy,
       skills: patch.skills !== undefined ? patch.skills : current.skills,
+      skillIds: patch.skillIds !== undefined ? patch.skillIds : current.skillIds,
       defaultProjectId:
         patch.defaultProjectId !== undefined ? patch.defaultProjectId : current.defaultProjectId,
       defaultWorkdir:
@@ -723,6 +736,7 @@ export async function updateExpert(
       allExperts: index.experts,
       policy,
       defaultEnabled: current.enabled,
+      currentSkillIds: current.skillIds,
     })
     const updated: Expert = {
       ...current,
@@ -828,6 +842,31 @@ export async function checkExpertModelAvailability(model: string): Promise<{
       reason: cause instanceof Error ? cause.message : String(cause),
     }
   }
+}
+
+/**
+ * 删除 Skill 后清理所有专家绑定中的该 Skill id（递增专家 version）。
+ * 由 deleteSkill resolver 在授权删除后调用；不单独写专家审计，避免噪音。
+ */
+export async function removeSkillFromExperts(skillId: string): Promise<void> {
+  const targetId = skillId.trim()
+  if (targetId.length === 0) return
+  await enqueue(async () => {
+    const index = await readIndex()
+    const now = new Date().toISOString()
+    let changed = false
+    index.experts = index.experts.map((expert) => {
+      if (!expert.skillIds.includes(targetId)) return expert
+      changed = true
+      return {
+        ...expert,
+        skillIds: expert.skillIds.filter((id) => id !== targetId),
+        updatedAt: now,
+        version: expert.version + 1,
+      }
+    })
+    if (changed) await writeIndex(index.experts)
+  })
 }
 
 /** 模板一键添加：按静态模板创建专家，允许覆盖名称/头像/描述/模型等（仍受全部校验）。 */

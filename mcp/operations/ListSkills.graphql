@@ -1,0 +1,15 @@
+query ListSkills($projectId: ID) {
+  skills(projectId: $projectId) {
+    id
+    workspaceId
+    projectId
+    name
+    description
+    instructions
+    enabled
+    version
+    createdBy
+    createdAt
+    updatedAt
+  }
+}
