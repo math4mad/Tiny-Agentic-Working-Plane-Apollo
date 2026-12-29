@@ -33,13 +33,20 @@ function Chart({ widget }: { widget: DashboardData['widgets'][number] }) {
   const max = Math.max(1, ...widget.series.map((item) => item.value))
   if (widget.type === 'donut') {
     const total = Math.max(1, widget.series.reduce((sum, item) => sum + item.value, 0))
-    let cursor = 0
-    const stops = widget.series.map((item, index) => {
-      const start = (cursor / total) * 100
-      cursor += item.value
-      const end = (cursor / total) * 100
-      return `${COLORS[index % COLORS.length]} ${start}% ${end}%`
-    })
+    const stops = widget.series
+      .reduce<{ cursor: number; stops: string[] }>(
+        (acc, item, index) => {
+          const start = (acc.cursor / total) * 100
+          const next = acc.cursor + item.value
+          const end = (next / total) * 100
+          return {
+            cursor: next,
+            stops: [...acc.stops, `${COLORS[index % COLORS.length]} ${start}% ${end}%`],
+          }
+        },
+        { cursor: 0, stops: [] },
+      )
+      .stops
     return (
       <div className="flex items-center gap-3">
         <div className="size-24 rounded-full" style={{ background: `conic-gradient(${stops.join(', ') || '#e5e7eb 0% 100%'})` }} />
@@ -60,11 +67,14 @@ function Chart({ widget }: { widget: DashboardData['widgets'][number] }) {
       const y = 100 - (item.value / max) * 100
       return [x, y]
     })
-    let running = 0
+    const cumulative = widget.series.reduce<number[]>(
+      (acc, item) => [...acc, (acc[acc.length - 1] ?? 0) + item.value],
+      [],
+    )
     const shown = widget.type === 'burnUp'
-      ? widget.series.map((item) => (running += item.value)).map((value, index) => {
+      ? cumulative.map((value, index) => {
           const x = widget.series.length <= 1 ? 0 : (index / (widget.series.length - 1)) * 100
-          return [x, 100 - (value / Math.max(1, running)) * 100]
+          return [x, 100 - (value / Math.max(1, cumulative[cumulative.length - 1] ?? 1)) * 100]
         })
       : points
     return (
