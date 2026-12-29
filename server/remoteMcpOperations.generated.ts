@@ -84,6 +84,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateExpert($input: CreateExpertInput!) {\n  createExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
+    "name": "CreateInitiative",
+    "source": "mutation CreateInitiative($input: CreateInitiativeInput!) {\n  createInitiative(input: $input) { id title description status priority ownerId targetDate projectIds parentId version createdAt updatedAt createdBy projects { id name } }\n}"
+  },
+  {
     "name": "CreateIntakeForm",
     "source": "mutation CreateIntakeForm($input: CreateIntakeFormInput!) {\n  createIntakeForm(input: $input) {\n    id\n    workspaceId\n    projectId\n    token\n    title\n    description\n    fields {\n      key\n      label\n      type\n      required\n      placeholder\n      options\n      maxLength\n    }\n    enabled\n    turnstileRequired\n    createdAt\n    createdBy\n    updatedAt\n    version\n    submitCount\n    lastSubmittedAt\n  }\n}"
   },
@@ -206,6 +210,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteExpert",
     "source": "mutation DeleteExpert($id: ID!) {\n  deleteExpert(id: $id)\n}"
+  },
+  {
+    "name": "DeleteInitiative",
+    "source": "mutation DeleteInitiative($id: ID!) { deleteInitiative(id: $id) }"
   },
   {
     "name": "DeleteIntakeForm",
@@ -352,6 +360,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetExpert($id: ID!) {\n  expert(id: $id) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
+    "name": "GetInitiative",
+    "source": "query GetInitiative($id: ID!) {\n  initiative(id: $id) { id title description status priority ownerId targetDate projectIds parentId version createdAt updatedAt createdBy projects { id name } }\n}"
+  },
+  {
     "name": "GetInsights",
     "source": "query GetInsights($filter: TaskViewFiltersInput) {\n  insights(filter: $filter) {\n    total\n    open\n    inProgress\n    review\n    completed\n    pending\n    blocked\n    overdue\n    completionRate\n    avgLeadTimeHours\n    avgCycleTimeHours\n    avgReviewWaitHours\n    byStatus { status count }\n    byPriority { priority count }\n    byDelegate { key label kind count completed inProgress }\n    byAssignee { key count completed }\n  }\n}"
   },
@@ -442,6 +454,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "InboxUnreadCount",
     "source": "query InboxUnreadCount {\n  inboxUnreadCount\n}"
+  },
+  {
+    "name": "Initiatives",
+    "source": "query Initiatives {\n  initiatives { id title description status priority ownerId targetDate projectIds parentId version createdAt updatedAt createdBy projects { id name } }\n}"
   },
   {
     "name": "ListAgentRuns",
@@ -790,6 +806,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateExpert",
     "source": "mutation UpdateExpert($input: UpdateExpertInput!) {\n  updateExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+  },
+  {
+    "name": "UpdateInitiative",
+    "source": "mutation UpdateInitiative($input: UpdateInitiativeInput!) {\n  updateInitiative(input: $input) { id title description status priority ownerId targetDate projectIds parentId version createdAt updatedAt createdBy projects { id name } }\n}"
   },
   {
     "name": "UpdateIntakeForm",

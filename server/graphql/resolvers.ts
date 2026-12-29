@@ -31,6 +31,13 @@ import { appendAuditEvent, auditActorFromUser, exportAuditEvents, listAuditEvent
 import { formatAuditCsv, formatAuditJson, redactAuditEvent } from '../../src/domain/auditLog'
 import { listSensitiveRules } from '../../src/domain/sensitiveScan'
 import {
+  createInitiative,
+  deleteInitiative,
+  getInitiative,
+  listInitiatives,
+  updateInitiative,
+} from '../initiatives'
+import {
   getNotificationPreference,
   updateNotificationPreference,
 } from '../notificationEmail'
@@ -1784,6 +1791,20 @@ export const resolvers = {
     uri: (task: Task, _args: unknown, context: GraphQLContext) =>
       taskEntityUri(context.workspaceId, task.id),
   },
+  Initiative: {
+    projects: async (
+      initiative: Awaited<ReturnType<typeof getInitiative>> & object,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      await ensureProjectAccess(context)
+      const org = await getWorkspaceOrg()
+      const ids = new Set((initiative as { projectIds: string[] }).projectIds)
+      return org.projects
+        .filter((project) => ids.has(project.id))
+        .filter((project) => hasProjectCapabilityNow(context, project.id, 'view_project'))
+    },
+  },
   Expert: {
     uri: (expert: Expert, _args: unknown, context: GraphQLContext) =>
       expertEntityUri(context.workspaceId, expert.id),
@@ -3015,6 +3036,39 @@ export const resolvers = {
     ) => {
       const user = requireUser(context)
       return getNotificationPreference(user.id)
+    },
+    initiatives: async (
+      _parent: unknown,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
+      const items = await listInitiatives()
+      return items.filter((item) => {
+        if (item.projectIds.length === 0) return !context.projectAccess?.hasGuestMembership
+        return item.projectIds.some((projectId) =>
+          hasProjectCapabilityNow(context, projectId, 'view_project'),
+        )
+      })
+    },
+    initiative: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
+      const item = await getInitiative(args.id)
+      if (item === null) return null
+      if (item.projectIds.length === 0) {
+        return context.projectAccess?.hasGuestMembership ? null : item
+      }
+      return item.projectIds.some((projectId) =>
+        hasProjectCapabilityNow(context, projectId, 'view_project'),
+      )
+        ? item
+        : null
     },
     // —— 模型调用用量账本（Usage Ledger） ——
     usageSummary: async (
@@ -8097,6 +8151,72 @@ export const resolvers = {
         detail: `emailEnabled=${preference.emailEnabled}; digestMinutes=${preference.digestMinutes}; mutedKinds=${preference.mutedKinds.length}`,
       })
       return preference
+    },
+    createInitiative: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createInitiative>[0] },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      let initiative
+      try {
+        initiative = await createInitiative(args.input, account.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'initiative.created',
+        targetType: 'initiative',
+        targetId: initiative.id,
+        workspaceId: context.workspaceId,
+        detail: `title=${initiative.title}; projects=${initiative.projectIds.join(',') || '-'}; status=${initiative.status}`,
+      })
+      return initiative
+    },
+    updateInitiative: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof updateInitiative>[1] & { id: string } },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const { id, ...patch } = args.input
+      let initiative
+      try {
+        initiative = await updateInitiative(id, patch)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'initiative.updated',
+        targetType: 'initiative',
+        targetId: initiative.id,
+        workspaceId: context.workspaceId,
+        detail: `title=${initiative.title}; projects=${initiative.projectIds.join(',') || '-'}; version=${initiative.version}`,
+      })
+      return initiative
+    },
+    deleteInitiative: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let deleted
+      try {
+        deleted = await deleteInitiative(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'initiative.deleted',
+        targetType: 'initiative',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
     },
     createMcpConnector: async (
       _parent: unknown,

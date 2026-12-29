@@ -2728,6 +2728,63 @@ export const typeDefs = /* GraphQL */ `
     enabled: Boolean
   }
 
+  # —— Plane P2-3a：轻量 Initiative（跨项目战略目标） ——
+
+  enum InitiativeStatus {
+    draft
+    active
+    paused
+    completed
+  }
+
+  enum InitiativePriority {
+    high
+    medium
+    low
+  }
+
+  type Initiative {
+    id: ID!
+    title: String!
+    description: String!
+    status: InitiativeStatus!
+    priority: InitiativePriority!
+    ownerId: ID
+    targetDate: String
+    projectIds: [ID!]!
+    parentId: ID
+    version: Int!
+    createdAt: String!
+    updatedAt: String!
+    createdBy: ID!
+    """当前主体可见的关联项目。"""
+    projects: [Project!]!
+  }
+
+  input CreateInitiativeInput {
+    title: String!
+    description: String
+    status: InitiativeStatus
+    priority: InitiativePriority
+    ownerId: ID
+    targetDate: String
+    projectIds: [ID!]
+    parentId: ID
+  }
+
+  input UpdateInitiativeInput {
+    id: ID!
+    expectedVersion: Int
+    title: String
+    description: String
+    status: InitiativeStatus
+    priority: InitiativePriority
+    ownerId: ID
+    targetDate: String
+    projectIds: [ID!]
+    parentId: ID
+  }
+
   # —— Plane P1-6a：项目级角色（ProjectMember） ——
 
   enum ProjectMemberRole {
@@ -3742,6 +3799,10 @@ export const typeDefs = /* GraphQL */ `
     auditForwardDeliveries(forwarderId: ID, limit: Int): [AuditForwardDelivery!]!
     """当前登录用户的邮件通知偏好（默认 email 关闭；仅本人）。"""
     notificationPreferences: NotificationPreference!
+    """Initiative 列表（仅返回至少含一个可见项目、或无项目且非 guest 作用域的项）。"""
+    initiatives: [Initiative!]!
+    """按 id 读取 Initiative。"""
+    initiative(id: ID!): Initiative
     """模型调用用量汇总与分维度统计（需 TASKS_READ；遵守工作区与 private 任务可见性）。"""
     usageSummary(filter: UsageFilterInput): UsageSummary!
     """按指定维度聚合模型调用用量（需 TASKS_READ）。"""
@@ -4153,6 +4214,12 @@ export const typeDefs = /* GraphQL */ `
     deleteAuditForwarder(id: ID!): Boolean!
     """更新当前登录用户的邮件通知偏好（仅本人；默认关闭；审计）。"""
     updateNotificationPreferences(input: UpdateNotificationPreferenceInput!): NotificationPreference!
+    """创建 Initiative（仅 Human 工作区所有者 / 管理员；审计）。"""
+    createInitiative(input: CreateInitiativeInput!): Initiative!
+    """更新 Initiative（仅 Human 工作区所有者 / 管理员；支持 expectedVersion；审计）。"""
+    updateInitiative(input: UpdateInitiativeInput!): Initiative!
+    """删除 Initiative（仅 Human 工作区所有者 / 管理员；解除子项 parentId，不删除项目）。"""
+    deleteInitiative(id: ID!): Boolean!
     """创建外部 MCP connector（仅工作区所有者 / 管理员）。"""
     createMcpConnector(input: CreateMcpConnectorInput!): McpConnector!
     """更新外部 MCP connector（仅工作区所有者 / 管理员；支持 expectedVersion）。"""

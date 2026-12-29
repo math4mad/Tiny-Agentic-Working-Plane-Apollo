@@ -1,0 +1,3 @@
+mutation CreateInitiative($input: CreateInitiativeInput!) {
+  createInitiative(input: $input) { id title description status priority ownerId targetDate projectIds parentId version createdAt updatedAt createdBy projects { id name } }
+}
