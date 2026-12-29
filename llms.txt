@@ -54,6 +54,7 @@
 - [docs/README.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/README.md) — docs index and repository-only references.
 - [docs/rag.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/rag.md) — RAG knowledge retrieval with LightRAG: sync, citations, fallback, GraphQL/MCP/Agent tool, UI tab and configuration.
 - [docs/content.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/content.md) — In-site fixed `/content` Markdown routes, dynamic origin links, References web clipping and copy-context actions.
+- [docs/stress-test-plan.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/docs/stress-test-plan.md) — Stress test plan (plan only, not yet executed): validation boundaries, realistic load profile, observability metrics, S0–S9 scenarios, pass/abort criteria, phases P0–P5 and evolution triggers.
 - [README.md](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/README.md) — features, quick start, production build, Apollo MCP Server, docs index, project site build.
 - [workflow.html](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html) — offline-printable workflow diagrams and comparison tables.
 - [api/index.html](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html) — TypeDoc API reference generated from `src/` and `server/`.

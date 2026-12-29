@@ -172,3 +172,37 @@ RAG 知识检索（LightRAG）相关 MCP 工具：`RagStatus` / `RagSearch`（�
 - Agent Token 绑定单个工作区并按住户授予的 Scope 授权；Token 管理与成员管理为 Human 专属。
 - 模型密钥只由服务端读取；`config.yml` / `config.yaml` / `model-config.txt` 已被 `.gitignore` 忽略，Docker / 服务器部署请通过环境变量注入（或挂载未入库的配置文件并用 `WORKING_PLANE_MODEL_CONFIG` 指定路径）。
 - 站点生成物 `site/dist`、`docs/api` 不入库；gh-pages 分支由 GitHub Actions 在 push `main` 时自动发布。
+
+## 12. 容量与并发假设（Scale & Concurrency Assumptions）
+
+> 完整测试计划（仅计划，尚未执行）：[docs/stress-test-plan.md](./stress-test-plan.md)。
+
+### 12.1 定位与已验证边界
+
+- 本系统不是电商式高并发场景；真实压力主要来自 **长连接订阅扇出、Agent 突发/重试、后台周期扫描、单进程文件写队列、GraphQL 聚合/列表查询**。
+- **已验证**：单用户 / 极少数成员（dogfooding，已承载本项目自身 177+ 任务）的日常流程、任务生命周期、评审流转、文档与任务联动。
+- **未验证**：多成员权限隔离的真实对抗、多人同时编辑 / 认领的冲突频率、长周期数据量增长下的查询与订阅性能、Agent 异常/重试风暴下的稳定性；**尚未经过多团队生产验证**。
+
+### 12.2 当前运行时假设
+
+| 组件 | 当前假设 / 边界 | 已知风险 |
+| --- | --- | --- |
+| 实例拓扑 | 默认单实例 Node 进程（单端口同时提供静态前端、GraphQL HTTP、WS 与 `/health`） | 多实例跨实例写同一工作区 JSON 无分布式锁 |
+| 数据存储 | 每工作区独立文件存储：JSON 索引 + Markdown 正文；单进程 `enqueue` 串行写 + 原子 rename | 多人并发写时写队列等待/文件增长；大 JSON 全量重写；跨实例共享目录无写锁 |
+| 实时同步 | 默认进程内 PubSub；设置 `REDIS_URL` 后可切 Redis PubSub | 订阅过滤在内存中匹配；每客户端一条 WebSocket；重连风暴/事件广播扇出消耗 CPU/内存 |
+| Agent 运行 | 服务端 Mastra 运行时 + 外部 Agent（MCP / API Token）；运行事件 `seq` 持久化并支持 `afterSeq` 重放 | Agent 突发拉取/提交、失败重试风暴、Inbox/审计/事件文件增长；需保留上限与幂等/去重 |
+| 后台任务 | 同进程定时/周期扫描（认领超时释放、Automations、里程碑/派生、Inbox 等） | 数据量增长后可能全表扫描或与写请求争抢写队列 |
+| 可观测性 | `/health`、审计日志、用量账本、Agent Run 事件/记录 | 尚缺 WS 连接/订阅数、广播耗时、resolver 慢查询、写队列等待、后台 tick 耗时等统一指标 |
+
+### 12.3 按证据演进（触发条件，避免过早分布式）
+
+| 触发证据 | 演进方向 |
+| --- | --- |
+| 需要多实例部署且跨实例订阅送达 | 启用并验证 `REDIS_URL` PubSub；补充实例间一致性边界说明 |
+| 并发写导致写队列等待持续升高、冲突/损坏风险或文件过大造成慢写 | 先抽存储适配层，按工作区迁移到 SQLite 或 PostgreSQL（保留导出/备份） |
+| 订阅过滤在大量订阅/事件下 CPU 线性恶化 | 按 workspace / 任务 / 项目 / 事件类型建立订阅索引 |
+| D2/D3 数据量下列表/聚合查询显著劣化 | 定位 N+1 与全量读取，引入 DataLoader、预聚合/分页 |
+| 后台 tick 随数据量变慢或挤占写队列 | 增量扫描（时间戳/游标）或独立任务执行 |
+| Agent 突发/重试造成 Inbox/审计/事件激增 | 限流、幂等键、去重与保留上限、backpressure |
+
+**原则**：先补齐可观测指标与可复现合成负载基线，再按瓶颈迁移；当前阶段不为了“未来高并发”预先引入消息队列、分片或多写架构。详细场景、指标与执行阶段（S0–S9 / P0–P5）见 [stress-test-plan.md](./stress-test-plan.md)。

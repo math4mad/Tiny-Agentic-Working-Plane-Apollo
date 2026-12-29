@@ -2,7 +2,7 @@
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
-> **项目状态：原型 / 早期阶段** —— 本项目处于原型探索与快速迭代阶段，功能、GraphQL API、数据格式与部署方式可能随时调整；尚未经过生产级安全、性能与大规模验证，请勿直接用于关键生产环境。
+> **项目状态：原型 / 早期阶段** —— 本项目已用于自身开发流程（dogfooding，已承载 177+ 任务），但尚未经过多团队生产验证；功能、GraphQL API、数据格式与部署方式可能随时调整，尚未经过生产级安全、性能与大规模验证，请勿直接用于关键生产环境。
 
 基于 **Apollo Server + Apollo Client + GraphQL Subscriptions** 的多人（Human + Agent）协作工作平面，使用 Task Card 作为任务与上下文交接单元。
 
@@ -129,7 +129,7 @@ Settings → Agent Connection 的「Agent 提示词」也可以直接复制带�
 ## 文档索引
 
 - [llms.txt](./llms.txt)：Agent 入口索引（核心概念、工作流、MCP、站点 Markdown 直链）
-- [项目文档索引](./docs/README.md) · [架构总览](./docs/architecture.md) · [Agent 接入指南](./docs/agent-guide.md) · [专家与助手](./docs/expert-assistants.md) · [长期记忆与规则](./docs/agent-memory.md) · [上下文链接与反链](./docs/context-links.md) · [RAG 知识检索（LightRAG）](./docs/rag.md) · [站内固定内容 `/content` 与上下文拷贝](./docs/content.md) · [Linear P1 吸纳](./docs/linear-p1.md)
+- [项目文档索引](./docs/README.md) · [架构总览](./docs/architecture.md) · [Agent 接入指南](./docs/agent-guide.md) · [专家与助手](./docs/expert-assistants.md) · [长期记忆与规则](./docs/agent-memory.md) · [上下文链接与反链](./docs/context-links.md) · [RAG 知识检索（LightRAG）](./docs/rag.md) · [站内固定内容 `/content` 与上下文拷贝](./docs/content.md) · [压力测试计划](./docs/stress-test-plan.md) · [Linear P1 吸纳](./docs/linear-p1.md)
 - [工作流图解（站点静态页）](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/workflow.html)
 - [Step 1：可行性评测报告](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step1-feasibility-report.md)
 - [Step 2：最小实现（Task/Team + Apollo）](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/step2-minimal-implementation.md)
