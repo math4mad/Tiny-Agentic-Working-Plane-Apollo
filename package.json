@@ -18,6 +18,8 @@
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"server/**/*.ts\" \"tests/**/*.ts\" \"scripts/**/*.mjs\" \"*.{ts,mjs,json}\"",
     "check:runtime": "node scripts/check-runtime-data.mjs",
+    "stress:seed": "node --import tsx scripts/stress/seed-workspace.mjs",
+    "stress:baseline": "node scripts/stress/http-baseline.mjs",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm check:runtime",
     "docs": "node --import ./scripts/typedoc-register.mjs node_modules/typedoc/bin/typedoc",
     "site:dev": "vite --config site/vite.config.ts",

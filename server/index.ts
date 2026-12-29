@@ -16,6 +16,15 @@ import { handleRemoteMcpRequest } from './remoteMcp'
 import { handleShareRequest } from './share'
 import { handleIntakeRequest } from './intake'
 import { handleDocumentShareRequest } from './documentShare'
+import {
+  incCounter,
+  incGauge,
+  observeHistogram,
+  recordHttpRequest,
+  recordResolverDuration,
+  renderPrometheusMetrics,
+  setGauge,
+} from './metrics'
 import { tickAutomations } from './automations'
 import { tickWebhookRetries } from './webhooks'
 import { getModelConfigSummary, initModelConfig } from './agent/modelConfig'
@@ -117,7 +126,35 @@ if (hasWildcardInstanceApproval()) {
 }
 
 const schema = makeExecutableSchema({ typeDefs, resolvers })
-const server = new ApolloServer<GraphQLContext>({ schema })
+const metricsApolloPlugin = {
+  requestDidStart() {
+    return {
+      didResolveOperation(context: { operationName?: string | null }) {
+        incCounter('wp_graphql_operations_total', {
+          operation: context.operationName || 'anonymous',
+        })
+      },
+      executionDidStart() {
+        return {
+          willResolveField({ info }: { info: { parentType?: { name?: string }; fieldName: string } }) {
+            const startedAt = performance.now()
+            return () => {
+              recordResolverDuration(
+                info.parentType?.name ?? 'Unknown',
+                info.fieldName,
+                performance.now() - startedAt,
+              )
+            }
+          },
+        }
+      },
+    }
+  },
+}
+const server = new ApolloServer<GraphQLContext>({
+  schema,
+  plugins: [metricsApolloPlugin as never],
+})
 await server.start()
 
 /** 读取并解析 JSON 请求体（限制 10MB）。 */
@@ -390,7 +427,43 @@ async function handleProjectAttachmentsExport(
   })
 }
 
-/** 处理普通 HTTP 请求：/graphql、/health、附件下载 / 导出与前端静态资源。 */
+function httpRouteLabel(rawUrl: string | undefined): string {
+  try {
+    const path = new URL(rawUrl ?? '/', 'http://localhost').pathname
+    if (path.startsWith('/doc/')) return '/doc/:token'
+    if (path.startsWith('/intake/')) return '/intake/:token'
+    if (path.startsWith('/share/')) return '/share/:token'
+    if (path.startsWith('/attachments/')) return '/attachments/:id'
+    if (path.startsWith('/projects/') && path.endsWith('/attachments/export')) {
+      return '/projects/:id/attachments/export'
+    }
+    if (path.startsWith('/automations/') && path.endsWith('/webhook')) {
+      return '/automations/:id/webhook'
+    }
+    if (path.startsWith('/content/')) return '/content/:kind/:id'
+    if (
+      path === '/graphql' ||
+      path === '/health' ||
+      path === '/metrics' ||
+      path === '/mcp' ||
+      path === '/readonly/mcp' ||
+      path === '/agent-mcp' ||
+      path === '/content'
+    ) {
+      return path
+    }
+    return path.startsWith('/assets/') ? '/assets/*' : '/static'
+  } catch {
+    return 'unknown'
+  }
+}
+
+function isLoopbackRequest(req: IncomingMessage): boolean {
+  const address = req.socket?.remoteAddress ?? ''
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1'
+}
+
+/** 处理普通 HTTP 请求：/graphql、/health、/metrics、附件下载 / 导出与前端静态资源。 */
 async function handleHttpRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
   if (url.pathname === '/health') {
@@ -398,6 +471,29 @@ async function handleHttpRequest(req: IncomingMessage, res: ServerResponse): Pro
     res.setHeader('content-type', 'application/json; charset=utf-8')
     res.setHeader('cache-control', 'no-store')
     res.end(JSON.stringify({ status: 'ok', pubsub: getPubSubKind() }))
+    return
+  }
+  if (url.pathname === '/metrics') {
+    const requiredToken = process.env.WORKING_PLANE_METRICS_TOKEN?.trim()
+    const headerTokenRaw = req.headers['x-wp-metrics-token']
+    const headerToken = Array.isArray(headerTokenRaw) ? headerTokenRaw[0] : headerTokenRaw
+    const authRaw = req.headers.authorization
+    const auth = Array.isArray(authRaw) ? authRaw.join('') : (authRaw ?? '')
+    const bearer = /^Bearer\s+(.+)$/i.exec(auth.trim())?.[1]
+    const authorized =
+      requiredToken !== undefined && requiredToken.length > 0
+        ? headerToken === requiredToken || bearer === requiredToken
+        : isLoopbackRequest(req)
+    if (!authorized) {
+      res.statusCode = 403
+      res.setHeader('content-type', 'application/json; charset=utf-8')
+      res.end(JSON.stringify({ error: 'forbidden' }))
+      return
+    }
+    res.statusCode = 200
+    res.setHeader('content-type', 'text/plain; version=0.0.4; charset=utf-8')
+    res.setHeader('cache-control', 'no-store')
+    res.end(req.method === 'HEAD' ? undefined : renderPrometheusMetrics())
     return
   }
   if (url.pathname === '/agent-mcp') {
@@ -560,10 +656,20 @@ async function handleHttpRequest(req: IncomingMessage, res: ServerResponse): Pro
 }
 
 const httpServer = createServer((req, res) => {
+  const startedAt = performance.now()
+  const method = req.method ?? 'GET'
+  const route = httpRouteLabel(req.url)
+  res.on('finish', () => {
+    recordHttpRequest(method, route, res.statusCode, performance.now() - startedAt)
+  })
   void handleHttpRequest(req, res)
 })
 
 const wsServer = new WebSocketServer({ server: httpServer, path: '/graphql' })
+wsServer.on('connection', (socket) => {
+  incGauge('wp_ws_connections', 1)
+  socket.on('close', () => incGauge('wp_ws_connections', -1))
+})
 const wsCleanup = useServer(
   {
     schema,
@@ -596,6 +702,7 @@ const automationIntervalMs = (() => {
 let automationTimer: NodeJS.Timeout | null = null
 if (automationIntervalMs > 0) {
   const runAutomationTick = async (): Promise<void> => {
+    const tickStartedAt = performance.now()
     try {
       const workspaceRecords = await listAllWorkspaces()
       for (const record of workspaceRecords) {
@@ -609,10 +716,15 @@ if (automationIntervalMs > 0) {
         })
       }
     } catch (cause) {
+      incCounter('wp_background_tick_errors_total', { task: 'automation' })
       console.warn(
         '[automation] 调度扫描失败:',
         cause instanceof Error ? cause.message : String(cause),
       )
+    } finally {
+      observeHistogram('wp_background_tick_ms', performance.now() - tickStartedAt, {
+        task: 'automation',
+      })
     }
   }
   automationTimer = setInterval(() => void runAutomationTick(), automationIntervalMs)
@@ -628,6 +740,7 @@ const webhookRetryIntervalMs = (() => {
 let webhookRetryTimer: NodeJS.Timeout | null = null
 if (webhookRetryIntervalMs > 0) {
   const runWebhookRetryTick = async (): Promise<void> => {
+    const tickStartedAt = performance.now()
     try {
       const workspaceRecords = await listAllWorkspaces()
       for (const record of workspaceRecords) {
@@ -641,18 +754,41 @@ if (webhookRetryIntervalMs > 0) {
         })
       }
     } catch (cause) {
+      incCounter('wp_background_tick_errors_total', { task: 'webhook_retry' })
       console.warn(
         '[webhook] 重试扫描失败:',
         cause instanceof Error ? cause.message : String(cause),
       )
+    } finally {
+      observeHistogram('wp_background_tick_ms', performance.now() - tickStartedAt, {
+        task: 'webhook_retry',
+      })
     }
   }
   webhookRetryTimer = setInterval(() => void runWebhookRetryTick(), webhookRetryIntervalMs)
   webhookRetryTimer.unref?.()
 }
 
+const metricsSampleIntervalMs = (() => {
+  const raw = process.env.WORKING_PLANE_METRICS_INTERVAL_MS?.trim()
+  const parsed = raw ? Number.parseInt(raw, 10) : 5_000
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 5_000
+})()
+const metricsSampleTimer = setInterval(() => {
+  const startedAt = performance.now()
+  setImmediate(() => {
+    setGauge('wp_event_loop_lag_ms', performance.now() - startedAt)
+    const memory = process.memoryUsage()
+    setGauge('wp_process_memory_rss_bytes', memory.rss)
+    setGauge('wp_process_heap_used_bytes', memory.heapUsed)
+    setGauge('wp_process_uptime_seconds', process.uptime())
+  })
+}, metricsSampleIntervalMs)
+metricsSampleTimer.unref?.()
+
 let shuttingDown = false
 const shutdown = async (): Promise<void> => {
+  if (metricsSampleTimer !== undefined) clearInterval(metricsSampleTimer)
   if (shuttingDown) return
   shuttingDown = true
   if (automationTimer !== null) clearInterval(automationTimer)

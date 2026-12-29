@@ -7,6 +7,7 @@
  * 事件 payload 自带 `workspaceId`，订阅端在 resolver 中按工作区与任务可见性过滤。
  */
 import Redis from 'ioredis'
+import { incCounter, incGauge, observeHistogram } from './metrics'
 
 type Listener = (payload: unknown) => void
 
@@ -181,7 +182,13 @@ export async function closePubSub(): Promise<void> {
 
 /** 发布事件到指定主题。 */
 export function publish(topic: string, payload: unknown): void {
-  void Promise.resolve(driver.publish(topic, payload)).catch(() => undefined)
+  const startedAt = performance.now()
+  incCounter('wp_pubsub_published_total', { topic })
+  void Promise.resolve(driver.publish(topic, payload))
+    .catch(() => undefined)
+    .finally(() => {
+      observeHistogram('wp_pubsub_publish_ms', performance.now() - startedAt, { topic })
+    })
 }
 
 /** 订阅主题，返回符合 AsyncIterableIterator 的异步迭代器。 */
@@ -197,9 +204,15 @@ export function subscribe<T>(topic: string): AsyncIterableIterator<T> {
     else pushQueue.push(value)
   }
 
+  incGauge('wp_pubsub_subscribers', 1, { topic })
+  let gaugeReleased = false
   const cleanup = (): void => {
     if (finished) return
     finished = true
+    if (!gaugeReleased) {
+      gaugeReleased = true
+      incGauge('wp_pubsub_subscribers', -1, { topic })
+    }
     driver.removeListener(topic, listener)
     while (pullQueue.length > 0) {
       const pending = pullQueue.shift()

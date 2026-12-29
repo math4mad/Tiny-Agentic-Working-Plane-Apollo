@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { normalizeTask, type Task } from '../src/domain/task'
 import type { WorkspaceInfo } from '../src/shared/workspaceApi'
+import { incCounter, incGauge, observeHistogram } from './metrics'
 
 /**
  * B/S 模式的 Node 文件存储。
@@ -46,9 +47,25 @@ const workspaceAls = new AsyncLocalStorage<WorkspaceRuntime>()
 /** 单进程内串行队列：保证并发写请求不会互相覆盖。 */
 let queue: Promise<unknown> = Promise.resolve()
 
-/** 等待前面的写入完成，再执行当前工作。 */
+/** 等待前面的写入完成，再执行当前工作（记录队列深度 / 等待 / 执行指标）。 */
 export function enqueue<T>(work: () => Promise<T>): Promise<T> {
-  const next = queue.then(work, work)
+  const enqueuedAt = performance.now()
+  incGauge('wp_write_queue_depth', 1)
+  const run = async (): Promise<T> => {
+    const waitMs = performance.now() - enqueuedAt
+    observeHistogram('wp_write_queue_wait_ms', waitMs)
+    const startedAt = performance.now()
+    try {
+      return await work()
+    } catch (cause) {
+      incCounter('wp_write_queue_errors_total')
+      throw cause
+    } finally {
+      observeHistogram('wp_write_queue_exec_ms', performance.now() - startedAt)
+      incGauge('wp_write_queue_depth', -1)
+    }
+  }
+  const next = queue.then(run, run)
   queue = next.then(
     () => undefined,
     () => undefined,
