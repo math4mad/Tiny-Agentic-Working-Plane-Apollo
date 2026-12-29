@@ -114,6 +114,8 @@ export interface AgentRunEvent {
     | 'waiting_resumed'
     | 'role_changed'
     | 'resync'
+  activityType?: 'thought' | 'action' | 'response' | 'elicitation' | 'error' | string
+  message?: string | null
   model: string
   delta: string | null
   error: string | null

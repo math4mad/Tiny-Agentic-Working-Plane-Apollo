@@ -28,6 +28,8 @@ import {
 } from './storage'
 import { getWorkspaceOrg } from './workspaceOrg'
 import { isAgentRole, type AgentRole } from './agent/config'
+import { appendAuditEvent, systemAuditActor } from './audit'
+import { workspaceInfo } from './storage'
 
 const AUTOMATIONS_FILE = 'automations.json'
 
@@ -384,12 +386,27 @@ export async function triggerTaskEventAutomations(
   )
   const triggered: string[] = []
   const errors: Array<{ id: string; error: string }> = []
+  const eventContextLines = [
+    `任务「${event.task.title}」id=${event.task.id} status=${event.task.status}${event.fromStatus ? ` from=${event.fromStatus}` : ''}`,
+  ]
+  if (event.type === 'assigned_to_agent' && event.task.delegate !== null) {
+    eventContextLines.push(
+      `委派对象：${event.task.delegate.kind}:${event.task.delegate.id}（${event.task.delegate.name}）`,
+    )
+  }
+  if (event.type === 'comment_mention' && event.comment !== null && event.comment !== undefined) {
+    eventContextLines.push(
+      `评论 id=${event.comment.id} 作者=${event.comment.authorName}（${event.comment.authorKind}）`,
+      `被 @ 的 Agent：${event.comment.mentionedAgentIds.join(', ')}`,
+      `评论内容：${event.comment.body}`,
+    )
+  }
   for (const automation of matched) {
     try {
       await runAutomation(automation.id, {
         taskId: event.task.id,
         triggeredBy: `task_event:${event.type}`,
-        context: `任务「${event.task.title}」id=${event.task.id} status=${event.task.status}${event.fromStatus ? ` from=${event.fromStatus}` : ''}`,
+        context: eventContextLines.join('\n'),
         runner: options.runner,
       })
       triggered.push(automation.id)
@@ -398,6 +415,23 @@ export async function triggerTaskEventAutomations(
         id: automation.id,
         error: cause instanceof Error ? cause.message : String(cause),
       })
+    }
+  }
+  if (triggered.length > 0) {
+    try {
+      const { workspaceId } = await workspaceInfo()
+      for (const automationId of triggered) {
+        await appendAuditEvent({
+          actor: systemAuditActor('automation'),
+          action: 'automation.task_event_triggered',
+          targetType: 'automation',
+          targetId: automationId,
+          workspaceId,
+          detail: `event=${event.type}; taskId=${event.task.id}; actorKind=${event.actorKind ?? 'system'}`,
+        })
+      }
+    } catch {
+      // 审计失败不影响触发结果
     }
   }
   return { triggered, errors }

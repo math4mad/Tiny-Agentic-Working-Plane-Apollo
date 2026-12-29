@@ -40,6 +40,7 @@ const KIND_LABELS: Record<Notification['kind'], string> = {
   agent_run_waiting: 'Agent 等待处理',
   agent_run_completed: 'Agent 完成',
   agent_run_failed: 'Agent 失败',
+  agent_budget_alert: 'Agent 预算告警',
 }
 
 function relativeTime(iso: string, locale: string, now: Date): string {

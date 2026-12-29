@@ -335,6 +335,8 @@ describe('Linear P1 domain models', () => {
       readOnly: true,
       approvalPolicy: 'deny_high_risk',
       allowedRoles: ['plan'],
+      credentialPolicy: 'none',
+      credentialEnvVar: null,
       createdAt: '',
       updatedAt: '',
       version: 1,

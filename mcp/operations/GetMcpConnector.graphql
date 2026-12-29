@@ -9,6 +9,8 @@ query GetMcpConnector($id: ID!) {
     readOnly
     approvalPolicy
     allowedRoles
+    credentialPolicy
+    credentialEnvVar
     createdAt
     updatedAt
     version

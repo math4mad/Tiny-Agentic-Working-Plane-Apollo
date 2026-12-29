@@ -38,6 +38,10 @@ export interface ModelUsageRecord {
   runId: string
   role: string
   actorName: string
+  /** 若本次调用使用 Expert 配置，记录专家 id（用于 Expert 月度预算统计；旧记录为 null）。 */
+  expertId?: string | null
+  /** 若由 Agent Token 触发，记录 Token id（用于 Agent 月度预算统计；旧记录为 null）。 */
+  agentId?: string | null
   provider: string
   model: string
   status: UsageCallStatus
@@ -330,6 +334,8 @@ function normalizeStoredUsageRecord(raw: unknown): ModelUsageRecord | null {
     runId: item.runId,
     role: item.role,
     actorName: typeof item.actorName === 'string' ? item.actorName : item.role,
+    expertId: typeof item.expertId === 'string' && item.expertId.length > 0 ? item.expertId : null,
+    agentId: typeof item.agentId === 'string' && item.agentId.length > 0 ? item.agentId : null,
     provider: item.provider,
     model: item.model,
     status: normalizeStatus(item.status),
@@ -454,6 +460,8 @@ export async function recordModelUsage(input: ModelUsageInput): Promise<ModelUsa
     runId: input.runId,
     role: input.role || 'unknown',
     actorName: input.actorName || input.role || 'unknown',
+    expertId: typeof input.expertId === 'string' && input.expertId.length > 0 ? input.expertId : null,
+    agentId: typeof input.agentId === 'string' && input.agentId.length > 0 ? input.agentId : null,
     provider: input.provider || 'unknown',
     model: input.model || 'unknown',
     status: normalizeStatus(input.status),

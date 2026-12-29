@@ -45,6 +45,7 @@ const HUMAN_ONLY_TOOLS = new Set<string>([
   'DeleteMemory',
   'SetUserRole',
   'SetUserDisabled',
+  'UpdateAgentTokenBudget',
 ])
 
 const WRITE_SCOPES: readonly AgentScope[] = ['TASKS_WRITE', 'ACTIVITY_WRITE', 'WORKSPACE_WRITE']
@@ -60,6 +61,7 @@ const TASK_READ_TOOLS = new Set([
   'GetAgentRun',
   'ListAgentRuns',
   'AgentRunTrace',
+  'AgentRunEvents',
   'ListExperts',
   'GetExpert',
   'ListExpertTemplates',
@@ -165,6 +167,8 @@ const BOTH_RUN_SCOPES_TOOLS = new Set([
   'RunPlanAgent',
   'RunTeamPipeline',
   'SubmitTaskAcceptance',
+  'RequestAgentInput',
+  'SubmitAgentInput',
 ])
 const WORKSPACE_WRITE_TOOLS = new Set([
   'CreateArea',

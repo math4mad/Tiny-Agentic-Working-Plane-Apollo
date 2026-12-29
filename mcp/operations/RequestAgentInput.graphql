@@ -1,0 +1,10 @@
+mutation RequestAgentInput($runId: ID!, $prompt: String!) {
+  requestAgentInput(runId: $runId, prompt: $prompt) {
+    runId
+    taskId
+    role
+    lifecycleState
+    status
+    startedAt
+  }
+}

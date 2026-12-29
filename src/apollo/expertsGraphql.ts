@@ -24,6 +24,9 @@ export const EXPERT_FIELDS = gql`
     tools
     approvalPolicy
     skills
+    skillIds
+    monthlyTokenBudget
+    monthlyCostBudgetUsd
     defaultProjectId
     defaultWorkdir
     permissions {

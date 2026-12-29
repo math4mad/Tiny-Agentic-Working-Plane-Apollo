@@ -48,6 +48,9 @@ export interface ExpertInput {
   tools?: string[]
   approvalPolicy?: ExpertApprovalPolicy
   skills?: string[]
+  skillIds?: string[]
+  monthlyTokenBudget?: number | null
+  monthlyCostBudgetUsd?: number | null
   defaultProjectId?: string | null
   defaultWorkdir?: string | null
   permissions?: {

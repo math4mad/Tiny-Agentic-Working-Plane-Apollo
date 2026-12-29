@@ -1,0 +1,14 @@
+mutation SubmitAgentInput($runId: ID!, $input: String!) {
+  submitAgentInput(runId: $runId, input: $input) {
+    runId
+    taskId
+    role
+    model
+    text
+    durationMs
+    inputTokens
+    outputTokens
+    changedFiles
+    previousRunId
+  }
+}

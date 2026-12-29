@@ -453,6 +453,106 @@ export async function notifyTaskEventSafe(input: NotifyTaskEventInput): Promise<
   }
 }
 
+export interface NotifyWorkspaceManagersInput {
+  kind: NotificationKind
+  title: string
+  summary: string
+  priority?: NotificationPriority
+  actorKind: 'human' | 'agent' | 'system'
+  actorName: string
+  taskId?: string | null
+  runId?: string | null
+  projectId?: string | null
+  dedupeKey?: string | null
+}
+
+/** 直接通知当前工作区所有者 / 管理员（如月度预算告警）；不依赖任务参与者关系。 */
+export async function notifyWorkspaceManagers(
+  input: NotifyWorkspaceManagersInput,
+): Promise<Notification[]> {
+  const { workspaceId } = await workspaceInfo()
+  const [record, memberIds] = await Promise.all([
+    getWorkspaceRecord(workspaceId),
+    getWorkspaceMemberIds(workspaceId),
+  ])
+  if (record === null) return []
+  const memberSet = new Set(memberIds)
+  const recipients = [...new Set([record.ownerId, ...record.admins])].filter(
+    (id) => typeof id === 'string' && id.length > 0 && memberSet.has(id),
+  )
+  if (recipients.length === 0) return []
+  const created = await enqueue(async () => {
+    const index = await readIndex()
+    const now = new Date().toISOString()
+    const dedupeKey = input.dedupeKey ?? null
+    const fresh: Notification[] = []
+    for (const userId of recipients) {
+      if (
+        dedupeKey !== null &&
+        index.notifications.some(
+          (notification) => notification.userId === userId && notification.dedupeKey === dedupeKey,
+        )
+      ) {
+        continue
+      }
+      const notification: Notification = {
+        id: crypto.randomUUID(),
+        userId,
+        kind: input.kind,
+        priority: input.priority ?? defaultPriorityForKind(input.kind),
+        title: clipNotificationText(input.title, 160) || '工作区通知',
+        summary: clipNotificationText(input.summary, 280),
+        taskId: input.taskId ?? null,
+        activityId: null,
+        runId: input.runId ?? null,
+        projectId: input.projectId ?? null,
+        actorKind: input.actorKind,
+        actorName: clipNotificationText(input.actorName, 80) || '系统',
+        createdAt: now,
+        readAt: null,
+        snoozedUntil: null,
+        dedupeKey,
+      }
+      index.notifications.push(notification)
+      fresh.push(notification)
+    }
+    if (fresh.length > 0) {
+      index.notifications = pruneNotifications(index.notifications)
+      await writeIndex(index)
+    }
+    const counts = new Map<string, number>()
+    for (const notification of fresh) {
+      counts.set(notification.userId, countUnreadNotifications(index.notifications, notification.userId))
+    }
+    return { fresh, counts }
+  })
+  for (const notification of created.fresh) {
+    publishInboxChange({
+      workspaceId,
+      userId: notification.userId,
+      type: 'CREATED',
+      notification,
+      unreadCount: created.counts.get(notification.userId) ?? 0,
+      at: notification.createdAt,
+    })
+  }
+  return created.fresh
+}
+
+/** 预算告警通知 best-effort 包装。 */
+export async function notifyWorkspaceManagersSafe(
+  input: NotifyWorkspaceManagersInput,
+): Promise<void> {
+  try {
+    await notifyWorkspaceManagers(input)
+  } catch (cause) {
+    console.warn(
+      '[inbox] 管理员通知生成失败（不影响主流程）:',
+      cause instanceof Error ? cause.message : String(cause),
+    )
+  }
+}
+
 /** Agent 运行生命周期进入需要用户关注的状态时发通知（best-effort）。 */
 export async function notifyAgentRunLifecycleSafe(run: {
   runId: string

@@ -14,6 +14,11 @@
  */
 import { join } from 'node:path'
 import { enqueue, getDataDir, readJsonOrNull, writeTextAtomic } from '../storage'
+import {
+  normalizeAgentActivityType,
+  sanitizeActivityMessage,
+  type AgentActivityType,
+} from '../../src/domain/agentActivity'
 
 export interface DurableAgentRunEvent {
   seq: number
@@ -21,6 +26,8 @@ export interface DurableAgentRunEvent {
   taskId: string
   workspaceId: string
   type: string
+  activityType?: AgentActivityType
+  message?: string | null
   role: string
   model: string
   at: string
@@ -112,6 +119,8 @@ function normalizeDurableEvent(raw: unknown): DurableAgentRunEvent | null {
     taskId: item.taskId,
     workspaceId: item.workspaceId,
     type: item.type,
+    activityType: normalizeAgentActivityType(item.activityType, item.type),
+    message: sanitizeActivityMessage(item.message),
     role: typeof item.role === 'string' ? item.role : '',
     model: typeof item.model === 'string' ? item.model : '',
     at: item.at,

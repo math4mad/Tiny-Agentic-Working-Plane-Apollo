@@ -12,6 +12,8 @@ mutation CreateExpert($input: CreateExpertInput!) {
     approvalPolicy
     skills
     skillIds
+    monthlyTokenBudget
+    monthlyCostBudgetUsd
     defaultProjectId
     defaultWorkdir
     permissions {

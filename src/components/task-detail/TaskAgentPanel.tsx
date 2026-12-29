@@ -9,7 +9,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Bot, Clock3, ExternalLink, Play, RefreshCw, Sparkles } from 'lucide-react'
-import { fetchTaskAgentSession, runDelegatedAgent, type TaskAgentSessionData } from '@/api/agentRuntime'
+import {
+  fetchTaskAgentSession,
+  runDelegatedAgent,
+  submitAgentInput,
+  type TaskAgentSessionData,
+} from '@/api/agentRuntime'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
 import type { Expert } from '@/domain/expert'
@@ -23,6 +28,22 @@ const STATE_LABELS: Record<string, string> = {
   completed: '已完成',
   failed: '失败',
   cancelled: '已取消',
+}
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  thought: '思考',
+  action: '动作',
+  response: '回复',
+  elicitation: '待输入',
+  error: '错误',
+}
+
+const ACTIVITY_CLASS: Record<string, string> = {
+  thought: 'bg-violet-500/10 text-violet-600 dark:text-violet-400',
+  action: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
+  response: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+  elicitation: 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
+  error: 'bg-destructive/10 text-destructive',
 }
 
 export interface TaskAgentPanelProps {
@@ -39,6 +60,8 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [instructions, setInstructions] = useState('')
+  const [reply, setReply] = useState('')
+  const [replyBusy, setReplyBusy] = useState(false)
   const [runMessage, setRunMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -115,6 +138,37 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
   }
 
   const state = session?.state ?? 'idle'
+  const waitingRunId =
+    state === 'waiting_input'
+      ? (session?.activeRunId ?? session?.latestRun?.runId ?? null)
+      : null
+
+  const sendReply = async (): Promise<void> => {
+    if (replyBusy || waitingRunId === null) return
+    const text = reply.trim()
+    if (text.length === 0) {
+      setError(tText('回复内容不能为空'))
+      return
+    }
+    setReplyBusy(true)
+    setError(null)
+    setRunMessage(null)
+    try {
+      const result = await submitAgentInput(waitingRunId, text)
+      setReply('')
+      setRunMessage(
+        tText('已提交回复并续跑（{{role}} · {{runId}}）', {
+          role: result.role,
+          runId: result.runId.slice(0, 8),
+        }),
+      )
+      await refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('提交回复失败'))
+    } finally {
+      setReplyBusy(false)
+    }
+  }
 
   return (
     <div className="mx-1.5 mt-3 rounded-lg border border-border/70 bg-background/35 p-2.5">
@@ -233,8 +287,75 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
         </p>
       )}
 
+      {waitingRunId !== null && (
+        <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 p-2">
+          <span className="text-[10.5px] font-medium text-amber-700 dark:text-amber-400">
+            {tText('Needs Input：Agent 正在等待你的回复')}
+          </span>
+          <textarea
+            className="min-h-12 w-full resize-y rounded-md border border-border/70 bg-card px-2 py-1.5 text-[11.5px] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+            value={reply}
+            onChange={(event) => setReply(event.target.value)}
+            placeholder={tText('输入回复，提交后将作为补充指令继续运行…')}
+            aria-label={tText('Needs Input 回复')}
+            rows={2}
+          />
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="xs"
+              className="h-7 gap-1 text-[11px]"
+              disabled={replyBusy}
+              onClick={() => void sendReply()}
+            >
+              <Play className="size-3" />
+              {replyBusy ? tText('提交中…') : tText('回复并继续')}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {runMessage !== null && <p className="mt-1.5 text-[10.5px] text-emerald-600 dark:text-emerald-400">{runMessage}</p>}
       {error !== null && <p className="mt-1.5 text-[10.5px] text-destructive">{error}</p>}
+
+      {session !== null && session.events.length > 0 && (
+        <div className="mt-2.5 border-t border-border/60 pt-2">
+          <p className="mb-1 flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground">
+            <Sparkles className="size-3" />
+            {tText('活动流')}
+          </p>
+          <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+            {session.events.slice(-20).map((event) => {
+              const activity = event.activityType ?? event.type
+              const text =
+                event.message ??
+                (event.type === 'delta' ? event.delta : null) ??
+                event.error ??
+                event.reason ??
+                event.toolName ??
+                ''
+              if (event.type === 'delta' && !text) return null
+              return (
+                <li key={`${event.runId}:${event.seq}`} className="flex items-start gap-1.5 text-[10.5px]">
+                  <span
+                    className={cn(
+                      'mt-px shrink-0 rounded px-1 py-px text-[9.5px] font-medium',
+                      ACTIVITY_CLASS[activity] ?? 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {tText(ACTIVITY_LABELS[activity] ?? activity)}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words text-muted-foreground">
+                    {text || event.type}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground/60">
+                    #{event.seq}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       {session !== null && session.runs.length > 0 && (
         <div className="mt-2.5 border-t border-border/60 pt-2">

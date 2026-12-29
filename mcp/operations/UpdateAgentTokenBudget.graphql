@@ -1,0 +1,8 @@
+mutation UpdateAgentTokenBudget($id: ID!, $monthlyTokenBudget: Int, $monthlyCostBudgetUsd: Float) {
+  updateAgentTokenBudget(id: $id, monthlyTokenBudget: $monthlyTokenBudget, monthlyCostBudgetUsd: $monthlyCostBudgetUsd) {
+    id
+    name
+    monthlyTokenBudget
+    monthlyCostBudgetUsd
+  }
+}

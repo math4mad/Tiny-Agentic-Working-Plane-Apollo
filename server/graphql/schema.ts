@@ -115,6 +115,8 @@ export const typeDefs = /* GraphQL */ `
     activeRunId: ID
     latestRun: AgentRunRecord
     runs: [AgentRunRecord!]!
+    """最近一次运行的持久化活动流事件（按 seq 升序；用于任务详情侧边栏展示与重放）。"""
+    events: [AgentRunEvent!]!
   }
 
   input RunDelegatedAgentInput {
@@ -267,6 +269,10 @@ export const typeDefs = /* GraphQL */ `
     allowedProjectIds: [ID!]!
     """只读 Token：不能执行写操作。"""
     readOnly: Boolean!
+    """月度 token 软上限（null 表示不限；按 Agent Token 触发方归集）。"""
+    monthlyTokenBudget: Int
+    """月度费用软上限 USD（null 表示不限）。"""
+    monthlyCostBudgetUsd: Float
   }
 
   """创建 Agent Token 的返回；token 仅返回这一次。"""
@@ -285,6 +291,10 @@ export const typeDefs = /* GraphQL */ `
     allowedProjectIds: [ID!]
     """只读 Token：自动收窄为只读 scope，并拒绝写操作与远端 MCP mutation。"""
     readOnly: Boolean
+    """月度 token 软上限（可选；达到上限后暂停新运行并通知 owner/admin）。"""
+    monthlyTokenBudget: Int
+    """月度费用软上限 USD（可选）。"""
+    monthlyCostBudgetUsd: Float
   }
 
   """一次请求中携带的 Team 角色配置。"""
@@ -1241,12 +1251,25 @@ export const typeDefs = /* GraphQL */ `
     limit: Int!
   }
 
+  """Agent 活动流语义分类（thought / action / response / elicitation / error）。"""
+  enum AgentActivityType {
+    thought
+    action
+    response
+    elicitation
+    error
+  }
+
   """Agent 流式运行事件（经现有 GraphQL Subscription 通道推送）。"""
   type AgentRunEvent {
     runId: ID!
     taskId: ID!
     role: String!
     type: AgentRunEventType!
+    """活动流展示分类（由事件类型推导或显式指定）。"""
+    activityType: AgentActivityType!
+    """活动流短消息（Needs Input 提示 / 用户回复 / 摘要等）。"""
+    message: String
     model: String!
     delta: String
     error: String
@@ -1669,6 +1692,10 @@ export const typeDefs = /* GraphQL */ `
     skills: [String!]!
     """绑定的可复用 Skills 库 id 列表（同工作区已启用 Skill）。"""
     skillIds: [ID!]!
+    """月度 token 软上限（null 表示不限）。"""
+    monthlyTokenBudget: Int
+    """月度费用软上限 USD（null 表示不限）。"""
+    monthlyCostBudgetUsd: Float
     defaultProjectId: ID
     defaultWorkdir: String
     permissions: ExpertPermissions!
@@ -1720,6 +1747,8 @@ export const typeDefs = /* GraphQL */ `
     skills: [String!]
     """绑定的可复用 Skills 库 id 列表（同工作区已启用 Skill）。"""
     skillIds: [ID!]
+    monthlyTokenBudget: Int
+    monthlyCostBudgetUsd: Float
     defaultProjectId: ID
     defaultWorkdir: String
     permissions: ExpertPermissionsInput
@@ -1742,6 +1771,8 @@ export const typeDefs = /* GraphQL */ `
     approvalPolicy: ExpertApprovalPolicy
     skills: [String!]
     skillIds: [ID!]
+    monthlyTokenBudget: Int
+    monthlyCostBudgetUsd: Float
     defaultProjectId: ID
     defaultWorkdir: String
     permissions: ExpertPermissionsInput
@@ -2368,6 +2399,7 @@ export const typeDefs = /* GraphQL */ `
     agent_run_waiting
     agent_run_completed
     agent_run_failed
+    agent_budget_alert
   }
 
   enum NotificationPriority {
@@ -2889,6 +2921,10 @@ export const typeDefs = /* GraphQL */ `
     readOnly: Boolean!
     approvalPolicy: String!
     allowedRoles: [String!]!
+    """凭据策略：none（不使用凭据）/ expert（仅 Expert 运行可使用）/ trigger_user（仅 Human 触发可使用）。"""
+    credentialPolicy: String!
+    """凭据环境变量名（只保存变量名，绝不保存/回显密钥值）。"""
+    credentialEnvVar: String
     createdAt: String!
     updatedAt: String!
     version: Int!
@@ -2904,6 +2940,8 @@ export const typeDefs = /* GraphQL */ `
     readOnly: Boolean
     approvalPolicy: String
     allowedRoles: [String!]
+    credentialPolicy: String
+    credentialEnvVar: String
   }
 
   input UpdateMcpConnectorInput {
@@ -2916,6 +2954,8 @@ export const typeDefs = /* GraphQL */ `
     readOnly: Boolean
     approvalPolicy: String
     allowedRoles: [String!]
+    credentialPolicy: String
+    credentialEnvVar: String
     expectedVersion: Int
   }
 
@@ -3251,6 +3291,8 @@ export const typeDefs = /* GraphQL */ `
     agentRunList(filter: AgentRunFilterInput, limit: Int, offset: Int): AgentRunList!
     """读取一次运行的 Mastra Observability trace（span 树，limit 截断）；运行不存在返回 null。"""
     agentRunTrace(runId: ID!, limit: Int): AgentRunTrace
+    """读取一次运行的持久化活动流事件（按 seq 升序；afterSeq 用于增量/重放补齐）。"""
+    agentRunEvents(runId: ID!, afterSeq: Int): [AgentRunEvent!]!
     """当前工作区可见的专家列表（Human 按角色可见性过滤；Agent Token 需 TASKS_READ）。"""
     experts: [Expert!]!
     """按 id 读取单个专家；不可见或不存在返回 null。"""
@@ -3398,6 +3440,8 @@ export const typeDefs = /* GraphQL */ `
     createAgentToken(input: CreateAgentTokenInput!): AgentTokenPayload!
     """吊销 Agent API Token（仅 Human 登录用户）。"""
     revokeAgentToken(id: ID!): Boolean!
+    """设置 Agent Token 月度 token / 费用预算（仅工作区所有者或管理员；传 null 取消限制）。"""
+    updateAgentTokenBudget(id: ID!, monthlyTokenBudget: Int, monthlyCostBudgetUsd: Float): Agent!
     """创建任务卡，并在同一次请求中写入 Team 角色配置；reporterId 取自当前登录用户。"""
     createTask(input: CreateTaskInput!): Task!
     """局部更新任务卡或 Team 配置；可携带 expectedVersion 做乐观并发控制。"""
@@ -3532,6 +3576,10 @@ export const typeDefs = /* GraphQL */ `
     cancelAgentRun(runId: ID!): Boolean!
     """重试一次已结束的运行：按原任务/项目与角色创建新 run，并记录 previousRunId 关联。"""
     retryAgentRun(runId: ID!, extraInstructions: String): AgentRunResult!
+    """将运行中的 Agent 标记为 Needs Input（waiting_input）并发送 elicitation 提示。"""
+    requestAgentInput(runId: ID!, prompt: String!): AgentRunRecord!
+    """回复 Needs Input 输入并续跑（旧 run 取消，新 run previousRunId 关联旧 run）。"""
+    submitAgentInput(runId: ID!, input: String!): AgentRunResult!
     """新建保存视图（共享视图或当前主体的个人视图；需 TASKS_WRITE）。"""
     createSavedView(input: CreateSavedViewInput!): SavedView!
     """更新保存视图（所有者或工作区管理者；支持 expectedVersion 乐观锁）。"""

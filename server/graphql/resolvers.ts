@@ -25,6 +25,7 @@ import {
   createAgentToken,
   listAgents,
   revokeAgentToken,
+  updateAgentTokenBudget,
 } from '../agents'
 import { appendAuditEvent, auditActorFromUser, listAuditEvents } from '../audit'
 import { resolvePublicUrl } from '../publicUrl'
@@ -325,6 +326,9 @@ import {
   listAllAgentRunRecordsFiltered,
   type AgentRunListFilter,
 } from '../agent/runs'
+import { requestAgentInput, submitAgentInput } from '../agent/sessionInput'
+import { normalizeAgentActivityType } from '../../src/domain/agentActivity'
+import type { DurableAgentRunEvent } from '../agent/eventStore'
 import { instanceEnvApprovedTools } from '../agent/approval'
 import { emitAgentSessionWebhook } from '../agent/sessionWebhook'
 import type { NotificationKind, NotificationPriority } from '../../src/domain/inbox'
@@ -542,6 +546,46 @@ async function requireWorkspaceManagerAudit(
 ): Promise<{ account: NonNullable<GraphQLContext['user']>; audit: ReturnType<typeof auditActorFromUser> }> {
   const account = await requireWorkspaceManager(context)
   return { account, audit: auditActorFromUser(account) }
+}
+
+/** 把持久化 Agent 运行事件映射为 GraphQL AgentRunEvent 形状（活动流 / 重放共用）。 */
+function durableEventToAgentRunEvent(event: DurableAgentRunEvent) {
+  return {
+    workspaceId: event.workspaceId,
+    runId: event.runId,
+    taskId: event.taskId,
+    role: event.role,
+    type: event.type,
+    activityType: normalizeAgentActivityType(event.activityType, event.type),
+    message: event.message ?? null,
+    model: event.model,
+    delta: null,
+    error: event.error,
+    inputTokens: event.inputTokens,
+    outputTokens: event.outputTokens,
+    durationMs: event.durationMs,
+    seq: event.seq,
+    durable: true,
+    resyncRequired: false,
+    stepIndex: event.stepIndex,
+    toolName: event.toolName,
+    lifecycleState: event.lifecycleState,
+    reason: event.reason,
+    createdAt: event.at,
+  }
+}
+
+async function requireVisibleRunRecord(runId: string, context: GraphQLContext) {
+  const record = await getAgentRunRecord(runId)
+  if (record === null) {
+    throw new GraphQLError('运行记录不存在', { extensions: { code: 'BAD_USER_INPUT' } })
+  }
+  if (record.taskId.startsWith('project:')) {
+    await requireVisibleProject(record.taskId.slice('project:'.length), context)
+  } else {
+    await requireVisibleTarget(record.taskId, context)
+  }
+  return record
 }
 
 /** best-effort 触发任务事件 Automations（不阻断主流程）。 */
@@ -2139,6 +2183,31 @@ export const resolvers = {
       if (!(await isAgentRunVisible(record.taskId, context))) return null
       return getAgentRunTrace(args.runId, { limit: args.limit ?? null })
     },
+    agentRunEvents: async (
+      _parent: unknown,
+      args: { runId: string; afterSeq?: number | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const record = await requireVisibleRunRecord(args.runId, context)
+      const replay = await listDurableRunEvents(record.runId, args.afterSeq ?? 0)
+      if (replay.resyncRequired) {
+        return [
+          {
+            ...buildAgentRunResyncPayload({
+              workspaceId: context.workspaceId,
+              runId: record.runId,
+              taskId: record.taskId,
+              role: record.role,
+              model: record.model,
+              seq: replay.prunedBefore,
+              reason: 'event_history_window_exceeded',
+            }),
+          },
+        ]
+      }
+      return replay.events.map(durableEventToAgentRunEvent)
+    },
     taskAgentSession: async (
       _parent: unknown,
       args: { taskId: string },
@@ -2179,6 +2248,10 @@ export const resolvers = {
             state = 'idle'
         }
       }
+      const events =
+        latest !== null
+          ? (await listDurableRunEvents(latest.runId, 0)).events.map(durableEventToAgentRunEvent)
+          : []
       return {
         taskId: task.id,
         delegate: task.delegate ?? null,
@@ -2186,6 +2259,7 @@ export const resolvers = {
         activeRunId: active?.runId ?? null,
         latestRun: latest,
         runs,
+        events,
       }
     },
     // —— Inbox 通知中心 ——
@@ -2905,6 +2979,8 @@ export const resolvers = {
           scopes?: string[] | null
           allowedProjectIds?: string[] | null
           readOnly?: boolean | null
+          monthlyTokenBudget?: number | null
+          monthlyCostBudgetUsd?: number | null
         }
       },
       context: GraphQLContext,
@@ -2936,6 +3012,50 @@ export const resolvers = {
         detail: `name=${payload.agent.name}; scopes=${payload.agent.scopes.join(',')}; readOnly=${payload.agent.readOnly === true}; projects=${(payload.agent.allowedProjectIds ?? []).join(',') || '*'}`,
       })
       return { ...payload, agent: { ...payload.agent, ownerless: false } }
+    },
+    updateAgentTokenBudget: async (
+      _parent: unknown,
+      args: {
+        id: string
+        monthlyTokenBudget?: number | null
+        monthlyCostBudgetUsd?: number | null
+      },
+      context: GraphQLContext,
+    ) => {
+      const account = requireAccount(context)
+      const record = await getWorkspaceRecord(context.workspaceId)
+      if (!record || !canManageWorkspace(record, account.id)) {
+        throw new GraphQLError('只有工作区所有者或管理员可以修改 Agent Token 预算', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      let updated
+      try {
+        updated = await updateAgentTokenBudget(args.id, {
+          ...(args.monthlyTokenBudget !== undefined
+            ? { monthlyTokenBudget: args.monthlyTokenBudget }
+            : {}),
+          ...(args.monthlyCostBudgetUsd !== undefined
+            ? { monthlyCostBudgetUsd: args.monthlyCostBudgetUsd }
+            : {}),
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      if (updated === null) {
+        throw new GraphQLError('Agent Token 不存在或不属于当前工作区', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'agent_token.budget_updated',
+        targetType: 'agent_token',
+        targetId: updated.id,
+        workspaceId: context.workspaceId,
+        detail: `monthlyTokenBudget=${updated.monthlyTokenBudget ?? 'unlimited'}; monthlyCostBudgetUsd=${updated.monthlyCostBudgetUsd ?? 'unlimited'}`,
+      })
+      return { ...updated, ownerless: false }
     },
     revokeAgentToken: async (
       _parent: unknown,
@@ -3087,9 +3207,16 @@ export const resolvers = {
         projectId: task.projectId,
         data: { task, actor: webhookActorFromContext(context) },
       })
-      triggerTaskEventAutomationsSafe({ type: 'created', task })
+      triggerTaskEventAutomationsSafe({ type: 'created', task, actorKind: context.actor.kind })
       if (task.assigneeId !== null) {
-        triggerTaskEventAutomationsSafe({ type: 'assigned', task })
+        triggerTaskEventAutomationsSafe({ type: 'assigned', task, actorKind: context.actor.kind })
+      }
+      if (task.delegate !== null) {
+        triggerTaskEventAutomationsSafe({
+          type: 'assigned_to_agent',
+          task,
+          actorKind: context.actor.kind,
+        })
       }
       return task
     },
@@ -3306,10 +3433,18 @@ export const resolvers = {
           task,
           fromStatus: previous.status,
           toStatus: task.status,
+          actorKind: context.actor.kind,
         })
       }
       if (previous.assigneeId !== task.assigneeId && task.assigneeId !== null) {
-        triggerTaskEventAutomationsSafe({ type: 'assigned', task })
+        triggerTaskEventAutomationsSafe({ type: 'assigned', task, actorKind: context.actor.kind })
+      }
+      if (delegateChanged && task.delegate !== null) {
+        triggerTaskEventAutomationsSafe({
+          type: 'assigned_to_agent',
+          task,
+          actorKind: context.actor.kind,
+        })
       }
       return task
     },
@@ -3713,6 +3848,23 @@ export const resolvers = {
         workspaceId: context.workspaceId,
         detail: `taskId=${comment.taskId}; parent=${comment.parentCommentId ?? '-'}; mentions=${resolvedMentions.mentions.join(',') || '-'}`,
       })
+      const mentionedAgents = resolvedMentions.recipients.filter(
+        (recipient) => recipient.kind === 'agent',
+      )
+      if (mentionedAgents.length > 0) {
+        triggerTaskEventAutomationsSafe({
+          type: 'comment_mention',
+          task,
+          actorKind: principal.kind,
+          comment: {
+            id: comment.id,
+            body: comment.body.slice(0, 500),
+            authorKind: principal.kind,
+            authorName: context.actor.name || principal.id,
+            mentionedAgentIds: mentionedAgents.map((recipient) => recipient.id),
+          },
+        })
+      }
       await publishTaskCommentChange('CREATED', task.id, comment)
       emitWebhookEventSafe({
         event: 'task_comment.created',
@@ -4101,6 +4253,8 @@ export const resolvers = {
         approvalPolicy?: 'inherit' | 'deny_high_risk' | null
         skills?: string[] | null
         skillIds?: string[] | null
+        monthlyTokenBudget?: number | null
+        monthlyCostBudgetUsd?: number | null
         defaultProjectId?: string | null
         defaultWorkdir?: string | null
         permissions?: { editRoles?: string[] | null; useRoles?: string[] | null } | null
@@ -4120,6 +4274,8 @@ export const resolvers = {
         approvalPolicy: raw.approvalPolicy ?? undefined,
         skills: raw.skills ?? undefined,
         skillIds: raw.skillIds ?? undefined,
+        monthlyTokenBudget: raw.monthlyTokenBudget ?? null,
+        monthlyCostBudgetUsd: raw.monthlyCostBudgetUsd ?? null,
         defaultProjectId: raw.defaultProjectId ?? null,
         defaultWorkdir: raw.defaultWorkdir ?? null,
         permissions: toExpertPermissionsInput(raw.permissions),
@@ -4155,6 +4311,8 @@ export const resolvers = {
         approvalPolicy?: 'inherit' | 'deny_high_risk' | null
         skills?: string[] | null
         skillIds?: string[] | null
+        monthlyTokenBudget?: number | null
+        monthlyCostBudgetUsd?: number | null
         defaultProjectId?: string | null
         defaultWorkdir?: string | null
         permissions?: { editRoles?: string[] | null; useRoles?: string[] | null } | null
@@ -4178,6 +4336,8 @@ export const resolvers = {
       }
       if (raw.skills !== undefined) patch.skills = raw.skills ?? undefined
       if (raw.skillIds !== undefined) patch.skillIds = raw.skillIds ?? []
+      if (raw.monthlyTokenBudget !== undefined) patch.monthlyTokenBudget = raw.monthlyTokenBudget
+      if (raw.monthlyCostBudgetUsd !== undefined) patch.monthlyCostBudgetUsd = raw.monthlyCostBudgetUsd
       if (raw.defaultProjectId !== undefined) patch.defaultProjectId = raw.defaultProjectId
       if (raw.defaultWorkdir !== undefined) patch.defaultWorkdir = raw.defaultWorkdir
       if (raw.permissions !== undefined) {
@@ -5506,6 +5666,8 @@ export const resolvers = {
         taskId: task.id,
         extraInstructions: args.input.extraInstructions ?? null,
         expertId: expert?.id ?? null,
+        initiatedByAgentId: principal.kind === 'agent' ? principal.id : null,
+        triggerUserId: context.user?.id ?? null,
       })
       if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
       return result
@@ -5556,6 +5718,8 @@ export const resolvers = {
         role,
         extraInstructions: args.input.extraInstructions ?? null,
         expertId: expert?.id ?? null,
+        initiatedByAgentId: principal.kind === 'agent' ? principal.id : null,
+        triggerUserId: context.user?.id ?? null,
       })
       if (task !== null) {
         if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
@@ -5631,6 +5795,8 @@ export const resolvers = {
         roles,
         extraInstructions: args.input.extraInstructions ?? null,
         expertId: expert?.id ?? null,
+        initiatedByAgentId: principal.kind === 'agent' ? principal.id : null,
+        triggerUserId: context.user?.id ?? null,
       })
       if (task !== null) {
         if (result.runs.some((run) => run.memo !== null)) {
@@ -5690,6 +5856,8 @@ export const resolvers = {
         role: expert.baseRole,
         extraInstructions: args.input.extraInstructions ?? null,
         expertId: expert.id,
+        initiatedByAgentId: principal.kind === 'agent' ? principal.id : null,
+        triggerUserId: context.user?.id ?? null,
       })
       if (result.memo !== null) await publishActivityChange('MEMO_CREATED', task.id)
       if (result.submission !== null) await publishActivityChange('SUBMISSION_CREATED', task.id)
@@ -5730,6 +5898,8 @@ export const resolvers = {
         extraInstructions: args.extraInstructions ?? null,
         previousRunId: source.runId,
         expertId: expert?.id ?? null,
+        initiatedByAgentId: context.agent?.id ?? null,
+        triggerUserId: context.user?.id ?? null,
       })
       if (taskId !== null) {
         if (result.memo !== null) await publishActivityChange('MEMO_CREATED', taskId)
@@ -5737,6 +5907,75 @@ export const resolvers = {
           await publishActivityChange('SUBMISSION_CREATED', taskId)
         }
         if (result.review !== null) await publishActivityChange('REVIEW_CREATED', taskId)
+      }
+      return result
+    },
+    requestAgentInput: async (
+      _parent: unknown,
+      args: { runId: string; prompt: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const source = await requireVisibleRunRecord(args.runId, context)
+      try {
+        const record = await requestAgentInput(source.runId, args.prompt)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'agent_run.needs_input',
+          targetType: 'agent_run',
+          targetId: record.runId,
+          workspaceId: context.workspaceId,
+          detail: `taskId=${record.taskId}; role=${record.role}; promptChars=${args.prompt.trim().length}`,
+        })
+        return record
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    submitAgentInput: async (
+      _parent: unknown,
+      args: { runId: string; input: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      requirePrincipal(context, 'ACTIVITY_WRITE')
+      const source = await requireVisibleRunRecord(args.runId, context)
+      const role = source.role.trim().toLowerCase()
+      if (!isAgentRole(role)) {
+        throw new GraphQLError(`原运行角色不合法，无法续跑：${source.role}`, {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      let expert = null
+      try {
+        expert = await resolveRunExpert(context, source.expertId ?? null, role)
+      } catch (cause) {
+        throw toExpertGraphQLError(cause)
+      }
+      let result
+      try {
+        result = await submitAgentInput(source.runId, args.input, {
+          expertId: expert?.id ?? null,
+          initiatedByAgentId: context.agent?.id ?? null,
+          triggerUserId: context.user?.id ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'agent_run.input_submitted',
+        targetType: 'agent_run',
+        targetId: source.runId,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${source.taskId}; role=${source.role}; newRunId=${result.runId}; inputChars=${args.input.trim().length}`,
+      })
+      if (!result.taskId.startsWith('project:')) {
+        if (result.memo !== null) await publishActivityChange('MEMO_CREATED', result.taskId)
+        if (result.submission !== null) {
+          await publishActivityChange('SUBMISSION_CREATED', result.taskId)
+        }
+        if (result.review !== null) await publishActivityChange('REVIEW_CREATED', result.taskId)
       }
       return result
     },
@@ -6533,10 +6772,21 @@ export const resolvers = {
               task,
               fromStatus: previous.status,
               toStatus: task.status,
+              actorKind: context.actor.kind,
             })
           }
           if (previous.assigneeId !== task.assigneeId && task.assigneeId !== null) {
-            triggerTaskEventAutomationsSafe({ type: 'assigned', task })
+            triggerTaskEventAutomationsSafe({ type: 'assigned', task, actorKind: context.actor.kind })
+          }
+          const batchDelegateChanged =
+            (previous.delegate?.kind ?? null) !== (task.delegate?.kind ?? null) ||
+            (previous.delegate?.id ?? null) !== (task.delegate?.id ?? null)
+          if (batchDelegateChanged && task.delegate !== null) {
+            triggerTaskEventAutomationsSafe({
+              type: 'assigned_to_agent',
+              task,
+              actorKind: context.actor.kind,
+            })
           }
           await publishTaskChange('UPDATED', task)
         } catch (cause) {
@@ -6860,25 +7110,8 @@ export const resolvers = {
             replayEvents = replay.events
               .filter((event) => event.taskId === taskId)
               .map((event) => ({
-                workspaceId: event.workspaceId,
-                runId: event.runId,
-                taskId: event.taskId,
-                role: event.role,
+                ...durableEventToAgentRunEvent(event),
                 type: event.type as AgentRunEventPayload['type'],
-                model: event.model,
-                delta: null,
-                error: event.error,
-                inputTokens: event.inputTokens,
-                outputTokens: event.outputTokens,
-                durationMs: event.durationMs,
-                seq: event.seq,
-                durable: true,
-                resyncRequired: false,
-                stepIndex: event.stepIndex,
-                toolName: event.toolName,
-                lifecycleState: event.lifecycleState,
-                reason: event.reason,
-                createdAt: event.at,
               }))
           }
         }
@@ -6913,6 +7146,8 @@ export const resolvers = {
         taskId: payload.taskId,
         role: payload.role,
         type: payload.type,
+        activityType: payload.activityType,
+        message: payload.message,
         model: payload.model,
         delta: payload.delta,
         error: payload.error,

@@ -11,16 +11,20 @@ import {
   AGENT_RUNS_QUERY,
   AGENT_RUN_LIST_QUERY,
   AGENT_RUN_QUERY,
+  AGENT_RUN_EVENTS_QUERY,
   AGENT_RUN_TRACE_QUERY,
   CANCEL_AGENT_RUN_MUTATION,
+  REQUEST_AGENT_INPUT_MUTATION,
   RETRY_AGENT_RUN_MUTATION,
   RUN_AGENT_MUTATION,
   RUN_DELEGATED_AGENT_MUTATION,
   RUN_TEAM_PIPELINE_MUTATION,
+  SUBMIT_AGENT_INPUT_MUTATION,
   TASK_AGENT_SESSION_QUERY,
 } from '@/apollo/agentRuntimeGraphql'
 import type {
   AgentRoleInfo,
+  AgentRunEvent,
   AgentRunFailureCategory,
   AgentRunLifecycleState,
   AgentRunRecord,
@@ -213,6 +217,42 @@ export interface TaskAgentSessionData {
   delegate: { kind: 'agent' | 'expert'; id: string; name: string; modelId: string | null } | null
   latestRun: AgentRunRecord | null
   runs: AgentRunRecord[]
+  events: AgentRunEvent[]
+}
+
+/** 读取某次运行的持久化活动流事件（afterSeq 增量 / 重放）。 */
+export async function fetchAgentRunEvents(
+  runId: string,
+  afterSeq = 0,
+): Promise<AgentRunEvent[]> {
+  const result = await apolloClient.query<{ agentRunEvents: AgentRunEvent[] }, { runId: string; afterSeq: number }>({
+    query: AGENT_RUN_EVENTS_QUERY,
+    variables: { runId, afterSeq },
+    fetchPolicy: 'network-only',
+  })
+  return result.data?.agentRunEvents ?? []
+}
+
+/** 将运行中的 Agent 标记为 Needs Input（waiting_input）并发送提示。 */
+export async function requestAgentInput(runId: string, prompt: string): Promise<AgentRunRecord> {
+  const result = await apolloClient.mutate<{ requestAgentInput: AgentRunRecord }, { runId: string; prompt: string }>({
+    mutation: REQUEST_AGENT_INPUT_MUTATION,
+    variables: { runId, prompt },
+  })
+  const record = result.data?.requestAgentInput
+  if (!record) throw new Error('请求 Agent 输入失败：服务端未返回结果')
+  return record
+}
+
+/** 回复 Needs Input 输入并续跑。 */
+export async function submitAgentInput(runId: string, input: string): Promise<AgentRunResult> {
+  const result = await apolloClient.mutate<{ submitAgentInput: AgentRunResult }, { runId: string; input: string }>({
+    mutation: SUBMIT_AGENT_INPUT_MUTATION,
+    variables: { runId, input },
+  })
+  const run = result.data?.submitAgentInput
+  if (!run) throw new Error('提交 Agent 输入失败：服务端未返回结果')
+  return run
 }
 
 /** 读取任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表）。 */

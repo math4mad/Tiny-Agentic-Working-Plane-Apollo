@@ -65,6 +65,12 @@ const AGENT_RUN_RECORD_FIELDS = gql`
     roleTemplateVersion
     modelSource
     policySnapshot
+    skillIds
+    skillVersions {
+      skillId
+      name
+      version
+    }
   }
 `
 
@@ -219,6 +225,8 @@ export const AGENT_RUN_EVENT_SUBSCRIPTION = gql`
       taskId
       role
       type
+      activityType
+      message
       model
       delta
       error
@@ -237,9 +245,45 @@ export const AGENT_RUN_EVENT_SUBSCRIPTION = gql`
   }
 `
 
+const AGENT_RUN_EVENT_FIELDS = gql`
+  fragment AgentRunEventFields on AgentRunEvent {
+    runId
+    taskId
+    role
+    type
+    activityType
+    message
+    model
+    delta
+    error
+    inputTokens
+    outputTokens
+    durationMs
+    seq
+    durable
+    resyncRequired
+    stepIndex
+    toolName
+    lifecycleState
+    reason
+    createdAt
+  }
+`
+
+/** 读取某次运行的持久化活动流事件（afterSeq 增量 / 重放）。 */
+export const AGENT_RUN_EVENTS_QUERY = gql`
+  ${AGENT_RUN_EVENT_FIELDS}
+  query AgentRunEvents($runId: ID!, $afterSeq: Int) {
+    agentRunEvents(runId: $runId, afterSeq: $afterSeq) {
+      ...AgentRunEventFields
+    }
+  }
+`
+
 /** 任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表）。 */
 export const TASK_AGENT_SESSION_QUERY = gql`
   ${AGENT_RUN_RECORD_FIELDS}
+  ${AGENT_RUN_EVENT_FIELDS}
   query TaskAgentSession($taskId: ID!) {
     taskAgentSession(taskId: $taskId) {
       taskId
@@ -257,6 +301,30 @@ export const TASK_AGENT_SESSION_QUERY = gql`
       runs {
         ...AgentRunRecordFields
       }
+      events {
+        ...AgentRunEventFields
+      }
+    }
+  }
+`
+
+/** 回复 Needs Input 输入并续跑。 */
+export const SUBMIT_AGENT_INPUT_MUTATION = gql`
+  ${AGENT_RUN_RESULT_FIELDS}
+  mutation SubmitAgentInput($runId: ID!, $input: String!) {
+    submitAgentInput(runId: $runId, input: $input) {
+      ...AgentRunResultFields
+    }
+  }
+`
+
+/** 将运行中的 Agent 标记为 Needs Input（供外部调用 / 测试）。 */
+export const REQUEST_AGENT_INPUT_MUTATION = gql`
+  mutation RequestAgentInput($runId: ID!, $prompt: String!) {
+    requestAgentInput(runId: $runId, prompt: $prompt) {
+      runId
+      taskId
+      lifecycleState
     }
   }
 `

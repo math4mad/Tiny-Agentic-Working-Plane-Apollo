@@ -10,6 +10,10 @@
 export const MCP_CONNECTOR_APPROVAL_POLICIES = ['inherit', 'deny_high_risk'] as const
 export type McpConnectorApprovalPolicy = (typeof MCP_CONNECTOR_APPROVAL_POLICIES)[number]
 
+/** 外部 MCP connector 凭据策略（先补最小策略；secret 本身只通过环境变量读取，不写入配置）。 */
+export const MCP_CONNECTOR_CREDENTIAL_POLICIES = ['none', 'expert', 'trigger_user'] as const
+export type McpConnectorCredentialPolicy = (typeof MCP_CONNECTOR_CREDENTIAL_POLICIES)[number]
+
 export interface McpConnector {
   id: string
   name: string
@@ -20,6 +24,10 @@ export interface McpConnector {
   readOnly: boolean
   approvalPolicy: McpConnectorApprovalPolicy
   allowedRoles: string[]
+  /** none / expert（仅 Expert 运行可使用）/ trigger_user（仅 Human 触发可使用）。 */
+  credentialPolicy: McpConnectorCredentialPolicy
+  /** 凭据环境变量名（仅保存变量名，绝不保存或回显值）；null 表示不需要凭据值。 */
+  credentialEnvVar: string | null
   createdAt: string
   updatedAt: string
   version: number
@@ -35,6 +43,8 @@ export interface McpConnectorDraft {
   readOnly?: boolean | null
   approvalPolicy?: McpConnectorApprovalPolicy | null
   allowedRoles?: string[] | null
+  credentialPolicy?: McpConnectorCredentialPolicy | null
+  credentialEnvVar?: string | null
 }
 
 export interface McpConnectorPatch {
@@ -46,6 +56,8 @@ export interface McpConnectorPatch {
   readOnly?: boolean | null
   approvalPolicy?: McpConnectorApprovalPolicy | null
   allowedRoles?: string[] | null
+  credentialPolicy?: McpConnectorCredentialPolicy | null
+  credentialEnvVar?: string | null
   expectedVersion?: number | null
 }
 
@@ -117,6 +129,42 @@ export function normalizeConnectorApprovalPolicy(raw: unknown): McpConnectorAppr
   return raw === 'deny_high_risk' ? 'deny_high_risk' : 'inherit'
 }
 
+export function normalizeConnectorCredentialPolicy(raw: unknown): McpConnectorCredentialPolicy {
+  return raw === 'expert' || raw === 'trigger_user' ? raw : 'none'
+}
+
+/** 校验并归一化凭据环境变量名（只接受合法环境变量名，绝不接受/保存密钥值）。 */
+export function normalizeConnectorEnvVar(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'string') throw new Error('凭据环境变量名不合法')
+  const value = raw.trim()
+  if (value.length === 0) return null
+  if (value.length > 120 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) {
+    throw new Error('凭据环境变量名只能包含字母、数字与下划线（且不能以数字开头）')
+  }
+  return value
+}
+
+/** 判断 connector 凭据策略在当前运行上下文中是否满足；返回 null 表示允许，否则返回拒绝原因。 */
+export function connectorCredentialDenial(
+  connector: Pick<McpConnector, 'credentialPolicy'>,
+  context: { expertId?: string | null; triggerUserId?: string | null },
+): string | null {
+  if (connector.credentialPolicy === 'expert') {
+    return context.expertId !== undefined && context.expertId !== null && context.expertId.length > 0
+      ? null
+      : 'credential_requires_expert'
+  }
+  if (connector.credentialPolicy === 'trigger_user') {
+    return context.triggerUserId !== undefined &&
+      context.triggerUserId !== null &&
+      context.triggerUserId.length > 0
+      ? null
+      : 'credential_requires_trigger_user'
+  }
+  return null
+}
+
 /** 归一化持久化 connector。 */
 export function normalizeMcpConnector(raw: unknown): McpConnector | null {
   if (typeof raw !== 'object' || raw === null) return null
@@ -141,6 +189,14 @@ export function normalizeMcpConnector(raw: unknown): McpConnector | null {
     readOnly: item.readOnly !== false,
     approvalPolicy: normalizeConnectorApprovalPolicy(item.approvalPolicy),
     allowedRoles: normalizeConnectorStringList(item.allowedRoles, 10, 32),
+    credentialPolicy: normalizeConnectorCredentialPolicy(item.credentialPolicy),
+    credentialEnvVar: (() => {
+      try {
+        return normalizeConnectorEnvVar(item.credentialEnvVar)
+      } catch {
+        return null
+      }
+    })(),
     createdAt:
       typeof item.createdAt === 'string' && item.createdAt.length > 0
         ? item.createdAt

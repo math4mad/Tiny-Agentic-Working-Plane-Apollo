@@ -61,6 +61,10 @@ export interface Expert {
   skills: string[]
   /** 绑定的可复用 Skills 库 id 列表（同工作区已启用 Skill；运行时按顺序注入）。 */
   skillIds: string[]
+  /** 月度 token 软上限（null 表示不限）；达到上限后暂停新运行并通知 owner/admin。 */
+  monthlyTokenBudget: number | null
+  /** 月度费用软上限（USD，null 表示不限）。 */
+  monthlyCostBudgetUsd: number | null
   defaultProjectId: string | null
   /** 默认工作区根目录（必须是已注册工作区之一）；仅存储与展示，不越界扩展文件权限。 */
   defaultWorkdir: string | null
@@ -88,6 +92,8 @@ export interface ExpertDraft {
   approvalPolicy?: ExpertApprovalPolicy
   skills?: string[]
   skillIds?: string[]
+  monthlyTokenBudget?: number | null
+  monthlyCostBudgetUsd?: number | null
   defaultProjectId?: string | null
   defaultWorkdir?: string | null
   permissions?: Partial<ExpertPermissions>
@@ -108,6 +114,8 @@ export interface ExpertPatch {
   approvalPolicy?: ExpertApprovalPolicy
   skills?: string[]
   skillIds?: string[]
+  monthlyTokenBudget?: number | null
+  monthlyCostBudgetUsd?: number | null
   defaultProjectId?: string | null
   defaultWorkdir?: string | null
   permissions?: Partial<ExpertPermissions>

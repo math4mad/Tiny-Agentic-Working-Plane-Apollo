@@ -8,6 +8,10 @@ import { createHash, randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { enqueue, readJsonOrNull, writeTextAtomic, workspaceInfo } from './storage'
+import {
+  validateMonthlyCostBudget,
+  validateMonthlyTokenBudget,
+} from '../src/domain/agentBudget'
 
 const AGENTS_FILE = join(homedir(), '.agentworking-plane', 'agents.json')
 const TOKEN_PREFIX = 'wp_agent_'
@@ -43,6 +47,10 @@ export interface PublicAgent {
   allowedProjectIds?: string[]
   /** 只读 Token：拒绝写权限范围与远端 MCP mutation 工具。 */
   readOnly?: boolean
+  /** 月度 token 软上限（null 表示不限；按 Agent Token 触发方归集用量）。 */
+  monthlyTokenBudget?: number | null
+  /** 月度费用软上限（USD，null 表示不限）。 */
+  monthlyCostBudgetUsd?: number | null
 }
 
 interface AgentRecord extends PublicAgent {
@@ -85,6 +93,18 @@ async function readAgents(): Promise<AgentRecord[]> {
         ? [...new Set(item.allowedProjectIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
         : [],
       readOnly: item.readOnly === true,
+      monthlyTokenBudget:
+        typeof item.monthlyTokenBudget === 'number' &&
+        Number.isFinite(item.monthlyTokenBudget) &&
+        item.monthlyTokenBudget >= 0
+          ? Math.trunc(item.monthlyTokenBudget)
+          : null,
+      monthlyCostBudgetUsd:
+        typeof item.monthlyCostBudgetUsd === 'number' &&
+        Number.isFinite(item.monthlyCostBudgetUsd) &&
+        item.monthlyCostBudgetUsd >= 0
+          ? item.monthlyCostBudgetUsd
+          : null,
     }))
 }
 
@@ -117,6 +137,10 @@ function toPublicAgent(record: AgentRecord): PublicAgent {
     lastUsedAt: record.lastUsedAt ?? null,
     allowedProjectIds: Array.isArray(record.allowedProjectIds) ? record.allowedProjectIds : [],
     readOnly: record.readOnly === true,
+    monthlyTokenBudget:
+      typeof record.monthlyTokenBudget === 'number' ? record.monthlyTokenBudget : null,
+    monthlyCostBudgetUsd:
+      typeof record.monthlyCostBudgetUsd === 'number' ? record.monthlyCostBudgetUsd : null,
   }
 }
 
@@ -151,6 +175,8 @@ export async function createAgentToken(
     scopes?: readonly string[] | null
     allowedProjectIds?: readonly string[] | null
     readOnly?: boolean | null
+    monthlyTokenBudget?: number | null
+    monthlyCostBudgetUsd?: number | null
   },
   createdBy: string,
 ): Promise<{ token: string; agent: PublicAgent }> {
@@ -183,6 +209,8 @@ export async function createAgentToken(
       ]
     : []
 
+  const monthlyTokenBudget = validateMonthlyTokenBudget(input.monthlyTokenBudget)
+  const monthlyCostBudgetUsd = validateMonthlyCostBudget(input.monthlyCostBudgetUsd)
   const { workspaceId } = await workspaceInfo()
   const token = `${TOKEN_PREFIX}${randomBytes(32).toString('base64url')}`
   const record: AgentRecord = {
@@ -197,6 +225,8 @@ export async function createAgentToken(
     lastUsedAt: null,
     allowedProjectIds,
     readOnly,
+    monthlyTokenBudget,
+    monthlyCostBudgetUsd,
     tokenHash: sha256(token),
     tokenPrefix: token.slice(0, TOKEN_PREFIX.length + 8),
   }
@@ -205,6 +235,46 @@ export async function createAgentToken(
     const agents = await readAgents()
     await writeAgents([...agents, record])
     return { token, agent: toPublicAgent(record) }
+  })
+}
+
+/** 按 id 读取当前工作区的 Agent（运行时预算保护使用）。 */
+export async function getAgentById(id: string): Promise<PublicAgent | null> {
+  const { workspaceId } = await workspaceInfo()
+  const agents = await readAgents()
+  const record = agents.find((item) => item.id === id && item.workspaceId === workspaceId)
+  return record === undefined ? null : toPublicAgent(record)
+}
+
+/** 更新 Agent Token 月度预算（仅工作区管理者通过 resolver 调用）。 */
+export async function updateAgentTokenBudget(
+  id: string,
+  input: { monthlyTokenBudget?: number | null; monthlyCostBudgetUsd?: number | null },
+): Promise<PublicAgent | null> {
+  const monthlyTokenBudget =
+    input.monthlyTokenBudget !== undefined
+      ? validateMonthlyTokenBudget(input.monthlyTokenBudget)
+      : undefined
+  const monthlyCostBudgetUsd =
+    input.monthlyCostBudgetUsd !== undefined
+      ? validateMonthlyCostBudget(input.monthlyCostBudgetUsd)
+      : undefined
+  const { workspaceId } = await workspaceInfo()
+  return enqueue(async () => {
+    const agents = await readAgents()
+    const index = agents.findIndex(
+      (item) => item.id === id && item.workspaceId === workspaceId,
+    )
+    if (index < 0) return null
+    const current = agents[index] as AgentRecord
+    const next: AgentRecord = {
+      ...current,
+      ...(monthlyTokenBudget !== undefined ? { monthlyTokenBudget } : {}),
+      ...(monthlyCostBudgetUsd !== undefined ? { monthlyCostBudgetUsd } : {}),
+    }
+    agents[index] = next
+    await writeAgents(agents)
+    return toPublicAgent(next)
   })
 }
 

@@ -12,6 +12,8 @@ query GetExpert($id: ID!) {
     approvalPolicy
     skills
     skillIds
+    monthlyTokenBudget
+    monthlyCostBudgetUsd
     defaultProjectId
     defaultWorkdir
     permissions {

@@ -13,11 +13,15 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "AddExpertFromTemplate",
-    "source": "mutation AddExpertFromTemplate($input: AddExpertFromTemplateInput!) {\n  addExpertFromTemplate(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "mutation AddExpertFromTemplate($input: AddExpertFromTemplateInput!) {\n  addExpertFromTemplate(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "AgentRoles",
     "source": "query AgentRoles {\n  agentRoles {\n    role\n    name\n    description\n    model\n    tools\n  }\n}"
+  },
+  {
+    "name": "AgentRunEvents",
+    "source": "query AgentRunEvents($runId: ID!, $afterSeq: Int) {\n  agentRunEvents(runId: $runId, afterSeq: $afterSeq) {\n    runId\n    taskId\n    role\n    type\n    activityType\n    message\n    model\n    delta\n    error\n    inputTokens\n    outputTokens\n    durationMs\n    seq\n    durable\n    resyncRequired\n    stepIndex\n    toolName\n    lifecycleState\n    reason\n    createdAt\n  }\n}"
   },
   {
     "name": "AgentRunTrace",
@@ -65,11 +69,11 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "CreateExpert",
-    "source": "mutation CreateExpert($input: CreateExpertInput!) {\n  createExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "mutation CreateExpert($input: CreateExpertInput!) {\n  createExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "CreateMcpConnector",
-    "source": "mutation CreateMcpConnector($input: CreateMcpConnectorInput!) {\n  createMcpConnector(input: $input) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
+    "source": "mutation CreateMcpConnector($input: CreateMcpConnectorInput!) {\n  createMcpConnector(input: $input) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    credentialPolicy\n    credentialEnvVar\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
   },
   {
     "name": "CreateMemo",
@@ -297,7 +301,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "GetExpert",
-    "source": "query GetExpert($id: ID!) {\n  expert(id: $id) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "query GetExpert($id: ID!) {\n  expert(id: $id) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "GetInsights",
@@ -305,7 +309,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "GetMcpConnector",
-    "source": "query GetMcpConnector($id: ID!) {\n  mcpConnector(id: $id) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
+    "source": "query GetMcpConnector($id: ID!) {\n  mcpConnector(id: $id) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    credentialPolicy\n    credentialEnvVar\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
   },
   {
     "name": "GetMemory",
@@ -413,11 +417,11 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "ListExperts",
-    "source": "query ListExperts {\n  experts {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "query ListExperts {\n  experts {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "ListMcpConnectors",
-    "source": "query ListMcpConnectors {\n  mcpConnectors {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
+    "source": "query ListMcpConnectors {\n  mcpConnectors {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    credentialPolicy\n    credentialEnvVar\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
   },
   {
     "name": "ListMemories",
@@ -560,6 +564,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation RememberMemory($input: RememberMemoryInput!) {\n  rememberMemory(input: $input) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n  }\n}"
   },
   {
+    "name": "RequestAgentInput",
+    "source": "mutation RequestAgentInput($runId: ID!, $prompt: String!) {\n  requestAgentInput(runId: $runId, prompt: $prompt) {\n    runId\n    taskId\n    role\n    lifecycleState\n    status\n    startedAt\n  }\n}"
+  },
+  {
     "name": "ResolveEntity",
     "source": "query ResolveEntity($uri: String!) {\n  resolveEntity(uri: $uri) {\n    uri\n    kind\n    id\n    title\n    summary\n    exists\n    dangling\n    webPath\n  }\n}"
   },
@@ -624,6 +632,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation SnoozeTriageTask($id: ID!, $until: String!) {\n  snoozeTriageTask(id: $id, until: $until) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version\n  }\n}"
   },
   {
+    "name": "SubmitAgentInput",
+    "source": "mutation SubmitAgentInput($runId: ID!, $input: String!) {\n  submitAgentInput(runId: $runId, input: $input) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    inputTokens\n    outputTokens\n    changedFiles\n    previousRunId\n  }\n}"
+  },
+  {
     "name": "SubmitTaskAcceptance",
     "source": "mutation SubmitTaskAcceptance($input: SubmitTaskAcceptanceInput!) {\n  submitTaskAcceptance(input: $input) {\n    id\n    title\n    status\n    version\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    updatedAt\n  }\n}"
   },
@@ -656,6 +668,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation UpdateAgentGuidance($input: UpdateAgentGuidanceInput!) {\n  updateAgentGuidance(input: $input) {\n    scope\n    projectId\n    body\n    version\n    updatedBy\n    updatedAt\n    history { version body updatedBy updatedAt }\n  }\n}"
   },
   {
+    "name": "UpdateAgentTokenBudget",
+    "source": "mutation UpdateAgentTokenBudget($id: ID!, $monthlyTokenBudget: Int, $monthlyCostBudgetUsd: Float) {\n  updateAgentTokenBudget(id: $id, monthlyTokenBudget: $monthlyTokenBudget, monthlyCostBudgetUsd: $monthlyCostBudgetUsd) {\n    id\n    name\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n  }\n}"
+  },
+  {
     "name": "UpdateAutomation",
     "source": "mutation UpdateAutomation($input: UpdateAutomationInput!) {\n  updateAutomation(input: $input) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
   },
@@ -669,11 +685,11 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "UpdateExpert",
-    "source": "mutation UpdateExpert($input: UpdateExpertInput!) {\n  updateExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+    "source": "mutation UpdateExpert($input: UpdateExpertInput!) {\n  updateExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
     "name": "UpdateMcpConnector",
-    "source": "mutation UpdateMcpConnector($input: UpdateMcpConnectorInput!) {\n  updateMcpConnector(input: $input) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
+    "source": "mutation UpdateMcpConnector($input: UpdateMcpConnectorInput!) {\n  updateMcpConnector(input: $input) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    credentialPolicy\n    credentialEnvVar\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
   },
   {
     "name": "UpdateMemory",

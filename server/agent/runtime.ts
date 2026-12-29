@@ -46,6 +46,7 @@ import { emitAgentRunEvent, type AgentRunEventInput } from './events'
 import { applyExpertToResolvedAgent, composeAgentInstructions } from './expertRuntime'
 import { resolveExpertSkillsForRun } from '../skills'
 import { buildSkillPromptSection, skillVersionRefs } from '../../src/domain/skill'
+import { assertAgentRunBudgetAvailable, notifyAgentBudgetAlertsSafe } from './budget'
 import { buildAgentFailureDiagnostics, sanitizeAgentError } from './failure'
 import { agentMemoryKeys, getWorkspaceMastra } from './mastraRuntime'
 import {
@@ -81,6 +82,10 @@ export interface RunAgentInput {
   automationApprovalPolicy?: 'inherit' | 'deny_high_risk' | null
   automationAllowedTools?: string[] | null
   automationAllowedModels?: string[] | null
+  /** 若由 Agent Token 触发（GraphQL/远程 MCP），记录 Token id 用于 Agent 月度预算。 */
+  initiatedByAgentId?: string | null
+  /** 触发本次运行的 Human 用户 id（用于按触发人的 MCP connector 凭据策略）。 */
+  triggerUserId?: string | null
 }
 
 export interface RunPlanAgentInput {
@@ -88,6 +93,8 @@ export interface RunPlanAgentInput {
   extraInstructions?: string | null
   /** 可选：使用 plan 基础角色的专家配置运行。 */
   expertId?: string | null
+  initiatedByAgentId?: string | null
+  triggerUserId?: string | null
 }
 
 export interface AgentRunResult {
@@ -303,6 +310,14 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
   })
   const { resourceId, threadId } = agentMemoryKeys(workspaceId, contextTaskId, role.role)
   const runId = randomUUID()
+  // 月度预算保护：Expert / Agent Token 已超限时暂停新运行，并通知工作区 owner/admin。
+  await assertAgentRunBudgetAvailable({
+    expert,
+    agentId: input.initiatedByAgentId ?? null,
+    task,
+    project,
+    runId,
+  })
   const startedAtMs = Date.now()
   const startedAt = new Date(startedAtMs).toISOString()
   const controller = new AbortController()
@@ -325,6 +340,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     runId,
     role: role.role,
     actorName: role.actorName,
+    expertId: expert?.id ?? null,
+    agentId: input.initiatedByAgentId ?? null,
     provider: providerFromModel(role.model),
     model: role.model,
   }
@@ -471,6 +488,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
     const connectorRuntime = await createMcpConnectorTools({
       role: role.role,
       actorName: role.actorName,
+      expertId: expert?.id ?? null,
+      triggerUserId: input.triggerUserId ?? null,
     }).catch((cause) => ({
       tools: {} as Record<string, unknown>,
       connectorIds: [] as string[],
@@ -685,6 +704,13 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       outputTokens,
       durationMs,
     })
+    await notifyAgentBudgetAlertsSafe({
+      expert,
+      agentId: input.initiatedByAgentId ?? null,
+      task,
+      project,
+      runId,
+    })
 
     return {
       runId,
@@ -767,6 +793,13 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       outputTokens,
       durationMs,
     })
+    await notifyAgentBudgetAlertsSafe({
+      expert,
+      agentId: input.initiatedByAgentId ?? null,
+      task,
+      project,
+      runId,
+    })
     if (aborted) throw new Error('Agent 运行已取消')
     throw cause
   } finally {
@@ -788,6 +821,8 @@ export async function runPlanAgent(input: RunPlanAgentInput): Promise<AgentRunRe
     role: 'plan',
     extraInstructions: input.extraInstructions,
     expertId: input.expertId ?? null,
+    initiatedByAgentId: input.initiatedByAgentId ?? null,
+    triggerUserId: input.triggerUserId ?? null,
   })
 }
 

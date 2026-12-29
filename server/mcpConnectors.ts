@@ -7,10 +7,13 @@ import { join } from 'node:path'
 import { createTool } from '@mastra/core/tools'
 import { z } from 'zod'
 import {
+  connectorCredentialDenial,
   connectorToolDenial,
   connectorToolId,
   normalizeConnectorApprovalPolicy,
+  normalizeConnectorCredentialPolicy,
   normalizeConnectorDescription,
+  normalizeConnectorEnvVar,
   normalizeConnectorName,
   normalizeConnectorStringList,
   normalizeConnectorUrl,
@@ -79,6 +82,8 @@ export async function createMcpConnector(
     readOnly: draft.readOnly !== false,
     approvalPolicy: normalizeConnectorApprovalPolicy(draft.approvalPolicy),
     allowedRoles: normalizeConnectorStringList(draft.allowedRoles, 10, 32),
+    credentialPolicy: normalizeConnectorCredentialPolicy(draft.credentialPolicy),
+    credentialEnvVar: normalizeConnectorEnvVar(draft.credentialEnvVar),
     createdAt: now,
     updatedAt: now,
     version: 1,
@@ -130,6 +135,14 @@ export async function updateMcpConnector(
         patch.allowedRoles !== undefined && patch.allowedRoles !== null
           ? normalizeConnectorStringList(patch.allowedRoles, 10, 32)
           : current.allowedRoles,
+      credentialPolicy:
+        patch.credentialPolicy !== undefined && patch.credentialPolicy !== null
+          ? normalizeConnectorCredentialPolicy(patch.credentialPolicy)
+          : current.credentialPolicy,
+      credentialEnvVar:
+        patch.credentialEnvVar !== undefined
+          ? normalizeConnectorEnvVar(patch.credentialEnvVar)
+          : current.credentialEnvVar,
       updatedAt: new Date().toISOString(),
       version: current.version + 1,
     }
@@ -181,6 +194,8 @@ export interface McpConnectorToolRuntime {
 export async function createMcpConnectorTools(options: {
   role: string
   actorName?: string
+  expertId?: string | null
+  triggerUserId?: string | null
 }): Promise<McpConnectorToolRuntime> {
   const connectors = (await listMcpConnectors()).filter((connector) => connector.enabled)
   const tools: Record<string, unknown> = {}
@@ -193,8 +208,31 @@ export async function createMcpConnectorTools(options: {
     if (total >= MAX_TOTAL_CONNECTOR_TOOLS) break
     if (connector.allowedRoles.length > 0 && !connector.allowedRoles.includes(options.role)) continue
     if (connector.allowedTools.length === 0) continue
+    const credentialDenial = connectorCredentialDenial(connector, {
+      expertId: options.expertId ?? null,
+      triggerUserId: options.triggerUserId ?? null,
+    })
+    if (credentialDenial !== null) {
+      errors.push({ connectorId: connector.id, error: `credential_policy:${credentialDenial}` })
+      continue
+    }
+    let credentialHeaders: Record<string, string> | undefined
+    if (connector.credentialEnvVar !== null) {
+      const token = process.env[connector.credentialEnvVar]?.trim()
+      if (!token) {
+        errors.push({
+          connectorId: connector.id,
+          error: `credential_missing:${connector.credentialEnvVar}`,
+        })
+        continue
+      }
+      credentialHeaders = { authorization: `Bearer ${token}` }
+    }
     try {
-      const client = new McpHttpClient(connector.url, { timeoutMs: 15_000 })
+      const client = new McpHttpClient(connector.url, {
+        timeoutMs: 15_000,
+        headers: credentialHeaders,
+      })
       const remoteTools = await client.listTools()
       let usedForConnector = 0
       for (const remote of remoteTools) {
@@ -218,7 +256,7 @@ export async function createMcpConnectorTools(options: {
                   targetType: 'mcp_tool',
                   targetId: `${connector.id}:${remote.name}`,
                   workspaceId,
-                  detail: `role=${options.role} actor=${options.actorName ?? 'agent'} isError=${result.isError === true}`,
+                  detail: `role=${options.role} actor=${options.actorName ?? 'agent'} credentialPolicy=${connector.credentialPolicy} expert=${options.expertId ?? '-'} triggerUser=${options.triggerUserId ?? '-'} isError=${result.isError === true}`,
                 })
               } catch {
                 // 审计失败不影响工具结果
@@ -234,7 +272,7 @@ export async function createMcpConnectorTools(options: {
                   targetType: 'mcp_tool',
                   targetId: `${connector.id}:${remote.name}`,
                   workspaceId,
-                  detail: `role=${options.role} actor=${options.actorName ?? 'agent'} error=${cause instanceof Error ? cause.message.slice(0, 200) : 'unknown'}`,
+                  detail: `role=${options.role} actor=${options.actorName ?? 'agent'} credentialPolicy=${connector.credentialPolicy} expert=${options.expertId ?? '-'} triggerUser=${options.triggerUserId ?? '-'} error=${cause instanceof Error ? cause.message.slice(0, 200) : 'unknown'}`,
                 })
               } catch {
                 // ignore

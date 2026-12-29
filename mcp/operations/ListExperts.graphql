@@ -12,6 +12,8 @@ query ListExperts {
     approvalPolicy
     skills
     skillIds
+    monthlyTokenBudget
+    monthlyCostBudgetUsd
     defaultProjectId
     defaultWorkdir
     permissions {

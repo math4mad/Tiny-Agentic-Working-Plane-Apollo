@@ -9,6 +9,8 @@ mutation UpdateMcpConnector($input: UpdateMcpConnectorInput!) {
     readOnly
     approvalPolicy
     allowedRoles
+    credentialPolicy
+    credentialEnvVar
     createdAt
     updatedAt
     version

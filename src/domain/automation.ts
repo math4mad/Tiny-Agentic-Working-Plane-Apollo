@@ -13,7 +13,13 @@ import type { Task, TaskPriority, TaskStatus } from './task'
 export const AUTOMATION_TRIGGER_TYPES = ['schedule', 'task_event', 'webhook'] as const
 export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number]
 
-export const AUTOMATION_TASK_EVENTS = ['created', 'status_changed', 'assigned'] as const
+export const AUTOMATION_TASK_EVENTS = [
+  'created',
+  'status_changed',
+  'assigned',
+  'comment_mention',
+  'assigned_to_agent',
+] as const
 export type AutomationTaskEventName = (typeof AUTOMATION_TASK_EVENTS)[number]
 
 export const AUTOMATION_APPROVAL_POLICIES = ['inherit', 'deny_high_risk'] as const
@@ -84,11 +90,23 @@ export interface AutomationPatch {
   expectedVersion?: number | null
 }
 
+export interface AutomationTaskCommentEvent {
+  id: string
+  body: string
+  authorKind: 'human' | 'agent'
+  authorName: string
+  mentionedAgentIds: string[]
+}
+
 export interface AutomationTaskEvent {
   type: AutomationTaskEventName
   task: Task
   fromStatus?: TaskStatus | null
   toStatus?: TaskStatus | null
+  /** 触发事件的参与者类型；Agent 触发的事件不再触发 Agent（防循环）。 */
+  actorKind?: 'human' | 'agent' | 'system'
+  /** comment_mention 事件上下文。 */
+  comment?: AutomationTaskCommentEvent | null
 }
 
 const CRON_RANGES: ReadonlyArray<[number, number]> = [
@@ -260,6 +278,10 @@ function normalizeTaskEventName(raw: unknown): AutomationTaskEventName {
     : 'created'
 }
 
+export function isAutomationTaskEventName(value: unknown): value is AutomationTaskEventName {
+  return typeof value === 'string' && (AUTOMATION_TASK_EVENTS as readonly string[]).includes(value)
+}
+
 /** 归一化触发器（非法输入抛错）。 */
 export function normalizeAutomationTrigger(raw: unknown): AutomationTrigger {
   if (typeof raw !== 'object' || raw === null) throw new Error('自动化触发器不能为空')
@@ -360,6 +382,13 @@ export function taskEventMatchesAutomation(
   if (!automation.enabled) return false
   if (automation.trigger.type !== 'task_event') return false
   if (automation.trigger.event !== event.type) return false
+  // 防循环：Agent 触发的事件不再触发 Agent（Automation 运行本身也不会再触发 task_event 递归）。
+  if (event.actorKind === 'agent') return false
+  if (event.type === 'assigned_to_agent' && event.task.delegate === null) return false
+  if (event.type === 'comment_mention') {
+    const mentioned = event.comment?.mentionedAgentIds ?? []
+    if (mentioned.length === 0) return false
+  }
   const filters = automation.trigger.filters
   if (filters.projectId !== undefined && filters.projectId !== null) {
     if (event.task.projectId !== filters.projectId) return false

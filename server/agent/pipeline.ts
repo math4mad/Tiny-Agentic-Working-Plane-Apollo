@@ -19,6 +19,8 @@ export interface RunTeamPipelineInput {
   extraInstructions?: string | null
   /** 可选：使用工作区专家配置运行；指定时角色只能是专家 baseRole。 */
   expertId?: string | null
+  initiatedByAgentId?: string | null
+  triggerUserId?: string | null
 }
 
 export interface TeamPipelineResult {
@@ -85,6 +87,8 @@ export async function runTeamPipeline(input: RunTeamPipelineInput): Promise<Team
         role,
         extraInstructions: input.extraInstructions ?? null,
         expertId,
+        initiatedByAgentId: input.initiatedByAgentId ?? null,
+        triggerUserId: input.triggerUserId ?? null,
       })
       runs.push(result)
     } catch (cause) {

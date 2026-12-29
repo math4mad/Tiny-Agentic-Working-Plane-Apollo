@@ -9,6 +9,11 @@
  */
 import { publish } from '../pubsub'
 import { workspaceInfo } from '../storage'
+import {
+  normalizeAgentActivityType,
+  sanitizeActivityMessage,
+  type AgentActivityType,
+} from '../../src/domain/agentActivity'
 import { appendDurableAgentRunEvent, getLastDurableEventSeq } from './eventStore'
 import { emitAgentSessionWebhook } from './sessionWebhook'
 
@@ -39,6 +44,10 @@ export interface AgentRunEventPayload {
   taskId: string
   role: string
   type: AgentRunEventType
+  /** 活动流语义分类（thought / action / response / elicitation / error）。 */
+  activityType: AgentActivityType
+  /** 面向活动流的短消息（Needs Input 提示 / 用户回复 / 摘要等，不含长正文）。 */
+  message: string | null
   model: string
   delta: string | null
   error: string | null
@@ -61,6 +70,8 @@ export interface AgentRunEventInput {
   taskId: string
   role: string
   type: AgentRunEventType
+  activityType?: AgentActivityType | null
+  message?: string | null
   model: string
   delta?: string | null
   error?: string | null
@@ -96,12 +107,16 @@ export async function emitAgentRunEvent(input: AgentRunEventInput): Promise<Agen
   const seq = await nextEventSeq(input.runId)
   const createdAt = new Date().toISOString()
   const durable = input.type !== 'delta'
+  const activityType = normalizeAgentActivityType(input.activityType, input.type)
+  const message = sanitizeActivityMessage(input.message ?? null)
   const payload: AgentRunEventPayload = {
     workspaceId,
     runId: input.runId,
     taskId: input.taskId,
     role: input.role,
     type: input.type,
+    activityType,
+    message,
     model: input.model,
     delta: input.delta ?? null,
     error: input.error ?? null,
@@ -125,6 +140,8 @@ export async function emitAgentRunEvent(input: AgentRunEventInput): Promise<Agen
         taskId: payload.taskId,
         workspaceId: payload.workspaceId,
         type: payload.type,
+        activityType: payload.activityType,
+        message: payload.message,
         role: payload.role,
         model: payload.model,
         at: createdAt,
@@ -195,6 +212,8 @@ export function buildAgentRunResyncPayload(args: {
     taskId: args.taskId,
     role: args.role ?? '',
     type: 'resync',
+    activityType: 'action',
+    message: null,
     model: args.model ?? '',
     delta: null,
     error: null,

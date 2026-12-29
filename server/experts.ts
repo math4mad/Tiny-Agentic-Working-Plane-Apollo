@@ -29,6 +29,10 @@ import { getWorkspaceOrg } from './workspaceOrg'
 import { validateExpertSkillIds } from './skills'
 import { EXPERT_SKILL_IDS_MAX, normalizeSkillIds } from '../src/domain/skill'
 import {
+  validateMonthlyCostBudget,
+  validateMonthlyTokenBudget,
+} from '../src/domain/agentBudget'
+import {
   DEFAULT_EXPERT_AVATAR,
   DEFAULT_EXPERT_PERMISSIONS,
   EXPERT_APPROVAL_POLICIES,
@@ -146,6 +150,18 @@ export function normalizeExpertRecord(raw: unknown): Expert | null {
     approvalPolicy: isExpertApprovalPolicy(item.approvalPolicy) ? item.approvalPolicy : 'inherit',
     skills: normalizeStringList(item.skills, EXPERT_SKILLS_MAX, EXPERT_SKILL_MAX),
     skillIds: normalizeSkillIds(item.skillIds).slice(0, EXPERT_SKILL_IDS_MAX),
+    monthlyTokenBudget:
+      typeof item.monthlyTokenBudget === 'number' &&
+      Number.isFinite(item.monthlyTokenBudget) &&
+      item.monthlyTokenBudget >= 0
+        ? Math.trunc(item.monthlyTokenBudget)
+        : null,
+    monthlyCostBudgetUsd:
+      typeof item.monthlyCostBudgetUsd === 'number' &&
+      Number.isFinite(item.monthlyCostBudgetUsd) &&
+      item.monthlyCostBudgetUsd >= 0
+        ? item.monthlyCostBudgetUsd
+        : null,
     defaultProjectId:
       typeof item.defaultProjectId === 'string' && item.defaultProjectId.trim().length > 0
         ? item.defaultProjectId.trim()
@@ -209,6 +225,9 @@ function auditDetail(expert: Expert): string {
     enabled: expert.enabled,
     templateId: expert.templateId,
     tools: expert.tools.length,
+    skillIds: expert.skillIds.length,
+    monthlyTokenBudget: expert.monthlyTokenBudget,
+    monthlyCostBudgetUsd: expert.monthlyCostBudgetUsd,
     version: expert.version,
   })
 }
@@ -300,6 +319,8 @@ interface ValidatedFields {
   approvalPolicy: ExpertApprovalPolicy
   skills: string[]
   skillIds: string[]
+  monthlyTokenBudget: number | null
+  monthlyCostBudgetUsd: number | null
   defaultProjectId: string | null
   defaultWorkdir: string | null
   permissions: ExpertPermissions
@@ -542,6 +563,8 @@ async function validateAllFields(
     approvalPolicy?: unknown
     skills?: unknown
     skillIds?: unknown
+    monthlyTokenBudget?: unknown
+    monthlyCostBudgetUsd?: unknown
     defaultProjectId?: unknown
     defaultWorkdir?: unknown
     permissions?: unknown
@@ -592,6 +615,8 @@ async function validateAllFields(
     source.skillIds,
     context.currentSkillIds ?? [],
   )
+  const monthlyTokenBudget = validateMonthlyTokenBudget(source.monthlyTokenBudget)
+  const monthlyCostBudgetUsd = validateMonthlyCostBudget(source.monthlyCostBudgetUsd)
   const defaultProjectId = await validateProjectId(source.defaultProjectId)
   const defaultWorkdir = await validateWorkdir(source.defaultWorkdir)
   const permissions = validatePermissions(source.permissions)
@@ -615,6 +640,8 @@ async function validateAllFields(
     approvalPolicy,
     skills,
     skillIds,
+    monthlyTokenBudget,
+    monthlyCostBudgetUsd,
     defaultProjectId,
     defaultWorkdir,
     permissions,
@@ -661,6 +688,8 @@ export async function createExpert(
         approvalPolicy: input.approvalPolicy ?? 'inherit',
         skills: input.skills ?? [],
         skillIds: input.skillIds ?? [],
+        monthlyTokenBudget: input.monthlyTokenBudget ?? null,
+        monthlyCostBudgetUsd: input.monthlyCostBudgetUsd ?? null,
         defaultProjectId: input.defaultProjectId ?? null,
         defaultWorkdir: input.defaultWorkdir ?? null,
         permissions: input.permissions,
@@ -714,6 +743,14 @@ export async function updateExpert(
       approvalPolicy: patch.approvalPolicy ?? current.approvalPolicy,
       skills: patch.skills !== undefined ? patch.skills : current.skills,
       skillIds: patch.skillIds !== undefined ? patch.skillIds : current.skillIds,
+      monthlyTokenBudget:
+        patch.monthlyTokenBudget !== undefined
+          ? patch.monthlyTokenBudget
+          : current.monthlyTokenBudget,
+      monthlyCostBudgetUsd:
+        patch.monthlyCostBudgetUsd !== undefined
+          ? patch.monthlyCostBudgetUsd
+          : current.monthlyCostBudgetUsd,
       defaultProjectId:
         patch.defaultProjectId !== undefined ? patch.defaultProjectId : current.defaultProjectId,
       defaultWorkdir:
