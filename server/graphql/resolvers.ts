@@ -456,6 +456,7 @@ import { searchWorkspace } from '../search'
 import {
   addDocumentComment,
   createDocument,
+  createDocumentPublicLink,
   deleteDocument,
   diffDocumentVersions,
   getDocument,
@@ -463,6 +464,8 @@ import {
   listDocuments,
   listDocumentVersions,
   restoreDocumentVersion,
+  revokeDocumentPublicLink,
+  rotateDocumentPublicLink,
   rotateDocumentShareToken,
   updateDocument,
 } from '../documents'
@@ -517,6 +520,7 @@ import {
 } from '../../src/domain/worklog'
 import { documentEntityUri } from '../../src/domain/workingPlaneUri'
 import {
+  effectiveProjectRoleForContext,
   ensureProjectAccess,
   getProjectMember,
   hasProjectCapabilityNow,
@@ -858,6 +862,30 @@ async function loadVisibleWorklogs(
     userName: (userId) => userNameById.get(userId) ?? userId,
     projectName: (projectId) => (projectId === null ? '未归属项目' : (projectNameById.get(projectId) ?? projectId)),
   }
+}
+
+async function requireDocumentPublicLinkManager(
+  context: GraphQLContext,
+  doc: Awaited<ReturnType<typeof getDocument>>,
+): Promise<void> {
+  if (doc === null) {
+    throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+  }
+  const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+  if (principal.kind !== 'human' || context.user === null) {
+    throw new GraphQLError('只有 Human 文档创建者或工作区管理员可以管理公开链接', {
+      extensions: { code: 'FORBIDDEN' },
+    })
+  }
+  await requireProjectCapability(context, doc.projectId, 'write_project_content')
+  if (doc.createdBy === context.user.id) return
+  const record = await getWorkspaceRecord(context.workspaceId)
+  if (record !== null && canManageWorkspace(record, context.user.id)) return
+  const role = await effectiveProjectRoleForContext(context, doc.projectId)
+  if (role === 'workspace-admin' || role === 'project-admin') return
+  throw new GraphQLError('只有文档创建者或工作区 / 项目管理员可以管理公开链接', {
+    extensions: { code: 'FORBIDDEN' },
+  })
 }
 
 async function canManageWorklogForContext(
@@ -8024,6 +8052,82 @@ export const resolvers = {
         previousAttributes: diffWebhookAttributes(existing, doc),
         data: { document: doc, actor: webhookActorFromContext(context) },
       })
+      return doc
+    },
+    createDocumentPublicLink: async (
+      _parent: unknown,
+      args: { documentId: string },
+      context: GraphQLContext,
+    ) => {
+      const existing = await getDocument(args.documentId)
+      await requireDocumentPublicLinkManager(context, existing)
+      let doc
+      try {
+        doc = await createDocumentPublicLink(args.documentId, context.user!.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      if (existing?.publicShareToken === null) {
+        await appendAuditEvent({
+          actor: auditActorFromContext(context),
+          action: 'document.public_link_created',
+          targetType: 'document',
+          targetId: doc.id,
+          workspaceId: context.workspaceId,
+          projectId: doc.projectId,
+          detail: `version=${doc.version}`,
+        })
+      }
+      return doc
+    },
+    rotateDocumentPublicLink: async (
+      _parent: unknown,
+      args: { documentId: string },
+      context: GraphQLContext,
+    ) => {
+      const existing = await getDocument(args.documentId)
+      await requireDocumentPublicLinkManager(context, existing)
+      let doc
+      try {
+        doc = await rotateDocumentPublicLink(args.documentId)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'document.public_link_rotated',
+        targetType: 'document',
+        targetId: doc.id,
+        workspaceId: context.workspaceId,
+        projectId: doc.projectId,
+        detail: `version=${doc.version}`,
+      })
+      return doc
+    },
+    revokeDocumentPublicLink: async (
+      _parent: unknown,
+      args: { documentId: string },
+      context: GraphQLContext,
+    ) => {
+      const existing = await getDocument(args.documentId)
+      await requireDocumentPublicLinkManager(context, existing)
+      let doc
+      try {
+        doc = await revokeDocumentPublicLink(args.documentId)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      if (existing?.publicShareToken !== null && existing?.publicShareToken !== undefined) {
+        await appendAuditEvent({
+          actor: auditActorFromContext(context),
+          action: 'document.public_link_revoked',
+          targetType: 'document',
+          targetId: doc.id,
+          workspaceId: context.workspaceId,
+          projectId: doc.projectId,
+          detail: `version=${doc.version}`,
+        })
+      }
       return doc
     },
     // —— RAG 知识检索（LightRAG）——

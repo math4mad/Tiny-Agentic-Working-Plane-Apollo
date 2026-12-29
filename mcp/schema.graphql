@@ -3472,6 +3472,13 @@ type Document {
   """
   shareToken: String!
 
+  """公开只读分享 token（匿名 GET /doc/<token>；null 表示未开启）。"""
+  publicShareToken: String
+  publicShareCreatedAt: String
+  publicShareCreatedBy: ID
+  publicShareViewCount: Int!
+  publicShareLastViewedAt: String
+
   """稳定 URI：workingplane://workspace/<workspaceId>/document/<id>。"""
   uri: String!
   comments: [DocumentComment!]!
@@ -4476,6 +4483,15 @@ type Mutation {
 
   """恢复到指定历史版本（以该版本内容创建新版本，不删除历史；需写权限与 expectedVersion 乐观锁）。"""
   restoreDocumentVersion(documentId: ID!, version: Int!, expectedVersion: Int): Document!
+
+  """创建文档公开只读链接（仅文档创建者 / 工作区 owner/admin / 项目 admin；private 文档拒绝；审计）。"""
+  createDocumentPublicLink(documentId: ID!): Document!
+
+  """轮换文档公开只读 token（旧 token 立即失效；审计）。"""
+  rotateDocumentPublicLink(documentId: ID!): Document!
+
+  """撤销文档公开只读链接（旧 token 立即失效；审计）。"""
+  revokeDocumentPublicLink(documentId: ID!): Document!
 
   """
   同步工作区共享知识源到 LightRAG 索引（增量；force=true 时重建；仅工作区所有者/管理员或 WORKSPACE_WRITE Agent Token）。

@@ -76,6 +76,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateDocument($input: CreateDocumentInput!) {\n  createDocument(input: $input) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
   },
   {
+    "name": "CreateDocumentPublicLink",
+    "source": "mutation CreateDocumentPublicLink($documentId: ID!) {\n  createDocumentPublicLink(documentId: $documentId) {\n    id title version publicShareToken publicShareCreatedAt publicShareCreatedBy publicShareViewCount publicShareLastViewedAt\n  }\n}"
+  },
+  {
     "name": "CreateExpert",
     "source": "mutation CreateExpert($input: CreateExpertInput!) {\n  createExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
@@ -648,8 +652,16 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation RetryAgentRun($runId: ID!, $extraInstructions: String) {\n  retryAgentRun(runId: $runId, extraInstructions: $extraInstructions) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    inputTokens\n    outputTokens\n    changedFiles\n    previousRunId\n  }\n}"
   },
   {
+    "name": "RevokeDocumentPublicLink",
+    "source": "mutation RevokeDocumentPublicLink($documentId: ID!) {\n  revokeDocumentPublicLink(documentId: $documentId) {\n    id title version publicShareToken publicShareCreatedAt publicShareCreatedBy publicShareViewCount publicShareLastViewedAt\n  }\n}"
+  },
+  {
     "name": "RevokeShareLink",
     "source": "mutation RevokeShareLink($id: ID!) {\n  revokeShareLink(id: $id) {\n    id\n    workspaceId\n    resourceKind\n    resourceId\n    token\n    expiresAt\n    revokedAt\n    createdAt\n    createdBy\n    lastViewedAt\n    viewCount\n    active\n  }\n}"
+  },
+  {
+    "name": "RotateDocumentPublicLink",
+    "source": "mutation RotateDocumentPublicLink($documentId: ID!) {\n  rotateDocumentPublicLink(documentId: $documentId) {\n    id title version publicShareToken publicShareCreatedAt publicShareCreatedBy publicShareViewCount publicShareLastViewedAt\n  }\n}"
   },
   {
     "name": "RotateDocumentShareToken",

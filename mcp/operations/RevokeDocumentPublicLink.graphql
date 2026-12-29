@@ -1,0 +1,5 @@
+mutation RevokeDocumentPublicLink($documentId: ID!) {
+  revokeDocumentPublicLink(documentId: $documentId) {
+    id title version publicShareToken publicShareCreatedAt publicShareCreatedBy publicShareViewCount publicShareLastViewedAt
+  }
+}

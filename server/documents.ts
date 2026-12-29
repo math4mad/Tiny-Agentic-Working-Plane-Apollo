@@ -97,6 +97,10 @@ function generateShareToken(): string {
   return randomBytes(18).toString('base64url')
 }
 
+function generateDocumentPublicToken(): string {
+  return randomBytes(24).toString('base64url')
+}
+
 /** 列出全部文档（resolver 按可见性过滤）。 */
 export async function listDocuments(): Promise<Document[]> {
   const index = await readIndex()
@@ -164,6 +168,96 @@ export async function restoreDocumentVersion(
   )
 }
 
+/** 按公开分享 token 读取文档（公开端点使用；调用方校验 token/可见性）。 */
+export async function getDocumentByPublicToken(token: string): Promise<Document | null> {
+  const normalized = token.trim()
+  if (normalized.length === 0) return null
+  const index = await readIndex()
+  return index.documents.find((doc) => doc.publicShareToken === normalized) ?? null
+}
+
+/** 创建文档公开只读链接（private 文档拒绝；已存在则返回现有 token）。 */
+export async function createDocumentPublicLink(
+  id: string,
+  actorId: string,
+): Promise<Document> {
+  return enqueue(async () => {
+    const index = await readIndex()
+    const doc = index.documents.find((item) => item.id === id)
+    if (!doc) throw new Error('文档不存在或已被删除')
+    if (doc.visibility === 'private') throw new Error('private 文档不能创建公开只读链接')
+    if (doc.publicShareToken !== null) return doc
+    const now = new Date().toISOString()
+    const next: Document = {
+      ...doc,
+      publicShareToken: generateDocumentPublicToken(),
+      publicShareCreatedAt: now,
+      publicShareCreatedBy: actorId,
+      publicShareViewCount: 0,
+      publicShareLastViewedAt: null,
+    }
+    index.documents = index.documents.map((item) => (item.id === id ? next : item))
+    await writeIndex(index)
+    return next
+  })
+}
+
+/** 撤销文档公开只读链接（旧 token 立即失效）。 */
+export async function revokeDocumentPublicLink(id: string): Promise<Document> {
+  return enqueue(async () => {
+    const index = await readIndex()
+    const doc = index.documents.find((item) => item.id === id)
+    if (!doc) throw new Error('文档不存在或已被删除')
+    const next: Document = {
+      ...doc,
+      publicShareToken: null,
+      publicShareCreatedAt: null,
+      publicShareCreatedBy: null,
+      publicShareViewCount: 0,
+      publicShareLastViewedAt: null,
+    }
+    index.documents = index.documents.map((item) => (item.id === id ? next : item))
+    await writeIndex(index)
+    return next
+  })
+}
+
+/** 轮换文档公开只读 token（旧 token 立即失效）。 */
+export async function rotateDocumentPublicLink(id: string): Promise<Document> {
+  return enqueue(async () => {
+    const index = await readIndex()
+    const doc = index.documents.find((item) => item.id === id)
+    if (!doc) throw new Error('文档不存在或已被删除')
+    if (doc.visibility === 'private') throw new Error('private 文档不能创建公开只读链接')
+    const next: Document = {
+      ...doc,
+      publicShareToken: generateDocumentPublicToken(),
+      publicShareViewCount: 0,
+      publicShareLastViewedAt: null,
+    }
+    index.documents = index.documents.map((item) => (item.id === id ? next : item))
+    await writeIndex(index)
+    return next
+  })
+}
+
+/** 记录公开只读访问（累加计数；不改变文档 version）。 */
+export async function recordDocumentPublicView(id: string): Promise<Document | null> {
+  return enqueue(async () => {
+    const index = await readIndex()
+    const doc = index.documents.find((item) => item.id === id)
+    if (!doc) return null
+    const next: Document = {
+      ...doc,
+      publicShareViewCount: doc.publicShareViewCount + 1,
+      publicShareLastViewedAt: new Date().toISOString(),
+    }
+    index.documents = index.documents.map((item) => (item.id === id ? next : item))
+    await writeIndex(index)
+    return next
+  })
+}
+
 /** 读取某文档的版本历史（新 → 旧）。 */
 export async function listDocumentVersions(documentId: string): Promise<DocumentVersion[]> {
   const index = await readIndex()
@@ -213,6 +307,11 @@ export async function createDocument(
       createdBy: actorId,
       updatedBy: actorId,
       shareToken: generateShareToken(),
+      publicShareToken: null,
+      publicShareCreatedAt: null,
+      publicShareCreatedBy: null,
+      publicShareViewCount: 0,
+      publicShareLastViewedAt: null,
       comments: [],
     }
     index.documents.push(document)

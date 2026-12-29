@@ -17,6 +17,7 @@ import {
   addDocumentComment,
   createAutomation,
   createDocument,
+  createDocumentPublicLink,
   createTriageRule,
   deleteAutomation,
   deleteDocument,
@@ -34,6 +35,8 @@ import {
   fetchTriageRules,
   fetchWorkflowSettings,
   restoreDocumentVersion,
+  revokeDocumentPublicLink,
+  rotateDocumentPublicLink,
   rotateDocumentShareToken,
   runAutomationNow,
   triageAction,
@@ -871,6 +874,55 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
                 >
                   {t('复制分享信息')}
                 </Button>
+                {selected.publicShareToken === null ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={busy || selected.visibility === 'private'}
+                    onClick={() =>
+                      void createDocumentPublicLink(selected.id)
+                        .then((doc) => setSelected(doc))
+                        .catch((cause) => setError(String(cause)))
+                    }
+                  >
+                    {t('开启公开只读页')}
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() =>
+                        void copyToClipboard(`${window.location.origin}/doc/${selected.publicShareToken}`)
+                      }
+                    >
+                      {t('复制公开链接')}
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() =>
+                        void rotateDocumentPublicLink(selected.id)
+                          .then((doc) => setSelected(doc))
+                          .catch((cause) => setError(String(cause)))
+                      }
+                    >
+                      {t('轮换公开 token')}
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() =>
+                        void revokeDocumentPublicLink(selected.id)
+                          .then((doc) => setSelected(doc))
+                          .catch((cause) => setError(String(cause)))
+                      }
+                    >
+                      {t('撤销公开链接')}
+                    </Button>
+                  </>
+                )}
                 <Button
                   size="xs"
                   variant="ghost"

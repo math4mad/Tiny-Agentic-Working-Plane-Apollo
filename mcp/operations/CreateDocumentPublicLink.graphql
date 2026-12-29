@@ -1,0 +1,5 @@
+mutation CreateDocumentPublicLink($documentId: ID!) {
+  createDocumentPublicLink(documentId: $documentId) {
+    id title version publicShareToken publicShareCreatedAt publicShareCreatedBy publicShareViewCount publicShareLastViewedAt
+  }
+}

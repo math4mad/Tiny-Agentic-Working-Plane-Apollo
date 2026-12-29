@@ -137,6 +137,11 @@ export interface DocumentItem {
   createdBy: string
   updatedBy: string
   shareToken: string
+  publicShareToken: string | null
+  publicShareCreatedAt: string | null
+  publicShareCreatedBy: string | null
+  publicShareViewCount: number
+  publicShareLastViewedAt: string | null
   uri: string
   comments: DocumentComment[]
 }
@@ -649,6 +654,11 @@ const DOCUMENT_FIELDS = gql`
     createdBy
     updatedBy
     shareToken
+    publicShareToken
+    publicShareCreatedAt
+    publicShareCreatedBy
+    publicShareViewCount
+    publicShareLastViewedAt
     uri
     comments { id authorId authorName body createdAt }
   }
@@ -720,6 +730,39 @@ export async function rotateDocumentShareToken(id: string): Promise<DocumentItem
     '刷新分享链接失败',
   )
   return data.rotateDocumentShareToken
+}
+
+export async function createDocumentPublicLink(documentId: string): Promise<DocumentItem> {
+  const data = await mutate<{ createDocumentPublicLink: DocumentItem }, { documentId: string }>(
+    gql`${DOCUMENT_FIELDS} mutation CreateDocumentPublicLink($documentId: ID!) {
+      createDocumentPublicLink(documentId: $documentId) { ...DocumentFields }
+    }`,
+    { documentId },
+    '创建文档公开链接失败',
+  )
+  return data.createDocumentPublicLink
+}
+
+export async function rotateDocumentPublicLink(documentId: string): Promise<DocumentItem> {
+  const data = await mutate<{ rotateDocumentPublicLink: DocumentItem }, { documentId: string }>(
+    gql`${DOCUMENT_FIELDS} mutation RotateDocumentPublicLink($documentId: ID!) {
+      rotateDocumentPublicLink(documentId: $documentId) { ...DocumentFields }
+    }`,
+    { documentId },
+    '轮换文档公开链接失败',
+  )
+  return data.rotateDocumentPublicLink
+}
+
+export async function revokeDocumentPublicLink(documentId: string): Promise<DocumentItem> {
+  const data = await mutate<{ revokeDocumentPublicLink: DocumentItem }, { documentId: string }>(
+    gql`${DOCUMENT_FIELDS} mutation RevokeDocumentPublicLink($documentId: ID!) {
+      revokeDocumentPublicLink(documentId: $documentId) { ...DocumentFields }
+    }`,
+    { documentId },
+    '撤销文档公开链接失败',
+  )
+  return data.revokeDocumentPublicLink
 }
 
 export async function fetchDocumentVersions(documentId: string): Promise<DocumentVersion[]> {

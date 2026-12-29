@@ -1,0 +1,5 @@
+mutation RotateDocumentPublicLink($documentId: ID!) {
+  rotateDocumentPublicLink(documentId: $documentId) {
+    id title version publicShareToken publicShareCreatedAt publicShareCreatedBy publicShareViewCount publicShareLastViewedAt
+  }
+}

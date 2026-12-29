@@ -58,6 +58,9 @@ const HUMAN_ONLY_TOOLS = new Set<string>([
   'RemoveProjectMember',
   'WorkspaceAuditLog',
   'ExportAuditLog',
+  'CreateDocumentPublicLink',
+  'RotateDocumentPublicLink',
+  'RevokeDocumentPublicLink',
 ])
 
 const WRITE_SCOPES: readonly AgentScope[] = ['TASKS_WRITE', 'ACTIVITY_WRITE', 'WORKSPACE_WRITE']
@@ -154,6 +157,9 @@ const WORKSPACE_READ_TOOLS = new Set([
   'ProjectMembers',
   'WorkspaceAuditLog',
   'ExportAuditLog',
+  'CreateDocumentPublicLink',
+  'RotateDocumentPublicLink',
+  'RevokeDocumentPublicLink',
 ])
 const TASK_WRITE_TOOLS = new Set([
   'CreateTask',

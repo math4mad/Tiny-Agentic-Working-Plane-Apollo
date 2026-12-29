@@ -38,6 +38,12 @@ export interface Document {
   updatedBy: string
   /** 分享链接 token（受登录与文档权限控制，不做匿名公开）。 */
   shareToken: string
+  /** 公开只读分享 token（匿名 GET /doc/<token>；null 表示未开启，private 文档禁止开启）。 */
+  publicShareToken: string | null
+  publicShareCreatedAt: string | null
+  publicShareCreatedBy: string | null
+  publicShareViewCount: number
+  publicShareLastViewedAt: string | null
   comments: DocumentComment[]
 }
 
@@ -244,6 +250,28 @@ export function normalizeDocument(raw: unknown): Document | null {
     createdBy: typeof item.createdBy === 'string' ? item.createdBy : '',
     updatedBy: typeof item.updatedBy === 'string' ? item.updatedBy : '',
     shareToken: typeof item.shareToken === 'string' ? item.shareToken : '',
+    publicShareToken:
+      typeof item.publicShareToken === 'string' && item.publicShareToken.length > 0
+        ? item.publicShareToken
+        : null,
+    publicShareCreatedAt:
+      typeof item.publicShareCreatedAt === 'string' && item.publicShareCreatedAt.length > 0
+        ? item.publicShareCreatedAt
+        : null,
+    publicShareCreatedBy:
+      typeof item.publicShareCreatedBy === 'string' && item.publicShareCreatedBy.length > 0
+        ? item.publicShareCreatedBy
+        : null,
+    publicShareViewCount:
+      typeof item.publicShareViewCount === 'number' &&
+      Number.isFinite(item.publicShareViewCount) &&
+      item.publicShareViewCount >= 0
+        ? Math.trunc(item.publicShareViewCount)
+        : 0,
+    publicShareLastViewedAt:
+      typeof item.publicShareLastViewedAt === 'string' && item.publicShareLastViewedAt.length > 0
+        ? item.publicShareLastViewedAt
+        : null,
     comments,
   }
 }
