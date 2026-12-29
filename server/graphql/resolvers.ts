@@ -479,6 +479,7 @@ import {
   triggerTaskEventAutomations,
   updateAutomation,
 } from '../automations'
+import { exportProjectConfig, importProjectConfig } from '../projectConfig'
 import { documentEntityUri } from '../../src/domain/workingPlaneUri'
 
 /** 由当前 GraphQL 上下文派生审计主体（Human 优先，其次 Agent）。 */
@@ -1779,6 +1780,24 @@ export const resolvers = {
         return { ...org, projects: org.projects.filter((project) => allowed.includes(project.id)) }
       }
       return org
+    },
+    exportProjectConfig: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      const exported = await exportProjectConfig(args.projectId)
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'project_config.exported',
+        targetType: 'project',
+        targetId: args.projectId,
+        workspaceId: context.workspaceId,
+        detail: `schemaVersion=${exported.schemaVersion}; yamlChars=${exported.yaml.length}; jsonChars=${exported.json.length}`,
+      })
+      return exported
     },
     tasks: async (_parent: unknown, args: TasksArgs, context: GraphQLContext) => {
       requirePrincipal(context, 'TASKS_READ')
@@ -4744,6 +4763,44 @@ export const resolvers = {
       await refreshLinksIndexSafe()
       await publishWorkspaceOrgChange()
       return project
+    },
+    importProjectConfig: async (
+      _parent: unknown,
+      args: {
+        projectId: string
+        payload: string
+        dryRun?: boolean | null
+        conflictPolicy?: string | null
+      },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      const role = await resolveExpertWorkspaceRole(context.workspaceId, account.id)
+      if (role === null) {
+        throw new GraphQLError('当前账号不是工作区成员', { extensions: { code: 'FORBIDDEN' } })
+      }
+      const result = await importProjectConfig(args.projectId, args.payload, {
+        dryRun: args.dryRun === true,
+        conflictPolicy: args.conflictPolicy ?? 'merge',
+        actor: { userId: account.id, role, auditActor: audit },
+      })
+      if (result.applied) {
+        await refreshLinksIndexSafe()
+        await publishWorkspaceOrgChange()
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: result.dryRun
+          ? 'project_config.import_preview'
+          : result.applied
+            ? 'project_config.imported'
+            : 'project_config.import_failed',
+        targetType: 'project',
+        targetId: args.projectId,
+        workspaceId: context.workspaceId,
+        detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
+      })
+      return result
     },
     updateProjectEstimateSystem: async (
       _parent: unknown,

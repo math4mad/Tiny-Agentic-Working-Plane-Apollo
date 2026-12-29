@@ -260,6 +260,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query DocumentTemplates {\n  documentTemplates { id name description title body }\n}"
   },
   {
+    "name": "ExportProjectConfig",
+    "source": "query ExportProjectConfig($projectId: ID!) {\n  exportProjectConfig(projectId: $projectId) {\n    projectId\n    schemaVersion\n    config\n    yaml\n    json\n  }\n}"
+  },
+  {
     "name": "ExportUsageCsv",
     "source": "query ExportUsageCsv($filter: UsageFilterInput) {\n  exportUsageCsv(filter: $filter)\n}"
   },
@@ -378,6 +382,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "GetWebhookEndpoint",
     "source": "query GetWebhookEndpoint($id: ID!) {\n  webhookEndpoint(id: $id) {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n  }\n}"
+  },
+  {
+    "name": "ImportProjectConfig",
+    "source": "mutation ImportProjectConfig(\n  $projectId: ID!\n  $payload: String!\n  $dryRun: Boolean\n  $conflictPolicy: ConfigConflictPolicy\n) {\n  importProjectConfig(\n    projectId: $projectId\n    payload: $payload\n    dryRun: $dryRun\n    conflictPolicy: $conflictPolicy\n  ) {\n    projectId\n    valid\n    applied\n    dryRun\n    conflictPolicy\n    created\n    updated\n    skipped\n    warnings\n    errors\n    changes {\n      resource\n      key\n      action\n      reason\n    }\n  }\n}"
   },
   {
     "name": "Inbox",

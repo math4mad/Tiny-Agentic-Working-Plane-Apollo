@@ -1833,6 +1833,44 @@ export const typeDefs = /* GraphQL */ `
     expectedVersion: Int
   }
 
+  # —— Plane P1-4：配置即代码（workingplane.yaml / JSON 导出导入） ——
+
+  enum ConfigConflictPolicy {
+    skip
+    merge
+    overwrite
+  }
+
+  """项目配置导出结果：结构化配置 + YAML + JSON 文本（不含敏感字段与运行时任务数据）。"""
+  type ProjectConfigExport {
+    projectId: ID!
+    schemaVersion: Int!
+    config: JSON!
+    yaml: String!
+    json: String!
+  }
+
+  type ProjectConfigChange {
+    resource: String!
+    key: String!
+    action: String!
+    reason: String
+  }
+
+  type ProjectConfigImportResult {
+    projectId: ID!
+    valid: Boolean!
+    applied: Boolean!
+    dryRun: Boolean!
+    conflictPolicy: ConfigConflictPolicy!
+    changes: [ProjectConfigChange!]!
+    warnings: [String!]!
+    errors: [String!]!
+    created: Int!
+    updated: Int!
+    skipped: Int!
+  }
+
   # —— 专家与工作区长期记忆及规则（Job / Background / Lessons / Done） ——
 
   """记忆作用域：工作区共享 / 专家私有。"""
@@ -3255,6 +3293,8 @@ export const typeDefs = /* GraphQL */ `
     myWorkspaces(includeArchived: Boolean): [WorkspaceSummary!]!
     """当前工作区的 Area / Project 组织信息。"""
     workspaceOrg: WorkspaceOrganization!
+    """导出项目配置包（workingplane.yaml / JSON；不含敏感字段与运行时任务数据；需 WORKSPACE_READ + 项目可见）。"""
+    exportProjectConfig(projectId: ID!): ProjectConfigExport!
     """重建并返回上下文地图。"""
     contextMap: ContextMap!
     """全部研究报告（按时间倒序）。"""
@@ -3540,6 +3580,8 @@ export const typeDefs = /* GraphQL */ `
     updateProjectOverview(projectId: ID!, overview: String!): Project!
     """更新项目级 Estimate 估算系统（none 关闭 / points / categories / time；需 WORKSPACE_WRITE）。"""
     updateProjectEstimateSystem(projectId: ID!, estimateSystem: EstimateSystem!): Project!
+    """导入项目配置包（YAML 或 JSON 字符串；支持 dryRun 与 conflictPolicy skip|merge|overwrite；仅 Human 工作区 owner/admin；不覆盖已有任务/活动）。"""
+    importProjectConfig(projectId: ID!, payload: String!, dryRun: Boolean = false, conflictPolicy: ConfigConflictPolicy = merge): ProjectConfigImportResult!
     """新建提案（聚合多张任务卡的总卡片）。"""
     createProposal(input: CreateProposalInput!): Proposal!
     """更新提案标题 / 目标 / 状态。"""

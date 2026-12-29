@@ -1,0 +1,9 @@
+query ExportProjectConfig($projectId: ID!) {
+  exportProjectConfig(projectId: $projectId) {
+    projectId
+    schemaVersion
+    config
+    yaml
+    json
+  }
+}

@@ -46,6 +46,7 @@ const HUMAN_ONLY_TOOLS = new Set<string>([
   'SetUserRole',
   'SetUserDisabled',
   'UpdateAgentTokenBudget',
+  'ImportProjectConfig',
 ])
 
 const WRITE_SCOPES: readonly AgentScope[] = ['TASKS_WRITE', 'ACTIVITY_WRITE', 'WORKSPACE_WRITE']
@@ -114,6 +115,7 @@ const WORKSPACE_READ_TOOLS = new Set([
   'ListRetroEntries',
   'GetTriageRules',
   'GetProjectWorkflowSettings',
+  'ExportProjectConfig',
   'ListDocuments',
   'GetDocument',
   'GetDocumentByShareToken',
@@ -175,6 +177,7 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'CreateProject',
   'UpdateProjectOverview',
   'UpdateProjectEstimateSystem',
+  'ImportProjectConfig',
   'CreateSkill',
   'UpdateSkill',
   'SetSkillEnabled',

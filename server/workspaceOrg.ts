@@ -205,6 +205,35 @@ export async function updateProjectOverview(
   })
 }
 
+/** 更新项目名称 / 说明（供配置即代码导入等内部调用）。 */
+export async function updateProjectDetails(
+  projectId: string,
+  patch: { name?: string; description?: string },
+): Promise<Project> {
+  const nameInput = patch.name !== undefined ? patch.name.trim() : undefined
+  const descriptionInput = patch.description !== undefined ? patch.description.trim() : undefined
+  if (nameInput !== undefined) {
+    if (nameInput.length === 0) throw new Error('项目名称不能为空')
+    if (nameInput.length > 64) throw new Error('项目名称不能超过 64 个字符')
+  }
+  if (descriptionInput !== undefined && descriptionInput.length > 200) {
+    throw new Error('项目说明不能超过 200 个字符')
+  }
+  return enqueue(async () => {
+    const file = await readOrgFile()
+    const current = file.projects.find((project) => project.id === projectId)
+    if (!current) throw new Error('项目不存在或无权访问')
+    const updated: Project = {
+      ...current,
+      ...(nameInput !== undefined ? { name: nameInput } : {}),
+      ...(descriptionInput !== undefined ? { description: descriptionInput } : {}),
+    }
+    file.projects = file.projects.map((project) => (project.id === projectId ? updated : project))
+    await writeOrgFile(file)
+    return updated
+  })
+}
+
 /** 更新项目级 Estimate 估算系统（none 关闭 / points / categories / time）。 */
 export async function updateProjectEstimateSystem(
   projectId: string,

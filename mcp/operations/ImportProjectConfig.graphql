@@ -1,0 +1,30 @@
+mutation ImportProjectConfig(
+  $projectId: ID!
+  $payload: String!
+  $dryRun: Boolean
+  $conflictPolicy: ConfigConflictPolicy
+) {
+  importProjectConfig(
+    projectId: $projectId
+    payload: $payload
+    dryRun: $dryRun
+    conflictPolicy: $conflictPolicy
+  ) {
+    projectId
+    valid
+    applied
+    dryRun
+    conflictPolicy
+    created
+    updated
+    skipped
+    warnings
+    errors
+    changes {
+      resource
+      key
+      action
+      reason
+    }
+  }
+}
