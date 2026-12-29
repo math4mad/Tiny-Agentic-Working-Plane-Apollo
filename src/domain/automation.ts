@@ -38,6 +38,32 @@ export type AutomationTrigger =
   | { type: 'task_event'; event: AutomationTaskEventName; filters: AutomationTaskEventFilters }
   | { type: 'webhook'; secret: string }
 
+export const AI_STEP_ACTIONS = ['classify', 'route', 'summarize', 'draft', 'check'] as const
+export type AiStepAction = (typeof AI_STEP_ACTIONS)[number]
+export const AI_STEP_OUTPUT_TARGETS = ['comment', 'field', 'assignee', 'none'] as const
+export type AiStepOutputTarget = (typeof AI_STEP_OUTPUT_TARGETS)[number]
+
+export interface AutomationAiStep {
+  action: AiStepAction
+  outputTarget: AiStepOutputTarget
+  fieldId: string | null
+}
+
+export function normalizeAutomationAiStep(raw: unknown): AutomationAiStep | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'object') throw new Error('AI 步骤配置必须为对象')
+  const item = raw as Record<string, unknown>
+  if (typeof item.action !== 'string' || !(AI_STEP_ACTIONS as readonly string[]).includes(item.action)) {
+    throw new Error('AI 步骤 action 不合法（classify/route/summarize/draft/check）')
+  }
+  const outputTarget = typeof item.outputTarget === 'string' && (AI_STEP_OUTPUT_TARGETS as readonly string[]).includes(item.outputTarget)
+    ? (item.outputTarget as AiStepOutputTarget)
+    : 'comment'
+  const fieldId = typeof item.fieldId === 'string' && item.fieldId.trim().length > 0 ? item.fieldId.trim() : null
+  if (outputTarget === 'field' && fieldId === null) throw new Error('AI 步骤输出到字段时必须提供 fieldId')
+  return { action: item.action as AiStepAction, outputTarget, fieldId }
+}
+
 export interface AutomationCapabilities {
   allowedTools: string[]
   approvalPolicy: AutomationApprovalPolicy
@@ -54,6 +80,7 @@ export interface Automation {
   role: string
   expertId: string | null
   instructions: string
+  aiStep: AutomationAiStep | null
   capabilities: AutomationCapabilities
   version: number
   createdBy: string
@@ -74,6 +101,7 @@ export interface AutomationDraft {
   role?: string | null
   expertId?: string | null
   instructions: string
+  aiStep?: AutomationAiStep | null
   capabilities?: Partial<AutomationCapabilities> | null
 }
 
@@ -86,6 +114,7 @@ export interface AutomationPatch {
   role?: string | null
   expertId?: string | null
   instructions?: string | null
+  aiStep?: AutomationAiStep | null
   capabilities?: Partial<AutomationCapabilities> | null
   expectedVersion?: number | null
 }
@@ -443,6 +472,7 @@ export function normalizeAutomation(raw: unknown): Automation | null {
     expertId:
       typeof item.expertId === 'string' && item.expertId.length > 0 ? item.expertId : null,
     instructions: typeof item.instructions === 'string' ? item.instructions : '',
+    aiStep: (() => { try { return normalizeAutomationAiStep((item as { aiStep?: unknown }).aiStep) } catch { return null } })(),
     capabilities: normalizeAutomationCapabilities(item.capabilities),
     version: typeof item.version === 'number' && item.version > 0 ? Math.floor(item.version) : 1,
     createdBy: typeof item.createdBy === 'string' ? item.createdBy : '',

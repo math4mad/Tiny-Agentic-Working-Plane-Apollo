@@ -8,6 +8,7 @@
 import { join } from 'node:path'
 import {
   cronMatches,
+  normalizeAutomationAiStep,
   normalizeAutomationCapabilities,
   normalizeAutomationTrigger,
   normalizeAutomation,
@@ -31,6 +32,11 @@ import { assertProjectBranchWritable } from './projectBranches'
 import { getWorkspaceOrg } from './workspaceOrg'
 import { isAgentRole, type AgentRole } from './agent/config'
 import { appendAuditEvent, systemAuditActor } from './audit'
+import { createTaskComment } from './taskComments'
+import { getTask, updateTask } from './tasks'
+import { getCustomField } from './customFields'
+import { listUsers } from './auth'
+import { getWorkspaceMemberIds } from './workspaces'
 import { workspaceInfo } from './storage'
 
 const AUTOMATIONS_FILE = 'automations.json'
@@ -150,6 +156,7 @@ export async function createAutomation(
     role,
     expertId,
     instructions: normalizeInstructions(draft.instructions),
+    aiStep: normalizeAutomationAiStep(draft.aiStep),
     capabilities: normalizeAutomationCapabilities(draft.capabilities),
     version: 1,
     createdBy,
@@ -217,6 +224,8 @@ export async function updateAutomation(
         patch.instructions !== undefined && patch.instructions !== null
           ? normalizeInstructions(patch.instructions)
           : current.instructions,
+      aiStep:
+        patch.aiStep !== undefined ? normalizeAutomationAiStep(patch.aiStep) : current.aiStep,
       capabilities:
         patch.capabilities !== undefined
           ? normalizeAutomationCapabilities(patch.capabilities)
@@ -285,10 +294,79 @@ function buildAutomationInstructions(
   if (options.context !== undefined && options.context !== null && options.context.trim().length > 0) {
     lines.push('', '事件上下文：', options.context.trim().slice(0, 2000))
   }
+  if (automation.aiStep !== null) {
+    const action = automation.aiStep.action
+    const directives: Record<string, string> = {
+      classify: 'AI 步骤 classify：请仅输出一个分类标签（单行，简短）。',
+      route: 'AI 步骤 route：第一行仅输出 `route: <负责人用户名或姓名>`，随后可附一行理由。',
+      summarize: 'AI 步骤 summarize：请输出简洁摘要（纯文本 Markdown，不超过 500 字）。',
+      draft: 'AI 步骤 draft：请输出可直接发送的草稿正文（Markdown）。',
+      check: 'AI 步骤 check：请输出检查结果与风险清单（Markdown 列表）。',
+    }
+    lines.push('', directives[action] ?? '')
+  }
   if (automation.capabilities.approvalPolicy === 'deny_high_risk') {
     lines.push('', '能力限制：禁止使用高风险工具（write_file / run_command / dispatch_cli_agent）。')
   }
   return lines.join('\n')
+}
+
+interface AiStepApplyResult {
+  applied: boolean
+  outputTarget: string
+  detail: string
+}
+
+async function applyAutomationAiStep(
+  automation: Automation,
+  taskId: string | null,
+  result: AgentRunResult,
+): Promise<AiStepApplyResult | null> {
+  const step = automation.aiStep
+  if (step === null) return null
+  if (taskId === null) return { applied: false, outputTarget: step.outputTarget, detail: 'no_task_target' }
+  const text = result.text.trim()
+  if (text.length === 0) return { applied: false, outputTarget: step.outputTarget, detail: 'empty_output' }
+  if (step.outputTarget === 'none') return { applied: true, outputTarget: 'none', detail: 'no_write' }
+  const task = await getTask(taskId)
+  if (task === null) return { applied: false, outputTarget: step.outputTarget, detail: 'task_not_found' }
+  try {
+    if (step.outputTarget === 'comment') {
+      await createTaskComment(
+        { taskId, body: `[AI ${step.action}] ${text.slice(0, 3800)}`, mentions: [] },
+        { id: `automation:${automation.id}`, kind: 'agent', name: `Automation: ${automation.name}` },
+      )
+      return { applied: true, outputTarget: 'comment', detail: `chars=${Math.min(text.length, 3800)}` }
+    }
+    if (step.outputTarget === 'field') {
+      if (step.fieldId === null) return { applied: false, outputTarget: 'field', detail: 'missing_field_id' }
+      const field = await getCustomField(step.fieldId)
+      if (field === null || field.projectId !== task.projectId) {
+        return { applied: false, outputTarget: 'field', detail: 'field_not_in_project' }
+      }
+      const value = text.slice(0, 2000)
+      await updateTask(taskId, { customFields: { ...task.customFields, [step.fieldId]: value } })
+      return { applied: true, outputTarget: 'field', detail: `fieldId=${step.fieldId}` }
+    }
+    // assignee：route 输出 `route: <username|name>` 或首个非空 token。
+    const routeMatch = /^route\s*[:：]\s*(.+)$/im.exec(text)
+    const label = (routeMatch?.[1] ?? text.split(/\r?\n/)[0] ?? '').trim()
+    const { workspaceId } = await workspaceInfo()
+    const [users, memberIds] = await Promise.all([listUsers(), getWorkspaceMemberIds(workspaceId)])
+    const memberSet = new Set(memberIds)
+    const target = users.find(
+      (user) =>
+        memberSet.has(user.id) &&
+        (user.username.toLowerCase() === label.toLowerCase() ||
+          user.name.toLowerCase() === label.toLowerCase() ||
+          user.id === label),
+    )
+    if (target === undefined) return { applied: false, outputTarget: 'assignee', detail: `assignee_not_found:${label.slice(0, 40)}` }
+    await updateTask(taskId, { assigneeId: target.id })
+    return { applied: true, outputTarget: 'assignee', detail: `assigneeId=${target.id}` }
+  } catch (cause) {
+    return { applied: false, outputTarget: step.outputTarget, detail: cause instanceof Error ? cause.message : 'apply_failed' }
+  }
 }
 
 /** 执行一次自动化：复用 runAgent，记录 lastRunAt / lastRunId。 */
@@ -337,6 +415,20 @@ export async function runAutomation(
     automationAllowedModels: automation.capabilities.allowedModels,
   })
   const finishedAt = new Date().toISOString()
+  if (automation.aiStep !== null) {
+    const applied = await applyAutomationAiStep(automation, taskId, result)
+    if (applied !== null) {
+      const { workspaceId } = await workspaceInfo()
+      await appendAuditEvent({
+        actor: systemAuditActor('automation'),
+        action: applied.applied ? 'automation.ai_step_applied' : 'automation.ai_step_failed',
+        targetType: 'automation',
+        targetId: automation.id,
+        workspaceId,
+        detail: `action=${automation.aiStep.action}; target=${applied.outputTarget}; taskId=${taskId ?? '-'}; ${applied.detail}`,
+      })
+    }
+  }
   await enqueue(async () => {
     const index = await readIndex()
     index.automations = index.automations.map((item) =>

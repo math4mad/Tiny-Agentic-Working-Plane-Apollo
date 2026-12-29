@@ -47,3 +47,15 @@
 - **GraphQL / MCP**：Query `recordTables / recordTable(id) / records(tableId)`；Mutation `createRecordTable / updateRecordTable / deleteRecordTable / createRecord / updateRecord / deleteRecord / importRecordsCsv`（需 WORKSPACE_WRITE；审计 `record_table.* / record.* / record.imported`）。MCP `RecordTables / Records / CreateRecordTable / CreateRecord / UpdateRecord / ImportRecordsCsv`。
 - **前端**：Sidebar「Tables / Records」→ `/records`（`src/routes/RecordsPage.tsx`）：创建表与字段、切换表、新增/删除记录（按字段类型渲染输入）、记录表格与 CSV 导入。
 - **测试**：`tests/server/asanaRecords.test.ts` 2 项通过（字段类型校验/CSV 解析；GraphQL CRUD/task reference 校验/版本冲突/导入/删除级联/审计）；`pnpm typecheck` 通过。
+
+## P1-14 AI Studio 式 Automations AI 步骤
+
+- **模型**：`src/domain/automation.ts` 新增 `Automation.aiStep { action: classify|route|summarize|draft|check, outputTarget: comment|field|assignee|none, fieldId? }`，`normalizeAutomationAiStep` 校验 action/outputTarget 且 field 目标必须带 fieldId；旧 automation 读取默认 null。
+- **执行**：`server/automations.ts` 的 `runAutomation` 在原有 `runAgent` 执行链路后应用 AI 步骤：
+  - 生成指令追加对应 action 输出约束（classify 单行标签 / route `route: 用户名` / summarize/draft/check 文本）；
+  - `comment`：以 `[AI <action>]` 写入任务评论（createTaskComment，agent 身份）；
+  - `field`：校验自定义字段属于任务项目后写入 `Task.customFields`（updateTask）；
+  - `assignee`：解析 `route:` 或首行，匹配工作区成员 username/name/id 后改派；
+  - 全部复用 runAgent 的 Expert/预算/审批/审计链路；AI 步骤应用结果写审计 `automation.ai_step_applied / ai_step_failed`；Agent 触发事件防循环沿用现有规则。
+- **GraphQL / MCP**：Automation 类型/Input 增加 `aiStep`；`CreateAutomation / UpdateAutomation` 支持配置；MCP 自动化操作选择集同步补齐 aiStep。
+- **测试**：`tests/server/asanaAiSteps.test.ts` 2 项通过（normalize 校验；comment/field/assignee 三种输出与审计）；`pnpm typecheck` 通过。

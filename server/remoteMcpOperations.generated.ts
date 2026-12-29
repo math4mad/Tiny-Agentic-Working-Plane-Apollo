@@ -77,7 +77,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "CreateAutomation",
-    "source": "mutation CreateAutomation($input: CreateAutomationInput!) {\n  createAutomation(input: $input) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
+    "source": "mutation CreateAutomation($input: CreateAutomationInput!) {\n  createAutomation(input: $input) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    aiStep { action outputTarget fieldId }\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
   },
   {
     "name": "CreateCycle",
@@ -389,7 +389,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "GetAutomation",
-    "source": "query GetAutomation($id: ID!) {\n  automation(id: $id) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
+    "source": "query GetAutomation($id: ID!) {\n  automation(id: $id) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    aiStep { action outputTarget fieldId }\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
   },
   {
     "name": "GetCycle",
@@ -565,7 +565,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "ListAutomations",
-    "source": "query ListAutomations {\n  automations {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
+    "source": "query ListAutomations {\n  automations {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    aiStep { action outputTarget fieldId }\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
   },
   {
     "name": "ListDocumentVersions",
@@ -969,7 +969,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "UpdateAutomation",
-    "source": "mutation UpdateAutomation($input: UpdateAutomationInput!) {\n  updateAutomation(input: $input) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
+    "source": "mutation UpdateAutomation($input: UpdateAutomationInput!) {\n  updateAutomation(input: $input) {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    aiStep { action outputTarget fieldId }\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
   },
   {
     "name": "UpdateCycle",

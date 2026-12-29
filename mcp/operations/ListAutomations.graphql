@@ -8,6 +8,7 @@ query ListAutomations {
     role
     expertId
     instructions
+    aiStep { action outputTarget fieldId }
     version
     createdBy
     createdAt

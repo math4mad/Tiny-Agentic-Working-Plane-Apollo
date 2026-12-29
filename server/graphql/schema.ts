@@ -4023,6 +4023,18 @@ export const typeDefs = /* GraphQL */ `
     allowedModels: [String!]
   }
 
+  type AutomationAiStep {
+    action: String!
+    outputTarget: String!
+    fieldId: ID
+  }
+
+  input AutomationAiStepInput {
+    action: String!
+    outputTarget: String
+    fieldId: ID
+  }
+
   type Automation {
     id: ID!
     name: String!
@@ -4033,6 +4045,7 @@ export const typeDefs = /* GraphQL */ `
     role: String!
     expertId: ID
     instructions: String!
+    aiStep: AutomationAiStep
     capabilities: AutomationCapabilities!
     version: Int!
     createdBy: ID!
@@ -4052,6 +4065,7 @@ export const typeDefs = /* GraphQL */ `
     role: String
     expertId: ID
     instructions: String!
+    aiStep: AutomationAiStepInput
     capabilities: AutomationCapabilitiesInput
   }
 
@@ -4065,6 +4079,7 @@ export const typeDefs = /* GraphQL */ `
     role: String
     expertId: ID
     instructions: String
+    aiStep: AutomationAiStepInput
     capabilities: AutomationCapabilitiesInput
     expectedVersion: Int
   }
