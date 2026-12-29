@@ -29,6 +29,13 @@ import {
 } from '../agents'
 import { appendAuditEvent, auditActorFromUser, exportAuditEvents, listAuditEvents } from '../audit'
 import { formatAuditCsv, formatAuditJson, redactAuditEvent } from '../../src/domain/auditLog'
+import { listSensitiveRules } from '../../src/domain/sensitiveScan'
+import {
+  getSensitiveScanAllowlist,
+  getSensitiveScanResult,
+  runSensitiveScan,
+  updateSensitiveScanAllowlist,
+} from '../sensitiveScan'
 import { buildTaskAgentPrompt } from '../../src/domain/taskPrompt'
 import {
   renderDocumentExportHtml,
@@ -2951,6 +2958,27 @@ export const resolvers = {
         detail: `format=${args.format}; count=${events.length}; action=${filter.action ?? '-'}; projectId=${filter.projectId ?? '-'}; actor=${filter.actor ?? '-'}; targetType=${filter.targetType ?? '-'}; targetId=${filter.targetId ?? '-'}; from=${filter.from ?? '-'}; to=${filter.to ?? '-'}`,
       })
       return content
+    },
+    // —— Plane P2-6a：敏感数据只读扫描 ——
+    sensitiveScanResult: async (
+      _parent: unknown,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      return getSensitiveScanResult()
+    },
+    sensitiveScanRules: (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return listSensitiveRules()
+    },
+    sensitiveScanAllowlist: async (
+      _parent: unknown,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      return getSensitiveScanAllowlist()
     },
     // —— 模型调用用量账本（Usage Ledger） ——
     usageSummary: async (
@@ -7894,6 +7922,40 @@ export const resolvers = {
         detail: `scope=${entry.scope}; version=${entry.version}; chars=${entry.body.length}`,
       })
       return entry
+    },
+    scanSensitiveData: async (
+      _parent: unknown,
+      args: { maxFindings?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const result = await runSensitiveScan({ maxFindings: args.maxFindings ?? null })
+      await appendAuditEvent({
+        actor: audit,
+        action: 'sensitive_scan.completed',
+        targetType: 'sensitive_scan',
+        targetId: context.workspaceId,
+        workspaceId: context.workspaceId,
+        detail: `scannedSources=${result.scannedSources}; scannedChars=${result.scannedChars}; findings=${result.findingCount}; durationMs=${result.durationMs}`,
+      })
+      return result
+    },
+    updateSensitiveScanAllowlist: async (
+      _parent: unknown,
+      args: { input: { ruleIds?: string[] | null; valueHashes?: string[] | null } },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const allowlist = await updateSensitiveScanAllowlist(args.input)
+      await appendAuditEvent({
+        actor: audit,
+        action: 'sensitive_scan.allowlist_updated',
+        targetType: 'sensitive_scan',
+        targetId: context.workspaceId,
+        workspaceId: context.workspaceId,
+        detail: `ruleIds=${allowlist.ruleIds.length}; valueHashes=${allowlist.valueHashes.length}`,
+      })
+      return allowlist
     },
     createMcpConnector: async (
       _parent: unknown,

@@ -1584,6 +1584,47 @@ export const typeDefs = /* GraphQL */ `
     to: String
   }
 
+  """敏感数据扫描发现（仅脱敏预览与哈希，不含原始敏感值）。"""
+  type SensitiveScanFinding {
+    id: ID!
+    ruleId: String!
+    category: String!
+    severity: String!
+    description: String!
+    sourceKind: String!
+    sourceId: ID!
+    field: String!
+    line: Int!
+    redactedPreview: String!
+    valueHash: String!
+  }
+
+  type SensitiveScanResult {
+    scannedAt: String!
+    durationMs: Int!
+    scannedSources: Int!
+    scannedChars: Int!
+    findingCount: Int!
+    findings: [SensitiveScanFinding!]!
+  }
+
+  type SensitiveScanRule {
+    id: String!
+    category: String!
+    severity: String!
+    description: String!
+  }
+
+  type SensitiveScanAllowlist {
+    ruleIds: [String!]!
+    valueHashes: [String!]!
+  }
+
+  input SensitiveScanAllowlistInput {
+    ruleIds: [String!]
+    valueHashes: [String!]
+  }
+
   type InstanceAuditLog {
     events: [AuditEvent!]!
     total: Int!
@@ -3625,6 +3666,12 @@ export const typeDefs = /* GraphQL */ `
     workspaceAuditLog(action: String, projectId: ID, actor: String, targetType: String, targetId: String, from: String, to: String, limit: Int, offset: Int): InstanceAuditLog!
     """导出审计日志（csv / json；仅工作区所有者 / 管理员；敏感字段脱敏；导出本身写审计）。"""
     exportAuditLog(format: AuditExportFormat!, filter: AuditFilterInput): String!
+    """读取最近一次敏感数据只读扫描结果（仅工作区所有者 / 管理员；脱敏预览）。"""
+    sensitiveScanResult: SensitiveScanResult
+    """敏感数据扫描规则列表。"""
+    sensitiveScanRules: [SensitiveScanRule!]!
+    """敏感数据扫描 allowlist（规则 id / 值哈希）。"""
+    sensitiveScanAllowlist: SensitiveScanAllowlist!
     """模型调用用量汇总与分维度统计（需 TASKS_READ；遵守工作区与 private 任务可见性）。"""
     usageSummary(filter: UsageFilterInput): UsageSummary!
     """按指定维度聚合模型调用用量（需 TASKS_READ）。"""
@@ -4024,6 +4071,10 @@ export const typeDefs = /* GraphQL */ `
     batchUpdateTasks(input: BatchUpdateTasksInput!): BatchUpdateResult!
     """更新工作区 / 项目级 Agent guidance（仅工作区所有者 / 管理员）。"""
     updateAgentGuidance(input: UpdateAgentGuidanceInput!): AgentGuidanceEntry!
+    """触发一次敏感数据只读扫描（仅 Human 工作区所有者 / 管理员；不修改内容，只保存脱敏发现）。"""
+    scanSensitiveData(maxFindings: Int): SensitiveScanResult!
+    """更新敏感数据扫描 allowlist（规则 id / 值哈希忽略；仅 Human 工作区所有者 / 管理员）。"""
+    updateSensitiveScanAllowlist(input: SensitiveScanAllowlistInput!): SensitiveScanAllowlist!
     """创建外部 MCP connector（仅工作区所有者 / 管理员）。"""
     createMcpConnector(input: CreateMcpConnectorInput!): McpConnector!
     """更新外部 MCP connector（仅工作区所有者 / 管理员；支持 expectedVersion）。"""
