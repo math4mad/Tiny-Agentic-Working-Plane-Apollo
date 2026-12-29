@@ -24,6 +24,8 @@ export const PROJECT_REVISION_SOURCES = [
   'branch_created',
   'merge',
   'rollback',
+  'rebase',
+  'restore_snapshot',
   'manual_checkpoint',
 ] as const
 export type ProjectRevisionSource = (typeof PROJECT_REVISION_SOURCES)[number]
@@ -350,6 +352,41 @@ export interface MergeApproval {
   comment: string
 }
 
+/** Cherry-pick 选择范围：null 表示不限制（全部）。 */
+export interface MergeSelection {
+  addedTaskIds: string[] | null
+  /** taskId -> 选中的字段列表（空数组/未列出的任务不纳入；键存在表示选中该任务）。 */
+  modified: Record<string, string[]> | null
+}
+
+export function emptyMergeSelection(): MergeSelection {
+  return { addedTaskIds: null, modified: null }
+}
+
+export function normalizeMergeSelection(raw: unknown): MergeSelection {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return emptyMergeSelection()
+  const item = raw as Record<string, unknown>
+  const addedTaskIds =
+    item.addedTaskIds === null || item.addedTaskIds === undefined
+      ? null
+      : Array.isArray(item.addedTaskIds)
+        ? item.addedTaskIds.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0,
+          )
+        : null
+  let modified: Record<string, string[]> | null = null
+  if (item.modified !== null && item.modified !== undefined && typeof item.modified === 'object' && !Array.isArray(item.modified)) {
+    modified = {}
+    for (const [taskId, fields] of Object.entries(item.modified as Record<string, unknown>)) {
+      if (taskId.length === 0) continue
+      modified[taskId] = Array.isArray(fields)
+        ? fields.filter((field): field is string => typeof field === 'string' && field.length > 0)
+        : []
+    }
+  }
+  return { addedTaskIds, modified }
+}
+
 export interface MergeRequest {
   id: string
   sourceBranchId: string
@@ -367,6 +404,7 @@ export interface MergeRequest {
   reviewers: string[]
   approvals: MergeApproval[]
   diff: MergeDiffSnapshot
+  selection: MergeSelection
   resolutions: MergeConflictResolution[]
   mergedBy: string | null
   mergedAt: string | null
@@ -618,6 +656,7 @@ export function normalizeMergeRequest(raw: unknown): MergeRequest | null {
             .filter((conflict): conflict is MergeConflict => conflict !== null)
         : [],
     },
+    selection: normalizeMergeSelection(item.selection),
     resolutions: Array.isArray(item.resolutions)
       ? item.resolutions
           .map(normalizeConflictResolution)

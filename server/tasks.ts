@@ -37,6 +37,7 @@ import { evaluateTriageRulesForInput, resolveInitialTriageFields } from './triag
 import { cleanupTaskRelations } from './taskRelations'
 import { getProjectWorkflowSettings } from './workflowSettings'
 import { deleteWorklogsForTask } from './worklogs'
+import { assertProjectBranchWritable } from './projectBranches'
 
 /**
  * B/S 模式的任务服务：领域规则与纯 TS 的 `src/domain` 保持一致，
@@ -106,6 +107,7 @@ export async function createTask(
   reporterId: string | null = null,
   options: CreateTaskOptions = {},
 ): Promise<Task> {
+  await assertProjectBranchWritable(draft.projectId ?? null)
   const validated = validateTaskDraft(draft)
   if (E.isLeft(validated)) throw new Error(validated.left[0].message)
 
@@ -300,6 +302,10 @@ export async function updateTask(
     const tasks = await readTasks()
     const current = tasks.find((task) => task.id === id)
     if (!current) throw new Error('任务不存在或已被删除')
+    await assertProjectBranchWritable(current.projectId)
+    if (patch.projectId !== undefined && patch.projectId !== current.projectId) {
+      await assertProjectBranchWritable(patch.projectId)
+    }
 
     if (options.expectedVersion !== undefined && options.expectedVersion !== current.version) {
       throw new Error(`任务版本冲突：当前版本为 ${current.version}，请刷新后重试`)
@@ -391,6 +397,7 @@ export async function transitionTaskStatus(
     const tasks = await readTasks()
     const current = tasks.find((task) => task.id === id)
     if (!current) throw new Error('任务不存在或已被删除')
+    await assertProjectBranchWritable(current.projectId)
     if (options.expectedVersion !== undefined && options.expectedVersion !== current.version) {
       throw new Error(`任务版本冲突：当前版本为 ${current.version}，请刷新后重试`)
     }
@@ -441,6 +448,7 @@ export async function claimTask(
     const tasks = await readTasks()
     const current = tasks.find((task) => task.id === id)
     if (!current) throw new Error('任务不存在或已被删除')
+    await assertProjectBranchWritable(current.projectId)
 
     const claim = activeClaim(current)
     if (claim !== null && claim.claimedBy !== userId) {
@@ -480,6 +488,7 @@ export async function releaseTask(id: TaskId, userId: string): Promise<Task> {
     const tasks = await readTasks()
     const current = tasks.find((task) => task.id === id)
     if (!current) throw new Error('任务不存在或已被删除')
+    await assertProjectBranchWritable(current.projectId)
 
     const claim = activeClaim(current)
     if (claim !== null && claim.claimedBy !== userId) {
@@ -529,6 +538,8 @@ export async function blockersForTask(task: Task): Promise<number> {
 export async function deleteTask(id: TaskId): Promise<void> {
   await enqueue(async () => {
     const tasks = await readTasks()
+    const target = tasks.find((task) => task.id === id)
+    if (target !== undefined) await assertProjectBranchWritable(target.projectId)
     const now = new Date().toISOString()
     const nextTasks = tasks
       .filter((task) => task.id !== id)

@@ -433,3 +433,17 @@ export const projectBranchInternals = {
   invertRecord,
   normalizeTaskBranchMeta,
 }
+
+/** 已合并 / 已回滚 / 已放弃的分支为只读快照，禁止再修改其任务或项目数据。 */
+export async function assertProjectBranchWritable(
+  projectId: string | null | undefined,
+): Promise<void> {
+  if (typeof projectId !== 'string' || projectId.trim().length === 0) return
+  const org = await readWorkspaceOrgFile()
+  const project = org.projects.find((item) => item.id === projectId)
+  if (project === undefined || project.kind !== 'branch' || project.branch === null) return
+  const status = project.branch.status
+  if (status === 'merged' || status === 'reverted' || status === 'abandoned') {
+    throw new Error('分支已合并/已回滚/已放弃，为只读快照，不能修改其任务')
+  }
+}

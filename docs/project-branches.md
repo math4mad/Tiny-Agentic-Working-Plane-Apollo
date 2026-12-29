@@ -1,6 +1,6 @@
 # 项目分支与回滚（Project Branch / Merge / Rollback）设计草稿
 
-> 状态：**设计草稿 + 阶段 1（分支容器）+ 阶段 2（合并与回滚主干）已实现**；阶段 3–4（精细控制 / 深度集成）待实施。
+> 状态：**设计草稿 + 阶段 1（分支容器）+ 阶段 2（合并与回滚主干）+ 阶段 3（精细控制）已实现**；阶段 4（深度集成）待实施。
 > 来源：Asana 体验讨论（对「main project + feature project」的隔离与合并设想 + 「必要时也可以回滚」）。
 > 关联调研：[Asana 功能调研报告](../.agentworkingplane/Research/research-asana-app.md)。
 
@@ -604,3 +604,58 @@ Agent 治理补充：
 - 合并/回滚暂无 Inbox 通知与 Webhook 事件（阶段 4 统一深度集成时补）。
 - 合并/回滚暂不处理 Documents/Attachments/Research/Milestones/Cycles/Modules 的合并映射；当前合并只覆盖任务字段与溯源。
 - 回滚为整次合并 revert_merge（MVP）；cherry-pick、rebase、restore_snapshot、revert_task/field 留待阶段 3。
+
+
+### 15.3 阶段 3：精细控制（已实现）
+
+范围对应第 12 节阶段 3，实现分支 `feature/project-branch`。
+
+**Cherry-pick / 选择合并**
+- `MergeSelection`（`addedTaskIds: string[] | null`、`modified: Record<taskId, fields[]> | null`；null 表示全部）领域模型 + 归一化；`MergeRequest.selection` 持久化。
+- `createMergeRequest(input.selection?)` 与 `updateMergeSelection(id, selection, expectedVersion)`：按选择范围过滤完整三方 diff（新增任务、修改任务、冲突），更新 diff/hash/清空 resolutions 与 approvals 并回到 open。
+- `mergeProjectBranch` 在合并时按 MR `selection` 过滤 diff，只应用被选中的新增任务/字段；本地状态 hash 校验与冲突检查仍针对完整分支/主线状态。
+- GraphQL：`MergeSelectionInput`、`MergeRequest.selection { addedTaskIds modified }`、`updateMergeSelection` mutation。
+
+**局部回滚（cherry-revert）**
+- `RollbackProjectMergeInput` 增加 `mode`（默认 `revert_merge`，支持 `revert_task` / `revert_field`）与 `targets: [{ taskId, fields? }]`。
+- `rollbackProjectMerge` 支持：
+  - `revert_task`：按目标任务（main 任务 id 或分支任务 id）撤销本次合入的新增任务（删除）或恢复该任务全部合并字段；
+  - `revert_field`：只恢复指定任务的指定字段（from → to）；
+  - 局部回滚记录 `RollbackRecord.mode = revert_task/revert_field`，分支状态保持 `merged`（仅记录 lastRollbackId 与任务 rolledBackBy）；目标无匹配/无 fields 报错；合并后被改仍走冲突/force；
+  - 整次 `revert_merge` 仍分支状态 → `reverted`，重复整次回滚仍拒绝。
+- GraphQL：`RollbackTargetInput`、`RollbackProjectMergeInput.mode/targets`。
+
+**Rebase / sync 分支**
+- 领域枚举 `ProjectRevisionSource` 增加 `rebase`、`restore_snapshot`。
+- `rebaseProjectBranch(branchId, actorId)`：
+  - 要求分支状态 active / merge_requested；
+  - 对每个派生分支任务按字段比较 base/main/branch：main 单边修改且分支未改 → 将 main 值转换到分支空间（typeId / customFields / blockedBy 映射）后应用到分支任务；分支未改 main 已改才应用；
+  - main 与分支同时修改同字段且不同 → 收集冲突并报错「rebase 存在冲突…」，不写入（原子失败）；
+  - 成功后将当前 main 任务投影为分支空间的新 base 快照，写入 `projectId = branchId` 的 `rebase` revision，更新分支 `baseRevisionId/baseRevisionHash`；返回 `RebaseProjectBranchResult { branch, revision, appliedTasks, appliedFields }`；
+  - GraphQL mutation `rebaseProjectBranch(id)`，审计 `project.branch.rebased`。
+
+**Restore Snapshot**
+- `restoreProjectSnapshot(projectId, revisionId, actorId)`：
+  - 仅 main 项目 + 目标 revision 必须属于该项目；
+  - 按快照任务恢复 main 任务（同 id 覆盖字段并递增 version；快照缺失的当前 main 任务被移除；快照存在但当前缺失的任务被恢复）；其他项目任务与证据（Memo/Submission/Review/Acceptance/Comments）不动；
+  - 生成新的 `restore_snapshot` revision（parent = 最新 main revision），保留全部历史；
+  - GraphQL mutation `restoreProjectSnapshot(projectId, revisionId)`：仅 Human 项目 admin/owner（`manage_project_members`）；审计 `project.branch.snapshot_restored`。
+- `ProjectRevisionSource` GraphQL enum 增加 `rebase` / `restore_snapshot`。
+
+**分支对比视图**
+- `getBranchDiffPreview(branchId)` 计算完整 diff（不应用 selection；冲突 resolved=false）；GraphQL Query `projectBranchDiff(branchId)`。
+- 前端 `ProjectBranchPanel` 增加：当前分支对比 main 预览（新增/修改/冲突）、同步 main（Rebase）按钮、历史快照列表与「恢复此快照」按钮。
+- 前端 API `src/api/projectBranches.ts` 增加 `fetchProjectRevisions`、`fetchProjectBranchDiff`、`updateMergeSelection`、`rebaseProjectBranchApi`、`restoreProjectSnapshotApi`。
+
+**只读快照与归档策略**
+- `assertProjectBranchWritable(projectId)`：分支状态为 `merged / reverted / abandoned` 时拒绝对其任务进行创建、更新、状态转换、认领/释放、删除（`server/tasks.ts` 统一守卫）。
+- `reopenProjectBranch` 后状态回到 active 恢复可写；已合并/已回滚/已放弃分支保持只读快照（不提供物理清理/删除接口，避免破坏引用与审计；后续可加归档清理策略）。
+
+**测试**
+- `tests/server/projectBranchAdvanced.test.ts` 6 项：cherry-pick 选择（新增任务 + 字段）与 updateMergeSelection、局部回滚 revert_task / revert_field、rebase 应用 main 单边变更 + 冲突中止 + base revision 更新、restore snapshot 恢复与历史保留、只读快照与 reopen 恢复可写、GraphQL projectBranchDiff / rebaseProjectBranch / restoreProjectSnapshot 权限 / 局部回滚。
+
+**与阶段 3 设计的差异 / 后续**
+- Rebase 冲突为「检测到即中止并提示」，暂不提供自动冲突标记写入分支或强制选择策略；需要先解决冲突再 rebase。
+- Restore snapshot 仅支持 main 项目、无独立 RollbackRecord（以 restore_snapshot revision + 审计记录）；不清理其他项目/分支任务。
+- 分支清理/归档暂无物理删除或配额策略；仍以状态（merged/reverted/abandoned）作为只读快照。
+- Inbox/Webhook 通知、Agent 在分支内受限运行、RAG/Documents/Config 合并留待阶段 4。

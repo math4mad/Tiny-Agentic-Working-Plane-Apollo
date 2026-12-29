@@ -11,16 +11,22 @@ import {
   createMergeRequest,
   fetchMergeRecords,
   fetchMergeRequests,
+  fetchProjectBranchDiff,
+  fetchProjectRevisions,
   fetchRollbackRecords,
   mergeProjectBranch,
+  rebaseProjectBranchApi,
   refreshMergeRequest,
   rejectMergeRequest,
   reopenProjectBranch,
   resolveMergeConflict,
+  restoreProjectSnapshotApi,
   rollbackProjectMerge,
   type MergeConflict,
+  type MergeDiff,
   type MergeRecord,
   type MergeRequest,
+  type ProjectRevision,
   type RollbackRecord,
 } from '@/api/projectBranches'
 import { Badge } from '@/components/ui/badge'
@@ -93,6 +99,8 @@ export function ProjectBranchPanel({
   const [mergeRequests, setMergeRequests] = useState<MergeRequest[]>([])
   const [mergeRecords, setMergeRecords] = useState<MergeRecord[]>([])
   const [rollbackRecords, setRollbackRecords] = useState<RollbackRecord[]>([])
+  const [revisions, setRevisions] = useState<ProjectRevision[]>([])
+  const [previewDiff, setPreviewDiff] = useState<MergeDiff | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -105,20 +113,26 @@ export function ProjectBranchPanel({
 
   const load = useCallback(async (): Promise<void> => {
     try {
-      const [mrs, records, rollbacks] = await Promise.all([
+      const [mrs, records, rollbacks, revs, preview] = await Promise.all([
         fetchMergeRequests(mainProjectId),
         fetchMergeRecords(mainProjectId),
         fetchRollbackRecords(mainProjectId),
+        fetchProjectRevisions(mainProjectId),
+        isBranch
+          ? fetchProjectBranchDiff(project.id).catch(() => null)
+          : Promise.resolve(null),
       ])
       setMergeRequests(mrs)
       setMergeRecords(records)
       setRollbackRecords(rollbacks)
+      setRevisions(revs)
+      setPreviewDiff(preview)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
       setLoading(false)
     }
-  }, [mainProjectId])
+  }, [isBranch, mainProjectId, project.id])
 
   useEffect(() => {
     void load()
@@ -187,6 +201,23 @@ export function ProjectBranchPanel({
               创建合并请求
             </Button>
           )}
+          {isBranch && (branchStatus === 'active' || branchStatus === 'merge_requested') && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-[11.5px]"
+              disabled={busy}
+              title="把 main 自 base 以来的单边修改同步进分支并更新 base revision"
+              onClick={() =>
+                void run(async () => {
+                  await rebaseProjectBranchApi(project.id)
+                })
+              }
+            >
+              同步 main（Rebase）
+            </Button>
+          )}
           {isBranch && (branchStatus === 'merged' || branchStatus === 'reverted') && (
             <Button
               type="button"
@@ -214,6 +245,31 @@ export function ProjectBranchPanel({
             刷新列表
           </Button>
         </div>
+
+        {isBranch && previewDiff !== null && (
+          <section className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-muted/20 p-3">
+            <h3 className="text-[12px] font-semibold">当前分支对比 main（预览）</h3>
+            <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+              <span>新增任务 {previewDiff.addedTasks.length}</span>
+              <span>修改任务 {previewDiff.modifiedTasks.length}</span>
+              <span>冲突 {previewDiff.conflicts.length}</span>
+            </div>
+            {previewDiff.addedTasks.length === 0 &&
+              previewDiff.modifiedTasks.length === 0 && (
+                <p className="text-[11.5px] text-muted-foreground">分支与 main 无任务差异。</p>
+              )}
+            {previewDiff.addedTasks.map((task) => (
+              <p key={`preview-add-${task.taskId}`} className="text-[11.5px] text-muted-foreground">
+                + {task.title}
+              </p>
+            ))}
+            {previewDiff.modifiedTasks.map((task) => (
+              <p key={`preview-mod-${task.taskId}`} className="text-[11.5px] text-muted-foreground">
+                ~ {task.title}：{task.fields.map((field) => fieldLabel(field.field)).join('、') || '无字段变更'}
+              </p>
+            ))}
+          </section>
+        )}
 
         <section className="flex flex-col gap-2">
           <h3 className="text-[12px] font-semibold">合并请求</h3>
@@ -553,6 +609,45 @@ export function ProjectBranchPanel({
                 {record.inverseChanges.fieldsRestored.length}
                 {record.forced ? ' · 强制' : ''}
                 {record.reason.length > 0 ? ` · ${record.reason}` : ''}
+              </div>
+            ))}
+          </section>
+        )}
+
+        {!isBranch && revisions.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h3 className="text-[12px] font-semibold">历史快照（Restore Snapshot）</h3>
+            {revisions.map((revision) => (
+              <div
+                key={revision.id}
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 px-3 py-2 text-[11.5px]"
+              >
+                <span className="font-medium">{revision.source}</span>
+                <span className="text-muted-foreground">{revision.summary}</span>
+                <span className="text-[11px] text-muted-foreground">
+                  {revision.id.slice(0, 8)} · {new Date(revision.createdAt).toLocaleString()}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="ml-auto h-6 px-2 text-[11px]"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        `恢复到快照 ${revision.id.slice(0, 8)}（${revision.summary}）？将生成新的 revision，历史不会被删除。`,
+                      )
+                    ) {
+                      return
+                    }
+                    void run(async () => {
+                      await restoreProjectSnapshotApi(mainProjectId, revision.id)
+                    })
+                  }}
+                >
+                  恢复此快照
+                </Button>
               </div>
             ))}
           </section>

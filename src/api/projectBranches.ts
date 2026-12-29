@@ -410,3 +410,178 @@ export async function reopenProjectBranch(id: string): Promise<{ id: string; sta
   if (!branch) throw new Error('重新打开分支失败')
   return { id: branch.id, status: branch.branch.status }
 }
+
+/* --------------------------- 阶段 3：精细控制 API --------------------------- */
+
+export interface ProjectRevision {
+  id: string
+  projectId: string
+  parentRevisionId: string | null
+  source: string
+  summary: string
+  hash: string
+  createdBy: string | null
+  createdAt: string
+}
+
+export interface RebaseProjectBranchResult {
+  branch: { id: string; parentProjectId: string | null; branch: { baseRevisionId: string; baseRevisionHash: string; updatedAt: string } }
+  revision: ProjectRevision
+  appliedTasks: number
+  appliedFields: number
+}
+
+export const PROJECT_REVISIONS_QUERY = gql`
+  query ProjectRevisions($projectId: ID!) {
+    projectRevisions(projectId: $projectId) {
+      id
+      projectId
+      parentRevisionId
+      source
+      summary
+      hash
+      createdBy
+      createdAt
+    }
+  }
+`
+
+export const PROJECT_BRANCH_DIFF_QUERY = gql`
+  query ProjectBranchDiff($branchId: ID!) {
+    projectBranchDiff(branchId: $branchId) {
+      addedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }
+      modifiedTasks { taskId originTaskId title fields { field baseValue mainValue branchValue } }
+      removedTasks
+      conflicts {
+        taskId
+        originTaskId
+        title
+        field
+        baseValue
+        mainValue
+        branchValue
+        resolved
+        resolution
+        resolutionValue
+      }
+    }
+  }
+`
+
+export const UPDATE_MERGE_SELECTION_MUTATION = gql`
+  mutation UpdateMergeSelection($id: ID!, $selection: MergeSelectionInput!, $expectedVersion: Int) {
+    updateMergeSelection(id: $id, selection: $selection, expectedVersion: $expectedVersion) {
+      id
+      status
+      version
+      selection { addedTaskIds modified }
+      diff {
+        addedTasks { taskId title }
+        modifiedTasks { taskId title fields { field } }
+        conflicts { taskId field resolved }
+      }
+    }
+  }
+`
+
+export const REBASE_PROJECT_BRANCH_MUTATION = gql`
+  mutation RebaseProjectBranch($id: ID!) {
+    rebaseProjectBranch(id: $id) {
+      branch {
+        id
+        parentProjectId
+        branch { baseRevisionId baseRevisionHash updatedAt }
+      }
+      revision {
+        id
+        projectId
+        parentRevisionId
+        source
+        summary
+        hash
+        createdBy
+        createdAt
+      }
+      appliedTasks
+      appliedFields
+    }
+  }
+`
+
+export const RESTORE_PROJECT_SNAPSHOT_MUTATION = gql`
+  mutation RestoreProjectSnapshot($projectId: ID!, $revisionId: ID!) {
+    restoreProjectSnapshot(projectId: $projectId, revisionId: $revisionId) {
+      id
+      projectId
+      parentRevisionId
+      source
+      summary
+      hash
+      createdBy
+      createdAt
+    }
+  }
+`
+
+export async function fetchProjectRevisions(projectId: string): Promise<ProjectRevision[]> {
+  const result = await apolloClient.query<{ projectRevisions: ProjectRevision[] }>({
+    query: PROJECT_REVISIONS_QUERY,
+    variables: { projectId },
+    fetchPolicy: 'network-only',
+  })
+  return result.data?.projectRevisions ?? []
+}
+
+export async function fetchProjectBranchDiff(branchId: string): Promise<MergeDiff> {
+  const result = await apolloClient.query<{ projectBranchDiff: MergeDiff }>({
+    query: PROJECT_BRANCH_DIFF_QUERY,
+    variables: { branchId },
+    fetchPolicy: 'network-only',
+  })
+  return result.data?.projectBranchDiff ?? { addedTasks: [], modifiedTasks: [], removedTasks: [], conflicts: [] }
+}
+
+export async function updateMergeSelection(
+  id: string,
+  selection: { addedTaskIds?: string[] | null; modified?: Record<string, string[]> | null },
+  expectedVersion?: number,
+): Promise<MergeRequest> {
+  const result = await apolloClient.mutate<{
+    updateMergeSelection: {
+      id: string
+      status: string
+      version: number
+      selection: { addedTaskIds: string[] | null; modified: Record<string, string[]> | null }
+      diff: MergeDiff
+    }
+  }>({
+    mutation: UPDATE_MERGE_SELECTION_MUTATION,
+    variables: { id, selection, expectedVersion },
+  })
+  const data = result.data?.updateMergeSelection
+  if (!data) throw new Error('更新合并选择失败')
+  return data as unknown as MergeRequest
+}
+
+export async function rebaseProjectBranchApi(id: string): Promise<RebaseProjectBranchResult> {
+  const result = await apolloClient.mutate<{ rebaseProjectBranch: RebaseProjectBranchResult }>({
+    mutation: REBASE_PROJECT_BRANCH_MUTATION,
+    variables: { id },
+  })
+  const data = result.data?.rebaseProjectBranch
+  if (!data) throw new Error('Rebase 分支失败')
+  return data
+}
+
+export async function restoreProjectSnapshotApi(
+  projectId: string,
+  revisionId: string,
+): Promise<ProjectRevision> {
+  const result = await apolloClient.mutate<{ restoreProjectSnapshot: ProjectRevision }>({
+    mutation: RESTORE_PROJECT_SNAPSHOT_MUTATION,
+    variables: { projectId, revisionId },
+  })
+  const data = result.data?.restoreProjectSnapshot
+  if (!data) throw new Error('恢复历史快照失败')
+  return data
+}

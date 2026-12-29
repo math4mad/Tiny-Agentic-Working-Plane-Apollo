@@ -536,6 +536,7 @@ import {
 import {
   approveMergeRequest,
   createMergeRequest,
+  getBranchDiffPreview,
   getMergeRecord,
   getMergeRequest,
   listMergeRecords,
@@ -544,9 +545,12 @@ import {
   mergeProjectBranch,
   refreshMergeRequest,
   rejectMergeRequest,
+  rebaseProjectBranch,
   reopenProjectBranch,
   resolveMergeConflict,
+  restoreProjectSnapshot,
   rollbackProjectMerge,
+  updateMergeSelection,
 } from '../projectBranchMerge'
 import {
   cancelTimer,
@@ -2436,6 +2440,19 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_READ')
       await requireVisibleProject(args.projectId, context)
       return listRollbackRecords(args.projectId)
+    },
+    projectBranchDiff: async (
+      _parent: unknown,
+      args: { branchId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.branchId, context)
+      try {
+        return await getBranchDiffPreview(args.branchId)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
 
     savedViews: async (
@@ -5664,7 +5681,14 @@ export const resolvers = {
     },
     createMergeRequest: async (
       _parent: unknown,
-      args: { input: { sourceBranchId: string; title?: string | null; description?: string | null } },
+      args: {
+        input: {
+          sourceBranchId: string
+          title?: string | null
+          description?: string | null
+          selection?: unknown
+        }
+      },
       context: GraphQLContext,
     ) => {
       const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
@@ -5682,6 +5706,7 @@ export const resolvers = {
             sourceBranchId: args.input.sourceBranchId,
             title: args.input.title ?? null,
             description: args.input.description ?? null,
+            selection: (args.input.selection ?? null) as never,
           },
           context.user?.id ?? context.agent?.id ?? 'system',
         )
@@ -5879,7 +5904,12 @@ export const resolvers = {
       _parent: unknown,
       args: {
         id: string
-        input: { reason?: string | null; force?: boolean | null }
+        input: {
+          reason?: string | null
+          force?: boolean | null
+          mode?: string | null
+          targets?: Array<{ taskId: string; fields?: string[] | null }> | null
+        }
       },
       context: GraphQLContext,
     ) => {
@@ -5893,7 +5923,12 @@ export const resolvers = {
       try {
         result = await rollbackProjectMerge(
           args.id,
-          { reason: args.input.reason ?? null, force: args.input.force ?? false },
+          {
+            reason: args.input.reason ?? null,
+            force: args.input.force ?? false,
+            mode: args.input.mode ?? 'revert_merge',
+            targets: args.input.targets ?? null,
+          },
           user.id,
         )
       } catch (cause) {
@@ -5907,7 +5942,7 @@ export const resolvers = {
         targetType: 'project',
         targetId: record.targetProjectId,
         workspaceId: context.workspaceId,
-        detail: `mergeRequest=${args.id}; rollback=${result.rollbackRecord.id}; deleted=${result.rollbackRecord.inverseChanges.tasksDeleted.length}; restoredFields=${result.rollbackRecord.inverseChanges.fieldsRestored.length}; forced=${result.rollbackRecord.forced}`,
+        detail: `mergeRequest=${args.id}; rollback=${result.rollbackRecord.id}; mode=${result.rollbackRecord.mode}; deleted=${result.rollbackRecord.inverseChanges.tasksDeleted.length}; restoredFields=${result.rollbackRecord.inverseChanges.fieldsRestored.length}; forced=${result.rollbackRecord.forced}`,
       })
       return result
     },
@@ -5939,6 +5974,91 @@ export const resolvers = {
         detail: `reopenedCount=${project.branch?.reopenedCount ?? 0}`,
       })
       return project
+    },
+    updateMergeSelection: async (
+      _parent: unknown,
+      args: { id: string; selection: unknown; expectedVersion?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const existing = await getMergeRequest(args.id)
+      if (existing === null) throw new GraphQLError('合并请求不存在', { extensions: { code: 'NOT_FOUND' } })
+      await requireVisibleProject(existing.targetProjectId, context)
+      await requireVisibleProject(existing.sourceBranchId, context)
+      await requireProjectCapability(context, existing.sourceBranchId, 'write_project_content')
+      let mr: Awaited<ReturnType<typeof updateMergeSelection>>
+      try {
+        mr = await updateMergeSelection(args.id, args.selection, {
+          expectedVersion: args.expectedVersion ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'project.branch.merge_selection_updated',
+        targetType: 'project',
+        targetId: existing.sourceBranchId,
+        workspaceId: context.workspaceId,
+        detail: `mergeRequest=${mr.id}; added=${mr.diff.addedTasks.length}; modified=${mr.diff.modifiedTasks.length}; conflicts=${mr.diff.conflicts.length}`,
+      })
+      return mr
+    },
+    rebaseProjectBranch: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const branch = await getProjectRecord(args.id)
+      if (branch === null || branch.kind !== 'branch') {
+        throw new GraphQLError('分支不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      await requireVisibleProject(branch.id, context)
+      await requireProjectCapability(context, branch.id, 'write_project_content')
+      let result: Awaited<ReturnType<typeof rebaseProjectBranch>>
+      try {
+        result = await rebaseProjectBranch(args.id, context.user?.id ?? context.agent?.id ?? 'system')
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await publishWorkspaceOrgChange()
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'project.branch.rebased',
+        targetType: 'project',
+        targetId: branch.id,
+        workspaceId: context.workspaceId,
+        detail: `revision=${result.revision.id}; appliedTasks=${result.appliedTasks}; appliedFields=${result.appliedFields}`,
+      })
+      return result
+    },
+    restoreProjectSnapshot: async (
+      _parent: unknown,
+      args: { projectId: string; revisionId: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_READ')
+      const user = requireHumanOperator(context, '仅 Human 项目管理员/所有者可以恢复历史快照')
+      await requireVisibleProject(args.projectId, context)
+      await requireProjectCapability(context, args.projectId, 'manage_project_members')
+      let revision: Awaited<ReturnType<typeof restoreProjectSnapshot>>
+      try {
+        revision = await restoreProjectSnapshot(args.projectId, args.revisionId, user.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'project.branch.snapshot_restored',
+        targetType: 'project',
+        targetId: args.projectId,
+        workspaceId: context.workspaceId,
+        detail: `restoredFrom=${args.revisionId}; revision=${revision.id}`,
+      })
+      return revision
     },
     updateProjectOverview: async (
       _parent: unknown,

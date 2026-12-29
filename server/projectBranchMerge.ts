@@ -26,11 +26,13 @@ import {
   MERGEABLE_TASK_FIELDS,
   isMergeConflictChoice,
   normalizeMergeRequest,
+  normalizeMergeSelection,
   type MergeConflict,
   type MergeConflictChoice,
   type MergeConflictResolution,
   type MergeRecord,
   type MergeRequest,
+  type MergeSelection,
   type MergeTaskChange,
   type ProjectBranchConfigMapping,
   type ProjectRevision,
@@ -326,6 +328,42 @@ function unresolvedConflicts(mr: MergeRequest): MergeConflict[] {
   )
 }
 
+/** 应用 cherry-pick 选择范围到完整 diff（null 不限制）。 */
+function filterDiffBySelection(
+  diff: MergeRequest['diff'],
+  selection: MergeSelection,
+): MergeRequest['diff'] {
+  const addedAllowed =
+    selection.addedTaskIds === null ? null : new Set(selection.addedTaskIds)
+  const addedTasks =
+    addedAllowed === null
+      ? diff.addedTasks
+      : diff.addedTasks.filter((task) => addedAllowed.has(task.taskId))
+  let modifiedTasks = diff.modifiedTasks
+  const allowedFieldByTask = new Map<string, Set<string> | null>()
+  if (selection.modified !== null) {
+    modifiedTasks = []
+    for (const change of diff.modifiedTasks) {
+      if (!(change.taskId in selection.modified)) continue
+      const fields = selection.modified[change.taskId]
+      if (fields.length === 0) continue
+      const fieldSet = new Set(fields)
+      allowedFieldByTask.set(change.taskId, fieldSet)
+      const filteredFields = change.fields.filter((field) => fieldSet.has(field.field))
+      modifiedTasks.push({ ...change, fields: filteredFields })
+    }
+  }
+  const conflicts = diff.conflicts.filter((conflict) => {
+    // 新增任务不产生冲突；冲突只看对应修改任务是否被选中。
+    if (selection.modified === null) return true
+    if (!(conflict.taskId in selection.modified)) return false
+    const fieldSet = allowedFieldByTask.get(conflict.taskId)
+    if (fieldSet === null || fieldSet === undefined) return true
+    return conflict.field === '__missingInMain' || fieldSet.has(conflict.field)
+  })
+  return { addedTasks, modifiedTasks, removedTasks: diff.removedTasks, conflicts }
+}
+
 function latestRevisionFor(store: ProjectBranchStore, projectId: string): ProjectRevision | null {
   const list = store.revisions.filter((revision) => revision.projectId === projectId)
   if (list.length === 0) return null
@@ -378,6 +416,8 @@ export interface CreateMergeRequestInput {
   sourceBranchId: string
   title?: string | null
   description?: string | null
+  /** Cherry-pick 选择范围（可选；默认全部变更）。 */
+  selection?: MergeSelection | null
 }
 
 /** 创建 MergeRequest（打开 CR）：计算三方 diff 与冲突，分支状态置 merge_requested。 */
@@ -413,12 +453,14 @@ export async function createMergeRequest(
     if (existing !== undefined) {
       throw new Error('该分支已存在进行中的合并请求，请先处理或刷新')
     }
-    const { diff, branchTaskById, mapping } = computeMergeDiff({
+    const { diff: fullDiff, branchTaskById, mapping } = computeMergeDiff({
       branchProject,
       mainProjectId,
       tasks,
       store,
     })
+    const selection = normalizeMergeSelection(input.selection ?? null)
+    const diff = filterDiffBySelection(fullDiff, selection)
     const now = new Date().toISOString()
     const targetStateHash = taskStateHash(tasks, mainProjectId, 'main', mapping, branchTaskById)
     const sourceStateHash = taskStateHash(tasks, branchId, 'branch', mapping, branchTaskById)
@@ -443,6 +485,7 @@ export async function createMergeRequest(
       reviewers: [],
       approvals: [],
       diff,
+      selection,
       resolutions: [],
       mergedBy: null,
       mergedAt: null,
@@ -495,12 +538,13 @@ export async function refreshMergeRequest(
     if (branchProject === undefined || branchProject.branch === null) {
       throw new Error('分支不存在或无权访问')
     }
-    const { diff, branchTaskById, mapping } = computeMergeDiff({
+    const { diff: fullDiff, branchTaskById, mapping } = computeMergeDiff({
       branchProject,
       mainProjectId: mr.targetProjectId,
       tasks,
       store,
     })
+    const diff = filterDiffBySelection(fullDiff, mr.selection)
     const now = new Date().toISOString()
     const updated: MergeRequest = {
       ...mr,
@@ -530,6 +574,87 @@ export async function refreshMergeRequest(
     await writeStore(store)
     return enrichMergeRequest(updated)
   })
+}
+
+/** 更新 cherry-pick 选择范围并重算 diff（清空冲突解决与审批，回到 open）。 */
+export async function updateMergeSelection(
+  id: string,
+  selectionInput: unknown,
+  options: { expectedVersion?: number | null } = {},
+): Promise<MergeRequest> {
+  return enqueue(async () => {
+    const [org, tasks, store] = await Promise.all([
+      readWorkspaceOrgFile(),
+      readTasks(),
+      readStore(),
+    ])
+    const index = store.mergeRequests.findIndex((mr) => mr.id === id)
+    if (index < 0) throw new Error('合并请求不存在')
+    const mr = store.mergeRequests[index]
+    if (mr.status !== 'open' && mr.status !== 'approved') {
+      throw new Error('当前合并请求状态不能修改选择范围')
+    }
+    if (options.expectedVersion !== undefined && options.expectedVersion !== null && options.expectedVersion !== mr.version) {
+      throw new Error(`合并请求版本冲突：当前版本为 ${mr.version}，请刷新后重试`)
+    }
+    const branchProject = org.projects.find((project) => project.id === mr.sourceBranchId)
+    if (branchProject === undefined || branchProject.branch === null) {
+      throw new Error('分支不存在或无权访问')
+    }
+    const { diff: fullDiff, branchTaskById, mapping } = computeMergeDiff({
+      branchProject,
+      mainProjectId: mr.targetProjectId,
+      tasks,
+      store,
+    })
+    const selection = normalizeMergeSelection(selectionInput)
+    const now = new Date().toISOString()
+    const updated: MergeRequest = {
+      ...mr,
+      selection,
+      diff: filterDiffBySelection(fullDiff, selection),
+      targetRevisionId: latestRevisionIdFor(store, mr.targetProjectId),
+      targetStateHash: taskStateHash(tasks, mr.targetProjectId, 'main', mapping, branchTaskById),
+      sourceStateHash: taskStateHash(tasks, mr.sourceBranchId, 'branch', mapping, branchTaskById),
+      resolutions: [],
+      approvals: [],
+      status: 'open',
+      version: mr.version + 1,
+      updatedAt: now,
+    }
+    store.mergeRequests[index] = updated
+    await writeStore(store)
+    return enrichMergeRequest(updated)
+  })
+}
+
+/** 预览分支相对 main 的完整 diff（创建 MR 前对比视图用）。 */
+export async function getBranchDiffPreview(
+  branchId: string,
+): Promise<MergeRequest['diff']> {
+  const [org, tasks, store] = await Promise.all([
+    readWorkspaceOrgFile(),
+    readTasks(),
+    readStore(),
+  ])
+  const branchProject = org.projects.find((project) => project.id === branchId)
+  if (branchProject === undefined || branchProject.kind !== 'branch' || branchProject.parentProjectId === null) {
+    throw new Error('分支不存在或无权访问')
+  }
+  const { diff } = computeMergeDiff({
+    branchProject,
+    mainProjectId: branchProject.parentProjectId,
+    tasks,
+    store,
+  })
+  return {
+    ...diff,
+    conflicts: diff.conflicts.map((conflict) => ({
+      ...conflict,
+      resolved: false,
+      resolution: null,
+    })),
+  }
 }
 
 export interface ResolveMergeConflictInput {
@@ -742,12 +867,13 @@ export async function mergeProjectBranch(
     }
     const branchId = branchProject.id
     const mainProjectId = mr.targetProjectId
-    const { diff, branchTaskById, mapping } = computeMergeDiff({
+    const { diff: fullDiff, branchTaskById, mapping } = computeMergeDiff({
       branchProject,
       mainProjectId,
       tasks,
       store,
     })
+    const diff = filterDiffBySelection(fullDiff, mr.selection)
     if (
       taskStateHash(tasks, mainProjectId, 'main', mapping, branchTaskById) !==
       mr.targetStateHash
@@ -1068,6 +1194,10 @@ export async function mergeProjectBranch(
 export interface RollbackProjectMergeInput {
   reason?: string | null
   force?: boolean | null
+  /** 回滚模式：revert_merge（默认整次）/ revert_task / revert_field。 */
+  mode?: string | null
+  /** 局部回滚目标：taskId 可为主任务 id 或分支任务 id；fields 仅 revert_field 使用。 */
+  targets?: Array<{ taskId: string; fields?: string[] | null }> | null
 }
 
 export interface RollbackProjectMergeResult {
@@ -1077,13 +1207,15 @@ export interface RollbackProjectMergeResult {
   mergeRequest: MergeRequest | null
 }
 
-/** 撤销整次合并（revert_merge）：删除新增任务、恢复合并前字段值；合并后被改则冲突/force。 */
+/** 撤销合并（整次 revert_merge 或 cherry-revert：revert_task / revert_field）。 */
 export async function rollbackProjectMerge(
   mergeId: string,
   input: RollbackProjectMergeInput,
   actorId: string,
 ): Promise<RollbackProjectMergeResult> {
   const force = input.force === true
+  const mode =
+    input.mode === 'revert_task' || input.mode === 'revert_field' ? input.mode : 'revert_merge'
   return enqueue(async () => {
     const [org, tasks, store] = await Promise.all([
       readWorkspaceOrgFile(),
@@ -1092,8 +1224,32 @@ export async function rollbackProjectMerge(
     ])
     const record = store.mergeRecords.find((item) => item.id === mergeId)
     if (record === undefined) throw new Error('合并记录不存在')
-    if (store.rollbackRecords.some((item) => item.targetMergeId === mergeId)) {
+    const existingRollbacks = store.rollbackRecords.filter(
+      (item) => item.targetMergeId === mergeId,
+    )
+    if (existingRollbacks.some((item) => item.mode === 'revert_merge')) {
       throw new Error('该合并已经回滚过，不能重复回滚')
+    }
+    const targetTaskIds = new Set<string>()
+    const targetFieldsByTask = new Map<string, Set<string>>()
+    if (mode !== 'revert_merge') {
+      const targets = Array.isArray(input.targets) ? input.targets : []
+      if (targets.length === 0) throw new Error('局部回滚需要提供 targets')
+      for (const target of targets) {
+        const taskId = typeof target.taskId === 'string' ? target.taskId.trim() : ''
+        if (taskId.length === 0) continue
+        targetTaskIds.add(taskId)
+        if (mode === 'revert_field') {
+          const fields = Array.isArray(target.fields)
+            ? target.fields.filter((field): field is string => typeof field === 'string' && field.length > 0)
+            : []
+          if (fields.length > 0) targetFieldsByTask.set(taskId, new Set(fields))
+        }
+      }
+      if (targetTaskIds.size === 0) throw new Error('局部回滚需要提供有效 targets')
+      if (mode === 'revert_field' && targetFieldsByTask.size === 0) {
+        throw new Error('revert_field 需要为每个目标任务指定 fields')
+      }
     }
     const mrIndex = store.mergeRequests.findIndex((item) => item.id === mergeId)
     const mr = mrIndex >= 0 ? store.mergeRequests[mrIndex] : null
@@ -1115,9 +1271,17 @@ export async function rollbackProjectMerge(
       fieldsRestored: [],
     }
     const conflicts: RollbackConflict[] = []
+    let matchedCreated = 0
+    let matchedUpdated = 0
 
-    // 1) 撤销本次合入 main 的新增任务
+    // 1) 撤销本次合入 main 的新增任务（整次回滚或选中任务）
     for (const created of record.appliedChanges.tasksCreated) {
+      const matchesTask =
+        mode === 'revert_merge' ||
+        (mode === 'revert_task' &&
+          (targetTaskIds.has(created.mainTaskId) || targetTaskIds.has(created.branchTaskId)))
+      if (!matchesTask) continue
+      matchedCreated += 1
       const current = tasksById.get(created.mainTaskId)
       if (current === undefined) continue
       const currentFields = extractFields(current, 'main', emptyMapping(), branchTaskById)
@@ -1168,17 +1332,34 @@ export async function rollbackProjectMerge(
       }
     }
 
-    // 2) 恢复派生任务在合并前的字段值
+    // 2) 恢复派生任务在合并前的字段值（整次回滚 / 任务回滚 / 字段回滚）
     for (const change of record.appliedChanges.tasksUpdated) {
+      const matchesTask =
+        mode === 'revert_merge' ||
+        (mode === 'revert_task' &&
+          (targetTaskIds.has(change.taskId) || targetTaskIds.has(change.branchTaskId))) ||
+        (mode === 'revert_field' &&
+          (targetTaskIds.has(change.taskId) || targetTaskIds.has(change.branchTaskId)))
+      if (!matchesTask) continue
+      let fieldsToProcess = change.fields
+      if (mode === 'revert_field') {
+        const fieldSet =
+          targetFieldsByTask.get(change.taskId) ?? targetFieldsByTask.get(change.branchTaskId)
+        if (fieldSet === undefined) continue
+        fieldsToProcess = change.fields.filter((field) => fieldSet.has(field))
+        if (fieldsToProcess.length === 0) continue
+      }
+      matchedUpdated += 1
       const current = tasksById.get(change.taskId)
       if (current === undefined) continue
       const currentFields = extractFields(current, 'main', emptyMapping(), branchTaskById)
       const patch: TaskPatch = {}
       const changedFields: string[] = []
-      for (const field of change.fields) {
+      for (const field of fieldsToProcess) {
         const mergedValue = change.after[field]
         const restoreValue = change.before[field]
         const currentValue = currentFields[field]
+        if (deepEqual(currentValue, restoreValue)) continue
         if (!deepEqual(currentValue, mergedValue)) {
           conflicts.push({
             taskId: current.id,
@@ -1190,7 +1371,6 @@ export async function rollbackProjectMerge(
           })
           if (!force) continue
         }
-        if (deepEqual(currentValue, restoreValue)) continue
         patch[field as keyof TaskPatch] = restoreValue as never
         changedFields.push(field)
         inverseChanges.fieldsRestored.push({
@@ -1240,6 +1420,9 @@ export async function rollbackProjectMerge(
       }
     }
 
+    if (mode !== 'revert_merge' && matchedCreated === 0 && matchedUpdated === 0) {
+      throw new Error('没有匹配的可回滚变更（请检查 targets）')
+    }
     if (conflicts.length > 0 && !force) {
       throw new Error(
         `回滚存在冲突：${conflicts.length} 处合并后又被修改；请确认后使用 force 强制回滚`,
@@ -1255,7 +1438,10 @@ export async function rollbackProjectMerge(
       projectId: mainProjectId,
       parentRevisionId: latestRevisionIdFor(store, mainProjectId),
       source: 'rollback',
-      summary: `Rollback merge ${mergeId}`,
+      summary:
+        mode === 'revert_merge'
+          ? `Rollback merge ${mergeId}`
+          : `Rollback(${mode}) merge ${mergeId}`,
       hash: hashSnapshot({ tasks: mainTasksAfter }),
       createdBy: actorId,
       createdAt: now,
@@ -1266,7 +1452,7 @@ export async function rollbackProjectMerge(
       targetProjectId: mainProjectId,
       targetMergeId: mergeId,
       targetRevisionId: record.targetRevisionId,
-      mode: 'revert_merge',
+      mode,
       inverseChanges,
       conflicts,
       forced: force,
@@ -1279,13 +1465,20 @@ export async function rollbackProjectMerge(
     }
     const updatedBranch: Project = {
       ...branchProject,
-      branch: {
-        ...branchProject.branch,
-        status: 'reverted',
-        revertedAt: now,
-        lastRollbackId: rollbackId,
-        updatedAt: now,
-      },
+      branch:
+        mode === 'revert_merge'
+          ? {
+              ...branchProject.branch,
+              status: 'reverted',
+              revertedAt: now,
+              lastRollbackId: rollbackId,
+              updatedAt: now,
+            }
+          : {
+              ...branchProject.branch,
+              lastRollbackId: rollbackId,
+              updatedAt: now,
+            },
     }
     org.projects = org.projects.map((project) =>
       project.id === branchProject.id ? updatedBranch : project,
@@ -1354,3 +1547,260 @@ export function mergeRequestStateHash(
 }
 
 export { normalizeMergeRequest }
+
+/* --------------------------- 阶段 3：精细控制 --------------------------- */
+
+export interface RebaseProjectBranchResult {
+  branch: Project
+  revision: ProjectRevision
+  appliedTasks: number
+  appliedFields: number
+}
+
+/**
+ * Rebase / sync：把 main 自 base 以来的变更同步进分支（仅应用 main 单边修改的字段；
+ * 双方都改且不同则报冲突并中止，不写入）；随后将分支 base revision 更新为当前 main 快照。
+ */
+export async function rebaseProjectBranch(
+  branchId: string,
+  actorId: string,
+): Promise<RebaseProjectBranchResult> {
+  const id = branchId.trim()
+  return enqueue(async () => {
+    const [org, tasks, store] = await Promise.all([
+      readWorkspaceOrgFile(),
+      readTasks(),
+      readStore(),
+    ])
+    const branchProject = org.projects.find((project) => project.id === id)
+    if (branchProject === undefined || branchProject.kind !== 'branch' || branchProject.branch === null) {
+      throw new Error('分支不存在或无权访问')
+    }
+    if (branchProject.parentProjectId === null) throw new Error('分支缺少所属主项目')
+    const mainProjectId = branchProject.parentProjectId
+    const status = branchProject.branch.status
+    if (status !== 'active' && status !== 'merge_requested') {
+      throw new Error('当前分支状态不能 rebase（仅 active / merge_requested）')
+    }
+    const mapping = branchMapping(branchProject)
+    const branchTasks = tasks.filter((task) => task.projectId === id)
+    const branchTaskById = new Map(branchTasks.map((task) => [task.id, task]))
+    const mainTasks = tasks.filter((task) => task.projectId === mainProjectId)
+    const mainById = new Map(mainTasks.map((task) => [task.id, task]))
+    const baseById = baseTasksOfRevision(store, branchProject.branch.baseRevisionId)
+    const invType = projectBranchInternals.invertRecord(mapping.taskTypeIds)
+    const invField = projectBranchInternals.invertRecord(mapping.customFieldIds)
+    const originToBranchTaskId = new Map<string, string>()
+    for (const task of branchTasks) {
+      if (task.branchMeta?.originTaskId !== null && task.branchMeta?.originTaskId !== undefined) {
+        originToBranchTaskId.set(task.branchMeta.originTaskId, task.id)
+      }
+    }
+    const convertMainValueToBranch = (field: string, value: unknown): unknown => {
+      if (field === 'typeId') {
+        return typeof value === 'string' && invType[value] !== undefined ? invType[value] : null
+      }
+      if (field === 'customFields') {
+        const source = normalizeTaskCustomFields(value ?? {})
+        const out: Record<string, unknown> = {}
+        for (const [key, item] of Object.entries(source)) {
+          const branchKey = invField[key]
+          if (typeof branchKey === 'string' && branchKey.length > 0) out[branchKey] = item
+        }
+        return normalizeTaskCustomFields(out)
+      }
+      if (field === 'blockedBy' && Array.isArray(value)) {
+        const mapped: string[] = []
+        for (const item of value) {
+          if (typeof item !== 'string') continue
+          mapped.push(originToBranchTaskId.get(item) ?? item)
+        }
+        return [...new Set(mapped)].sort()
+      }
+      return value
+    }
+    const conflicts: MergeConflict[] = []
+    const patches = new Map<string, TaskPatch>()
+    let appliedFields = 0
+    for (const branchTask of branchTasks) {
+      const originId = branchTask.branchMeta?.originTaskId ?? null
+      if (originId === null) continue
+      const baseTask = baseById.get(originId)
+      const mainTask = mainById.get(originId)
+      if (baseTask === undefined) continue
+      if (mainTask === undefined) {
+        conflicts.push({
+          taskId: branchTask.id,
+          originTaskId: originId,
+          title: branchTask.title,
+          field: '__missingInMain',
+          baseValue: true,
+          mainValue: false,
+          branchValue: true,
+        })
+        continue
+      }
+      const baseFields = extractFields(baseTask, 'branch', mapping, branchTaskById)
+      const mainFields = extractFields(mainTask, 'main', mapping, branchTaskById)
+      const branchFields = extractFields(branchTask, 'branch', mapping, branchTaskById)
+      const patch: TaskPatch = {}
+      for (const field of MERGEABLE_TASK_FIELDS) {
+        const baseValue = baseFields[field]
+        const mainValue = mainFields[field]
+        const branchValue = branchFields[field]
+        if (deepEqual(mainValue, baseValue)) continue
+        if (deepEqual(branchValue, mainValue)) continue
+        if (deepEqual(branchValue, baseValue)) {
+          const converted = convertMainValueToBranch(field, mainValue)
+          patch[field as keyof TaskPatch] = converted as never
+          appliedFields += 1
+        } else {
+          conflicts.push({
+            taskId: branchTask.id,
+            originTaskId: originId,
+            title: branchTask.title,
+            field,
+            baseValue,
+            mainValue,
+            branchValue,
+          })
+        }
+      }
+      if (Object.keys(patch).length > 0) patches.set(branchTask.id, patch)
+    }
+    if (conflicts.length > 0) {
+      const sample = conflicts
+        .slice(0, 3)
+        .map((item) => `${item.title}·${item.field}`)
+        .join('，')
+      throw new Error(
+        `rebase 存在冲突：${conflicts.length} 处（${sample}${conflicts.length > 3 ? ' 等' : ''}），请先处理后再 rebase`,
+      )
+    }
+    const now = new Date().toISOString()
+    const updatedById = new Map<string, Task>()
+    for (const [taskId, patch] of patches.entries()) {
+      const branchTask = branchTaskById.get(taskId)
+      if (branchTask === undefined) continue
+      updatedById.set(taskId, applyTaskPatch(branchTask, patch, new Date(now)))
+    }
+    const nextTasks = tasks.map((task) => updatedById.get(task.id) ?? task)
+    // 新 base 快照：把当前 main 任务投影到分支空间（key = main task id）。
+    const baseSnapshotTasks = mainTasks.map((mainTask) => {
+      const mainFields = extractFields(mainTask, 'main', mapping, branchTaskById)
+      return normalizeTask({
+        ...mainTask,
+        id: mainTask.id,
+        projectId: mainProjectId,
+        typeId: convertMainValueToBranch('typeId', mainFields.typeId) as string | null,
+        customFields: convertMainValueToBranch(
+          'customFields',
+          mainFields.customFields,
+        ) as CustomFieldValues,
+        blockedBy: convertMainValueToBranch('blockedBy', mainFields.blockedBy) as string[],
+      })
+    })
+    const hash = hashSnapshot({ tasks: baseSnapshotTasks })
+    const revision: ProjectRevision = {
+      id: crypto.randomUUID(),
+      projectId: id,
+      parentRevisionId: branchProject.branch.baseRevisionId,
+      source: 'rebase',
+      summary: `Rebase ${branchProject.branch.name} onto main`,
+      hash,
+      createdBy: actorId,
+      createdAt: now,
+      snapshot: { tasks: baseSnapshotTasks },
+    }
+    const updatedBranch: Project = {
+      ...branchProject,
+      branch: {
+        ...branchProject.branch,
+        baseRevisionId: revision.id,
+        baseRevisionHash: hash,
+        updatedAt: now,
+      },
+    }
+    org.projects = org.projects.map((project) =>
+      project.id === id ? updatedBranch : project,
+    )
+    store.revisions.push(revision)
+    await writeTasks(nextTasks)
+    await writeStore(store)
+    await writeWorkspaceOrgFile(org)
+    return {
+      branch: updatedBranch,
+      revision,
+      appliedTasks: patches.size,
+      appliedFields,
+    }
+  })
+}
+
+/** 恢复 main 项目到指定历史 revision（作为新 revision 应用，保留全部历史；不改证据/其他项目）。 */
+export async function restoreProjectSnapshot(
+  projectId: string,
+  revisionId: string,
+  actorId: string,
+): Promise<ProjectRevision> {
+  const pid = projectId.trim()
+  const rid = revisionId.trim()
+  return enqueue(async () => {
+    const [org, tasks, store] = await Promise.all([
+      readWorkspaceOrgFile(),
+      readTasks(),
+      readStore(),
+    ])
+    const project = org.projects.find((item) => item.id === pid)
+    if (project === undefined) throw new Error('项目不存在或无权访问')
+    if ((project.kind ?? 'main') !== 'main') {
+      throw new Error('仅支持对 main 项目恢复历史快照')
+    }
+    const target = store.revisions.find(
+      (revision) => revision.id === rid && revision.projectId === pid,
+    )
+    if (target === undefined) throw new Error('目标快照不存在或不属于当前项目')
+    const now = new Date().toISOString()
+    const currentMain = tasks.filter((task) => task.projectId === pid)
+    const currentById = new Map(currentMain.map((task) => [task.id, task]))
+    const snapshotById = new Map<string, Task>()
+    for (const raw of target.snapshot.tasks) {
+      if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.title !== 'string') continue
+      snapshotById.set(raw.id, normalizeTask(raw as unknown as Task))
+    }
+    const restoredMain: Task[] = []
+    for (const [taskId, snapshotTask] of snapshotById.entries()) {
+      const current = currentById.get(taskId)
+      restoredMain.push(
+        normalizeTask({
+          ...snapshotTask,
+          id: taskId,
+          projectId: pid,
+          version: current !== undefined ? current.version + 1 : snapshotTask.version,
+          updatedAt: now,
+          createdAt:
+            current !== undefined
+              ? current.createdAt
+              : (snapshotTask.createdAt ?? now),
+        }),
+      )
+    }
+    const otherTasks = tasks.filter((task) => task.projectId !== pid)
+    const nextTasks = [...restoredMain, ...otherTasks]
+    const revision: ProjectRevision = {
+      id: crypto.randomUUID(),
+      projectId: pid,
+      parentRevisionId: latestRevisionIdFor(store, pid),
+      source: 'restore_snapshot',
+      summary: `Restore snapshot ${rid}`,
+      hash: hashSnapshot({ tasks: restoredMain }),
+      createdBy: actorId,
+      createdAt: now,
+      snapshot: { tasks: restoredMain },
+    }
+    store.revisions.push(revision)
+    await writeTasks(nextTasks)
+    await writeStore(store)
+    return revision
+  })
+}

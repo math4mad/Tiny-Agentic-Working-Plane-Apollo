@@ -650,6 +650,8 @@ export const typeDefs = /* GraphQL */ `
     branch_created
     merge
     rollback
+    rebase
+    restore_snapshot
     manual_checkpoint
   }
 
@@ -750,6 +752,19 @@ export const typeDefs = /* GraphQL */ `
     comment: String!
   }
 
+  """Cherry-pick 选择范围（null 表示全部）。"""
+  type MergeSelection {
+    addedTaskIds: [ID!]
+    """taskId -> 选中字段列表（JSON 对象）；null 表示全部修改任务。"""
+    modified: JSON
+  }
+
+  input MergeSelectionInput {
+    addedTaskIds: [ID!]
+    """taskId -> 选中字段列表（JSON 对象）；省略/null 表示全部修改任务。"""
+    modified: JSON
+  }
+
   """合并请求（PR 式）。"""
   type MergeRequest {
     id: ID!
@@ -764,6 +779,7 @@ export const typeDefs = /* GraphQL */ `
     reviewers: [ID!]!
     approvals: [MergeApproval!]!
     diff: MergeDiff!
+    selection: MergeSelection!
     mergedBy: ID
     mergedAt: String
     rejectedBy: ID
@@ -826,6 +842,7 @@ export const typeDefs = /* GraphQL */ `
     sourceBranchId: ID!
     title: String
     description: String
+    selection: MergeSelectionInput
   }
 
   input ResolveMergeConflictInput {
@@ -838,10 +855,27 @@ export const typeDefs = /* GraphQL */ `
     value: JSON
   }
 
+  input RollbackTargetInput {
+    taskId: ID!
+    fields: [String!]
+  }
+
   input RollbackProjectMergeInput {
     reason: String
     """合并后 main 又被修改时是否强制回滚（记录冲突并恢复合并前值）。"""
     force: Boolean = false
+    """回滚模式：revert_merge（默认整次）/ revert_task / revert_field。"""
+    mode: RollbackMode = revert_merge
+    """局部回滚目标（mode=revert_task/revert_field 时必填）。"""
+    targets: [RollbackTargetInput!]
+  }
+
+  """Rebase / sync 分支结果。"""
+  type RebaseProjectBranchResult {
+    branch: Project!
+    revision: ProjectRevision!
+    appliedTasks: Int!
+    appliedFields: Int!
   }
 
   """工作区内的 Project（任务归属容器 / 项目分支）。"""
@@ -3999,6 +4033,8 @@ export const typeDefs = /* GraphQL */ `
     mergeRecords(projectId: ID!): [MergeRecord!]!
     """回滚记录列表（target 项目，按应用时间倒序；需项目可见）。"""
     rollbackRecords(projectId: ID!): [RollbackRecord!]!
+    """预览分支相对 main 的完整 diff（创建 MR 前的分支对比视图；需分支可见）。"""
+    projectBranchDiff(branchId: ID!): MergeDiff!
     """服务端 Agent 角色列表与当前模型配置（不含密钥）。"""
     agentRoles: [AgentRoleInfo!]!
     """Agent 运行记录（token / 耗时 / traceId / 记忆键）；可按 taskId 过滤，默认最近 20 条。"""
@@ -4310,6 +4346,12 @@ export const typeDefs = /* GraphQL */ `
     rollbackProjectMerge(id: ID!, input: RollbackProjectMergeInput!): RollbackProjectMergeResult!
     """重新打开已合并/已回滚的分支（merged/reverted → active；审计 project.branch.reopened）。"""
     reopenProjectBranch(id: ID!): Project!
+    """更新合并请求 cherry-pick 选择范围（重算 diff，清空冲突解决与审批）。"""
+    updateMergeSelection(id: ID!, selection: MergeSelectionInput!, expectedVersion: Int): MergeRequest!
+    """同步 main 变更到分支（rebase）：应用 main 单边修改并更新 base revision；冲突时报错不写入。"""
+    rebaseProjectBranch(id: ID!): RebaseProjectBranchResult!
+    """恢复 main 项目到指定历史快照（生成新 revision 保留历史；仅 Human 项目管理员/所有者）。"""
+    restoreProjectSnapshot(projectId: ID!, revisionId: ID!): ProjectRevision!
     """更新项目 Overview 概览文字（Markdown，≤20000 字符）。"""
     updateProjectOverview(projectId: ID!, overview: String!): Project!
     """更新项目级 Estimate 估算系统（none 关闭 / points / categories / time；需 WORKSPACE_WRITE）。"""
