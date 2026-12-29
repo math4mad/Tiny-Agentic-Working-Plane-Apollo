@@ -148,6 +148,24 @@ export interface TaskDelegate {
   modelId: string | null
 }
 
+/** 任务的项目分支溯源信息（分支任务 / 合并来源 / 回滚标记）。 */
+export interface TaskBranchMeta {
+  /** 派生自 main 的任务 id；分支新增任务为 null。 */
+  originTaskId: string | null
+  /** 分支创建时 main 任务的 version（base 版本）。 */
+  baseVersion: number | null
+  /** 合并进 main 的来源分支项目 id。 */
+  mergedFromBranchId: string | null
+  /** 来源分支任务 id（main 任务侧溯源）。 */
+  mergedFromTaskId: string | null
+  /** 合并后对应的 main 任务 id（分支任务侧溯源）。 */
+  mergedIntoTaskId: string | null
+  /** 最近一次合并对应的 revision id。 */
+  mergedRevisionId: string | null
+  /** 最近一次回滚记录 id。 */
+  rolledBackBy: string | null
+}
+
 export interface Task {
   id: TaskId
   title: string
@@ -220,6 +238,8 @@ export interface Task {
   visibility: TaskVisibility
   /** private 任务额外可见的用户 id 列表。 */
   visibleUserIds: string[]
+  /** 项目分支溯源（旧任务/普通任务为 null）。 */
+  branchMeta: TaskBranchMeta | null
   /**
    * 任务卡互动计数（只读派生字段，不落 tasks.json；GraphQL `Task.engagement` 总能返回）。
    * 由 `server/taskEngagement.ts` 依据 `<dataDir>/task-engagement.json` 附加。
@@ -251,6 +271,8 @@ export interface TaskDraft {
   estimate?: string | null
   /** 被委派的 Agent / 专家（可选）。 */
   delegate?: TaskDelegate | null
+  /** 分支溯源（内部复制分支任务时写入；普通创建为 null）。 */
+  branchMeta?: TaskBranchMeta | null
   dueDate?: IsoDate | null
   tags?: string[]
   pinned?: boolean
@@ -292,6 +314,8 @@ export interface TaskPatch {
   estimate?: string | null
   /** 变更委派；传 null 可取消委派。 */
   delegate?: TaskDelegate | null
+  /** 分支溯源（合并/回滚内部写入；API 不直接暴露）。 */
+  branchMeta?: TaskBranchMeta | null
   dueDate?: IsoDate | null
   tags?: string[]
   pinned?: boolean
@@ -339,6 +363,29 @@ export function normalizeTaskDelegate(raw: unknown): TaskDelegate | null {
     name: item.name.trim(),
     modelId: typeof item.modelId === 'string' && item.modelId.length > 0 ? item.modelId : null,
   }
+}
+
+/** 归一化分支溯源信息；无有效字段返回 null。 */
+export function normalizeTaskBranchMeta(raw: unknown): TaskBranchMeta | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const item = raw as Record<string, unknown>
+  const str = (value: unknown): string | null =>
+    typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
+  const num = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0
+      ? Math.trunc(value)
+      : null
+  const meta: TaskBranchMeta = {
+    originTaskId: str(item.originTaskId),
+    baseVersion: num(item.baseVersion),
+    mergedFromBranchId: str(item.mergedFromBranchId),
+    mergedFromTaskId: str(item.mergedFromTaskId),
+    mergedIntoTaskId: str(item.mergedIntoTaskId),
+    mergedRevisionId: str(item.mergedRevisionId),
+    rolledBackBy: str(item.rolledBackBy),
+  }
+  const hasAny = Object.values(meta).some((value) => value !== null)
+  return hasAny ? meta : null
 }
 
 /** 用草稿和当前时间构造一个完整任务；这是唯一允许创建 Task 字面量的地方。 */
@@ -414,6 +461,7 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
       typeof draft.triageSnoozedUntil === 'string' && draft.triageSnoozedUntil.length > 0
         ? draft.triageSnoozedUntil
         : null,
+    branchMeta: normalizeTaskBranchMeta(draft.branchMeta),
   }
 }
 
@@ -508,6 +556,9 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
       typeof patch.triageSnoozedUntil === 'string' && patch.triageSnoozedUntil.length > 0
         ? patch.triageSnoozedUntil
         : null
+  }
+  if (patch.branchMeta !== undefined) {
+    next.branchMeta = normalizeTaskBranchMeta(patch.branchMeta)
   }
   // 移入（或更新后处于）Pending 时强制清空到期日，避免旧日期残留并在移出后复活。
   const normalized: Task = next.bucket === 'pending' ? { ...next, dueDate: null } : next
@@ -651,6 +702,7 @@ export function normalizeTask(task: Task): Task {
       typeof task.triageSnoozedUntil === 'string' && task.triageSnoozedUntil.length > 0
         ? task.triageSnoozedUntil
         : null,
+    branchMeta: normalizeTaskBranchMeta(task.branchMeta),
   }
 }
 

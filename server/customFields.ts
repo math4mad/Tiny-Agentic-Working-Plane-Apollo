@@ -605,3 +605,66 @@ export async function resolveUpdatedTaskTypeFields(params: {
   )
   return { typeId, customFields }
 }
+
+/**
+ * 克隆项目的任务类型与自定义字段配置到新项目（项目分支创建用）。
+ * 返回映射：新（分支侧）id → 原（main 侧）id，供任务复制与后续合并时反查。
+ */
+export async function cloneProjectTaskConfig(
+  sourceProjectId: string,
+  targetProjectId: string,
+): Promise<{
+  taskTypeIds: Record<string, string>
+  customFieldIds: Record<string, string>
+}> {
+  const source = sourceProjectId.trim()
+  const target = targetProjectId.trim()
+  if (source.length === 0 || target.length === 0) {
+    throw new Error('项目不存在或无权访问')
+  }
+  await requireProject(source)
+  await requireProject(target)
+  return enqueue(async () => {
+    const allTypes = await readTaskTypes()
+    const sourceTypes = allTypes.filter((type) => type.projectId === source)
+    const allFields = await readCustomFields()
+    const sourceFields = allFields.filter((field) => field.projectId === source)
+    const now = new Date().toISOString()
+    const typeMap: Record<string, string> = {}
+    const mainToBranchType: Record<string, string> = {}
+    const newTypes: TaskType[] = []
+    for (const type of sourceTypes) {
+      const id = crypto.randomUUID()
+      typeMap[id] = type.id
+      mainToBranchType[type.id] = id
+      newTypes.push({
+        ...type,
+        id,
+        projectId: target,
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
+    const fieldMap: Record<string, string> = {}
+    const newFields: ProjectCustomField[] = []
+    for (const field of sourceFields) {
+      const id = crypto.randomUUID()
+      fieldMap[id] = field.id
+      newFields.push({
+        ...field,
+        id,
+        projectId: target,
+        appliesToTypeIds: field.appliesToTypeIds
+          .map((typeId) => mainToBranchType[typeId])
+          .filter((typeId): typeId is string => typeof typeId === 'string'),
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
+    if (newTypes.length > 0) await writeTaskTypes([...allTypes, ...newTypes])
+    if (newFields.length > 0) await writeCustomFields([...allFields, ...newFields])
+    return { taskTypeIds: typeMap, customFieldIds: fieldMap }
+  })
+}

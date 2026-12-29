@@ -1,6 +1,6 @@
 # 项目分支与回滚（Project Branch / Merge / Rollback）设计草稿
 
-> 状态：**设计草稿（未实现）**，用于讨论与拆解实现，不代表当前已落地能力。
+> 状态：**设计草稿 + 阶段 1（分支容器）已实现**；阶段 2–4（合并 / 回滚主干 / 精细控制 / 深度集成）待实施。
 > 来源：Asana 体验讨论（对「main project + feature project」的隔离与合并设想 + 「必要时也可以回滚」）。
 > 关联调研：[Asana 功能调研报告](../.agentworkingplane/Research/research-asana-app.md)。
 
@@ -498,3 +498,56 @@ Agent 治理补充：
 - **跨模块权限泄露风险**：分支聚合/统计/搜索/Workload/RAG/Share Links/导出必须继续遵守 `canViewTask`、private 任务、项目角色与 Agent Token 范围；任何新查询都按查看者过滤。
 - **数据量增长**：快照/修订/合并/回滚记录会持续累积；实现前需明确保留策略、压缩与索引方案，并在压力基线上验证列表/合并 diff 性能。
 - **范围控制**：先做 Task/字段/证据的闭环，避免同时改造 Automations、Documents、Attachments、Agent Runtime 导致战线过长。
+
+
+---
+
+## 15. 实现记录
+
+### 15.1 阶段 1：项目分支容器（已实现）
+
+实现分支：`feature/project-branch`。范围对应第 12 节阶段 1，未实现合并/回滚（阶段 2+ 待做）。
+
+**领域模型**
+- `src/domain/projectBranch.ts`：`ProjectKind`（main / branch）、`ProjectBranchStatus`（active / merge_requested / merged / reverted / abandoned）、`ProjectRevisionSource`、`ProjectBranchMeta`、`ProjectRevision`、`ProjectBranchConfigMapping`，以及名称/slug/元信息归一化与校验纯函数。
+- `Project` 新增字段：`kind`、`parentProjectId`、`branch`（旧 `projects.json` 自动归一化为 main / null / null）。
+- `Task` 新增 `branchMeta`：`originTaskId / baseVersion / mergedFromBranchId / mergedFromTaskId / mergedIntoTaskId / mergedRevisionId / rolledBackBy`（旧任务归一化为 null）。
+
+**存储**
+- 分支项目仍写入 `<dataDir>/projects.json`（`kind='branch'`、`parentProjectId=mainId`、`branch` 元信息）。
+- 版本快照写入 `<dataDir>/project-branches.json`：`{ revisions: ProjectRevision[] }`；分支创建时生成 main 的 `branch_created` base revision（`snapshot.tasks` 为分支复制时任务初始状态，按 `originTaskId` 键回写 id）。
+- 分支任务仍写入 `<dataDir>/tasks.json`，分支任务 `id` 独立分配、`projectId=branchId`、`branchMeta.originTaskId=mainTaskId`；复制时映射 `parentId / blockedBy`，清空 `proposalId / milestoneId / cycleId / moduleIds / duplicateOf` 等 main 专属引用。
+
+**服务（`server/projectBranches.ts`）**
+- `createProjectBranch(input, actorId)`：
+  - 仅允许在 main 项目上创建（当前不支持分支嵌套）；同一 main 下 slug 唯一；
+  - 继承 main 项目元信息（name / description / overview / estimateSystem / areaId）；
+  - 克隆任务类型、自定义字段（`cloneProjectTaskConfig`，新 id 并记录 branch→main 映射）与项目工作流设置；
+  - 任务复制范围：`copyTasks` 默认 true 复制全部任务；`taskIds` 非空时只复制选中 main 任务；`copyTasks=false` 且无 `taskIds` 时只建空分支容器；
+  - 写 `branch_created` revision（sha256 hash）并回写分支 `baseRevisionId / baseRevisionHash / configMapping`。
+- `abandonProjectBranch(branchId)`：active / merge_requested → abandoned（幂等；merged/reverted 拒绝直接放弃）；只修改分支项目元信息，不影响 main。
+- `listProjectBranches(mainId)`、`listProjectRevisions(projectId)`、`getProject(projectId)`、`latestRevisionId(projectId)`。
+- 配置克隆：`server/customFields.ts` 新增 `cloneProjectTaskConfig(sourceProjectId, targetProjectId)`。
+
+**GraphQL**
+- Query：`projectBranches(projectId: ID!): [Project!]!`、`projectRevisions(projectId: ID!): [ProjectRevision!]!`。
+- Mutation：`createProjectBranch(input: CreateProjectBranchInput!): Project!`、`abandonProjectBranch(id: ID!): Project!`。
+- `Project` 类型新增 `kind / parentProjectId / branch{...}`；`Task` 类型新增 `branchMeta{...}`。
+- 审计：`project.branch.created`、`project.branch.abandoned`；发布 `workspaceOrgChanged` 实时事件。
+
+**权限与可见性**
+- 分支创建/放弃使用项目 `write_project_content` 能力；`projectBranches/projectRevisions` 需项目可见并按 Agent Token `allowedProjectIds` 过滤。
+- 项目成员角色随 main 继承到分支（`server/projectMembers.ts` 在生成访问快照时展开 main → 分支成员关系），guest/commenter 等隔离继续生效。
+
+**前端（最小可用）**
+- `ProjectBranchBar`：main 项目显示分支切换器与「创建分支」弹窗（名称 / 用途 / 是否复制任务）；分支项目显示分支徽标、状态、base revision、返回 main 链接与「放弃分支」。
+- 分支项目复用现有项目页 / 视图 / 任务详情；侧栏不再把分支平铺为顶层项目（通过分支切换器访问）。
+- Apollo `ProjectFields` 片段与 workspaceOrg API 同步分支字段；`createProjectBranch / abandonProjectBranch` 客户端方法。
+
+**测试**
+- `tests/server/projectBranches.test.ts`：分支创建 + 配置克隆 + 任务复制/溯源/映射、空分支与选中任务、同名/非法参数、abandon 幂等与 main 不受影响、GraphQL 字段与权限、guest/commenter 继承、旧项目归一化、配置克隆映射。
+
+**与设计草稿的差异（阶段 1 说明）**
+- 分支 URI 当前沿用 `workingplane://workspace/<ws>/project/<branchProjectId>`（分支自身 `projectId`），尚未使用 `.../project/<mainId>/branch/<branchId>` 语义路径；后续阶段可加别名/规范 URI。
+- 分支项目独立拥有克隆后的任务类型 / 自定义字段 / 工作流设置；SavedView / Triage 规则 / Automation / Documents / Milestones / Cycles / Modules 的复制或合并留待后续阶段。
+- 分支复制时清空 milestone / cycle / module / proposal 引用；合并/回滚语义（阶段 2）尚未实现。

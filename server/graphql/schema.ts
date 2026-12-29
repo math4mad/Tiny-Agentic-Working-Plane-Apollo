@@ -203,8 +203,28 @@ export const typeDefs = /* GraphQL */ `
     engagement: TaskEngagement!
     """未删除的任务评论数量（只读派生；不改变 Task.version）。"""
     commentCount: Int!
+    """项目分支溯源（分支任务 / 合并来源 / 回滚标记）；普通任务为 null。"""
+    branchMeta: TaskBranchMeta
     """稳定 URI：workingplane://workspace/<workspaceId>/task/<taskId>。"""
     uri: String!
+  }
+
+  """任务的项目分支溯源信息。"""
+  type TaskBranchMeta {
+    """派生自 main 的任务 id；分支新增任务为 null。"""
+    originTaskId: ID
+    """分支创建时 main 任务的 version。"""
+    baseVersion: Int
+    """合并进 main 的来源分支项目 id。"""
+    mergedFromBranchId: ID
+    """来源分支任务 id（main 任务侧溯源）。"""
+    mergedFromTaskId: ID
+    """合并后对应的 main 任务 id（分支任务侧溯源）。"""
+    mergedIntoTaskId: ID
+    """最近一次合并对应的 revision id。"""
+    mergedRevisionId: ID
+    """最近一次回滚记录 id。"""
+    rolledBackBy: ID
   }
 
   """实例账号角色：实例所有者 / 实例管理员 / 普通成员。"""
@@ -610,7 +630,61 @@ export const typeDefs = /* GraphQL */ `
     uri: String!
   }
 
-  """工作区内的 Project（任务归属容器）。"""
+  """项目类型：main 主线项目 / branch 项目分支。"""
+  enum ProjectKind {
+    main
+    branch
+  }
+
+  """项目分支状态。"""
+  enum ProjectBranchStatus {
+    active
+    merge_requested
+    merged
+    reverted
+    abandoned
+  }
+
+  """项目版本快照来源。"""
+  enum ProjectRevisionSource {
+    branch_created
+    merge
+    rollback
+    manual_checkpoint
+  }
+
+  """分支项目元信息（base revision / 状态 / 用途等）。"""
+  type ProjectBranchMeta {
+    name: String!
+    slug: String!
+    baseRevisionId: ID!
+    baseRevisionHash: String!
+    status: ProjectBranchStatus!
+    purpose: String!
+    createdBy: ID!
+    createdAt: String!
+    updatedAt: String!
+    mergedRevisionId: ID
+    lastMergeId: ID
+    revertedAt: String
+    reopenedCount: Int!
+    previousMergeId: ID
+    lastRollbackId: ID
+  }
+
+  """项目版本快照（分支创建 / 合并 / 回滚检查点）。"""
+  type ProjectRevision {
+    id: ID!
+    projectId: ID!
+    parentRevisionId: ID
+    source: ProjectRevisionSource!
+    summary: String!
+    hash: String!
+    createdBy: ID
+    createdAt: String!
+  }
+
+  """工作区内的 Project（任务归属容器 / 项目分支）。"""
   type Project {
     id: ID!
     name: String!
@@ -620,6 +694,12 @@ export const typeDefs = /* GraphQL */ `
     overview: String!
     """项目级可选 Estimate 估算系统（none 表示关闭，默认）。"""
     estimateSystem: EstimateSystem!
+    """项目类型：main 或 branch（旧数据默认 main）。"""
+    kind: ProjectKind!
+    """分支所属 main 项目 id；main 项目为 null。"""
+    parentProjectId: ID
+    """分支元信息；main 项目为 null。"""
+    branch: ProjectBranchMeta
     createdAt: String!
     """稳定 URI：workingplane://workspace/<workspaceId>/project/<id>。"""
     uri: String!
@@ -630,6 +710,20 @@ export const typeDefs = /* GraphQL */ `
     areaId: ID
     description: String
     estimateSystem: EstimateSystem
+  }
+
+  """创建项目分支（从 main 项目签出）。"""
+  input CreateProjectBranchInput {
+    """main 项目 id。"""
+    projectId: ID!
+    """分支名称（1–64 字符，同一主项目下唯一 slug）。"""
+    name: String!
+    """分支用途说明（≤1000 字符）。"""
+    purpose: String
+    """是否复制 main 任务（默认 true）；提供 taskIds 时以 taskIds 为准。"""
+    copyTasks: Boolean = true
+    """只复制指定的 main 任务 id 列表（可选）。"""
+    taskIds: [ID!]
   }
 
   # —— Proposals（把复杂任务聚合成总卡片） ——
@@ -3733,6 +3827,10 @@ export const typeDefs = /* GraphQL */ `
     proposals(projectId: ID): [Proposal!]!
     """按 id 读取单个提案；不存在返回 null。"""
     proposal(id: ID!): Proposal
+    """main 项目下的项目分支列表（需项目可见；Agent Token 按 allowedProjectIds 过滤）。"""
+    projectBranches(projectId: ID!): [Project!]!
+    """项目的版本快照列表（新 → 旧；需项目可见）。"""
+    projectRevisions(projectId: ID!): [ProjectRevision!]!
     """服务端 Agent 角色列表与当前模型配置（不含密钥）。"""
     agentRoles: [AgentRoleInfo!]!
     """Agent 运行记录（token / 耗时 / traceId / 记忆键）；可按 taskId 过滤，默认最近 20 条。"""
@@ -4024,6 +4122,10 @@ export const typeDefs = /* GraphQL */ `
     createArea(name: String!): Area!
     """新建 Project（工作区内任务容器）。"""
     createProject(input: CreateProjectInput!): Project!
+    """从 main 项目创建项目分支（继承配置并按范围复制任务；审计 project.branch.created）。"""
+    createProjectBranch(input: CreateProjectBranchInput!): Project!
+    """放弃项目分支（active / merge_requested → abandoned；不影响 main；审计 project.branch.abandoned）。"""
+    abandonProjectBranch(id: ID!): Project!
     """更新项目 Overview 概览文字（Markdown，≤20000 字符）。"""
     updateProjectOverview(projectId: ID!, overview: String!): Project!
     """更新项目级 Estimate 估算系统（none 关闭 / points / categories / time；需 WORKSPACE_WRITE）。"""

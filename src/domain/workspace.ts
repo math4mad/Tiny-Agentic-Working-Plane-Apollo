@@ -5,6 +5,7 @@
  */
 import { sortTasks, isOverdue, type Task, type TaskStatus } from './task'
 import type { EstimateSystem } from './estimate'
+import type { ProjectBranchMeta, ProjectKind } from './projectBranch'
 
 /** Area 标识。 */
 export type AreaId = string
@@ -29,6 +30,12 @@ export interface Project {
   overview: string
   /** 项目级可选 Estimate 估算系统（none 表示关闭，默认）。 */
   estimateSystem: EstimateSystem
+  /** 项目类型：main 主线项目（默认）或 branch 项目分支。 */
+  kind: ProjectKind
+  /** 分支项目所属的 main 项目 id；main 项目为 null。 */
+  parentProjectId: ProjectId | null
+  /** 分支元信息（base revision / 状态 / 用途等）；main 项目为 null。 */
+  branch: ProjectBranchMeta | null
   createdAt: string
 }
 

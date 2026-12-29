@@ -527,6 +527,12 @@ import {
 } from '../automations'
 import { exportProjectConfig, importProjectConfig } from '../projectConfig'
 import {
+  abandonProjectBranch,
+  createProjectBranch,
+  listProjectBranches,
+  listProjectRevisions,
+} from '../projectBranches'
+import {
   cancelTimer,
   createWorklog,
   deleteWorklog,
@@ -1764,6 +1770,10 @@ export const resolvers = {
   Project: {
     uri: (project: { id: string }, _args: unknown, context: GraphQLContext) =>
       projectUri(context.workspaceId, project.id),
+    kind: (project: { kind?: string }) => project.kind ?? 'main',
+    parentProjectId: (project: { parentProjectId?: string | null }) =>
+      project.parentProjectId ?? null,
+    branch: (project: { branch?: unknown }) => project.branch ?? null,
   },
   StageFile: {
     uri: (stage: { name: string }, _args: unknown, context: GraphQLContext) =>
@@ -1788,6 +1798,7 @@ export const resolvers = {
     commentCount: (task: Task) => countTaskComments(task.id),
     trackedMinutes: (task: Task) => trackedMinutesForTask(task.id),
     relations: (task: Task) => listTaskRelations(task.id),
+    branchMeta: (task: Task) => task.branchMeta ?? null,
     uri: (task: Task, _args: unknown, context: GraphQLContext) =>
       taskEntityUri(context.workspaceId, task.id),
   },
@@ -2310,6 +2321,31 @@ export const resolvers = {
         return null
       }
       return proposal
+    },
+    projectBranches: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      const branches = await listProjectBranches(args.projectId)
+      await ensureProjectAccess(context)
+      const allowed = context.agent?.allowedProjectIds ?? []
+      return branches
+        .filter((branch) => hasProjectCapabilityNow(context, branch.id, 'view_project'))
+        .filter((branch) =>
+          context.agent !== null && allowed.length > 0 ? allowed.includes(branch.id) : true,
+        )
+    },
+    projectRevisions: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      return listProjectRevisions(args.projectId)
     },
 
     savedViews: async (
@@ -5466,6 +5502,74 @@ export const resolvers = {
       const project = await createProject(args.input)
       await refreshLinksIndexSafe()
       await publishWorkspaceOrgChange()
+      return project
+    },
+    createProjectBranch: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          name: string
+          purpose?: string | null
+          copyTasks?: boolean | null
+          taskIds?: string[] | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireVisibleProject(args.input.projectId, context)
+      await requireProjectCapability(context, args.input.projectId, 'write_project_content')
+      let project: Awaited<ReturnType<typeof createProjectBranch>>
+      try {
+        project = await createProjectBranch(
+          {
+            projectId: args.input.projectId,
+            name: args.input.name,
+            purpose: args.input.purpose ?? null,
+            copyTasks: args.input.copyTasks ?? true,
+            taskIds: args.input.taskIds ?? null,
+          },
+          context.user?.id ?? context.agent?.id ?? 'system',
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await publishWorkspaceOrgChange()
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'project.branch.created',
+        targetType: 'project',
+        targetId: project.id,
+        workspaceId: context.workspaceId,
+        detail: `parent=${project.parentProjectId ?? ''}; baseRevision=${project.branch?.baseRevisionId ?? ''}; tasks=copy`,
+      })
+      return project
+    },
+    abandonProjectBranch: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      await requireVisibleProject(args.id, context)
+      await requireProjectCapability(context, args.id, 'write_project_content')
+      let project: Awaited<ReturnType<typeof abandonProjectBranch>>
+      try {
+        project = await abandonProjectBranch(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await publishWorkspaceOrgChange()
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'project.branch.abandoned',
+        targetType: 'project',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+        detail: `parent=${project.parentProjectId ?? ''}`,
+      })
       return project
     },
     updateProjectOverview: async (

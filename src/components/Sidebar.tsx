@@ -252,7 +252,9 @@ export function Sidebar() {
     return [...defaults, ...extras]
   }, [tasks])
 
-  const ungrouped = projects.filter(
+  // 项目分支通过主项目的分支切换器访问，不作为独立顶层项目平铺在侧栏。
+  const rootProjects = projects.filter((project) => (project.kind ?? 'main') !== 'branch')
+  const ungrouped = rootProjects.filter(
     (project) => project.areaId === null || !areas.some((area) => area.id === project.areaId),
   )
 
@@ -359,7 +361,7 @@ export function Sidebar() {
           )}
 
           {areas.map((area) => {
-            const areaProjects = projects.filter((project) => project.areaId === area.id)
+            const areaProjects = rootProjects.filter((project) => project.areaId === area.id)
             if (collapsed) {
               if (areaProjects.length === 0) return null
               return (
