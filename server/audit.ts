@@ -36,6 +36,8 @@ export interface AuditEvent {
   targetId: string
   workspaceId: string | null
   detail: string | null
+  /** 可选结构化元数据（仅落库供内部判定使用，不直接暴露到 GraphQL）。 */
+  metadata?: Record<string, unknown> | null
 }
 
 /** 追加审计事件的入参。 */
@@ -46,6 +48,7 @@ export interface AppendAuditInput {
   targetId: string
   workspaceId?: string | null
   detail?: string | null
+  metadata?: Record<string, unknown> | null
 }
 
 /** 审计日志查询条件。 */
@@ -115,6 +118,7 @@ export async function appendAuditEvent(input: AppendAuditInput): Promise<AuditEv
     targetId: clip(input.targetId, 160) ?? 'unknown',
     workspaceId: input.workspaceId ?? null,
     detail: clip(input.detail ?? null, 2000),
+    metadata: input.metadata ?? null,
   }
   return enqueueAudit(async () => {
     await mkdir(dirname(AUDIT_FILE), { recursive: true })

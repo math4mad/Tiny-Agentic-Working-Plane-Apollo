@@ -531,6 +531,9 @@ type WorkspaceInfo {
 
   """稳定 URI：workingplane://workspace/<workspaceId>。"""
   uri: String!
+
+  """对外访问地址（服务端 WORKING_PLANE_PUBLIC_URL；未配置时为 null）。"""
+  publicUrl: String
 }
 
 """工作区摘要（多工作区切换 / 隔离）。"""

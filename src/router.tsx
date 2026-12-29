@@ -36,7 +36,8 @@ function lazyRoute(Component: LazyExoticComponent<ComponentType>) {
  * - `/` 重定向到「今天」；
  * - `/$view` 是智能视图，`?task=<id>` 表示详情面板打开的任务；
  * - `/projects/$projectId` 是项目主页，支持 `?task=<id>`、提案深链
- *   `?tab=proposals&proposal=<id>` 与研究报告深链 `?tab=research&research=<id>`；
+ *   `?tab=proposals&proposal=<id>`、研究报告深链 `?tab=research&research=<id>`，
+ *   以及运行深链 `?tab=runs&run=<runId>`；
  * - 未知视图统一回落到收件箱。
  */
 
@@ -45,12 +46,14 @@ export interface ViewSearch {
   task?: string
   /** 按标签过滤当前视图。 */
   tag?: string
-  /** 项目视图的页签：overview / chat / board / list / timeline / stage / git / research / docs。 */
+  /** 项目视图的页签：overview / chat / board / list / timeline / stage / git / research / docs / runs。 */
   tab?: string
   /** 选中的提案 id（稳定提案深链：`?tab=proposals&proposal=<id>`）。 */
   proposal?: string
   /** 选中的研究报告 id（稳定 Research 深链：`?tab=research&research=<id>`）。 */
   research?: string
+  /** 选中的 Agent 运行 id（运行深链：`?tab=runs&run=<runId>`）。 */
+  run?: string
   /** 任务视图筛选条件（JSON）。 */
   f?: string
   /** 任务视图分组维度。 */
@@ -59,8 +62,6 @@ export interface ViewSearch {
   s?: string
   /** 任务视图布局：list / board。 */
   layout?: string
-  /** Runs 面板聚焦的运行 id。 */
-  run?: string
 }
 
 const rootRoute = createRootRoute({
@@ -103,11 +104,11 @@ const projectRoute = createRoute({
     tab: typeof search.tab === 'string' ? search.tab : undefined,
     proposal: typeof search.proposal === 'string' ? search.proposal : undefined,
     research: typeof search.research === 'string' ? search.research : undefined,
+    run: typeof search.run === 'string' ? search.run : undefined,
     f: typeof search.f === 'string' ? search.f : undefined,
     g: typeof search.g === 'string' ? search.g : undefined,
     s: typeof search.s === 'string' ? search.s : undefined,
     layout: typeof search.layout === 'string' ? search.layout : undefined,
-    run: typeof search.run === 'string' ? search.run : undefined,
   }),
   component: lazyRoute(ProjectPage),
 })

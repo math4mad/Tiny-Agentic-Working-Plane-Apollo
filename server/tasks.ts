@@ -15,15 +15,23 @@ import {
   type TaskId,
   type TaskOrigin,
   type TaskPatch,
+  type TaskStatus,
 } from '../src/domain/task'
+import {
+  allowedTargetsForActor,
+  decideTaskStatusTransition,
+  TaskWorkflowError,
+  type TaskTransitionActor,
+} from '../src/domain/taskWorkflow'
 import { validateTeam } from '../src/domain/team'
 import { validateTaskDraft } from '../src/domain/validation'
 import { tasksForView } from '../src/domain/views'
 import type { TaskListQuery } from '../src/shared/taskApi'
 import type { Actor } from '../src/domain/activity'
-import { deleteActivityForTask } from './activity'
+import { deleteActivityForTask, listActivity } from './activity'
+import { appendAuditEvent, listAuditEvents } from './audit'
 import { deleteTaskEngagement } from './taskEngagement'
-import { enqueue, readTasks, writeTasks } from './storage'
+import { enqueue, readTasks, workspaceInfo, writeTasks } from './storage'
 import { evaluateTriageRulesForInput, resolveInitialTriageFields } from './triage'
 import { cleanupTaskRelations } from './taskRelations'
 import { getProjectWorkflowSettings } from './workflowSettings'
@@ -154,11 +162,130 @@ export async function createTask(
   })
 }
 
-/** 局部更新任务；标题被清空、Team 配置非法或版本冲突时拒绝写入。 */
+/** 状态迁移审计动作名（同时用于定位最近一次进入 in_progress 的时间）。 */
+export const TASK_STATUS_TRANSITION_ACTION = 'task.status_transition'
+
+/** 一次通过校验、待写入的任务状态迁移计划。 */
+interface TransitionPlan {
+  from: TaskStatus
+  to: TaskStatus
+  actor: TaskTransitionActor
+  reason: string
+  override: boolean
+}
+
+/**
+ * 本次执行开始时间：取认领时间与最近一次进入 in_progress 的审计时间中的较晚者；
+ * 都没有时回退任务创建时间（兼容旧数据）。用于避免复用上一次执行的旧证据。
+ */
+async function attemptStartedAt(task: Task): Promise<string> {
+  const { workspaceId } = await workspaceInfo()
+  const { events } = await listAuditEvents({
+    action: TASK_STATUS_TRANSITION_ACTION,
+    targetId: task.id,
+    workspaceId,
+    limit: 200,
+  })
+  const lastEntered = events.find((event) => event.metadata?.to === 'in_progress')
+  let latest = task.createdAt
+  if (task.claimedAt !== null && task.claimedAt > latest) latest = task.claimedAt
+  if (lastEntered !== undefined && lastEntered.at > latest) latest = lastEntered.at
+  return latest
+}
+
+/** 校验进入 review 是否有本次执行产生的完成证据（Memo 或非空 Submission）。 */
+async function missingReviewEvidence(task: Task): Promise<{
+  missing: string[]
+  startedAt: string
+}> {
+  const [activity, startedAt] = await Promise.all([
+    listActivity(task.id),
+    attemptStartedAt(task),
+  ])
+  const hasMemo = activity.memos.some((memo) => memo.createdAt >= startedAt)
+  const hasSubmission = activity.submissions.some(
+    (submission) =>
+      submission.createdAt >= startedAt &&
+      (submission.note.trim().length > 0 || submission.hash.trim().length > 0),
+  )
+  if (hasMemo || hasSubmission) return { missing: [], startedAt }
+  return { missing: ['memo_or_submission_after_attempt_start'], startedAt }
+}
+
+/** 校验状态转换并生成迁移计划（必须在 enqueue 串行锁内调用）。 */
+async function planStatusTransition(
+  current: Task,
+  target: TaskStatus,
+  actor: TaskTransitionActor,
+  reason: string,
+): Promise<TransitionPlan> {
+  const decision = decideTaskStatusTransition(current.status, target, actor.kind)
+  if (!decision.allowed) {
+    throw new TaskWorkflowError(
+      decision.code ?? 'INVALID_STATUS_TRANSITION',
+      decision.message ?? `非法状态转换：${current.status} → ${target}`,
+      { allowedTargets: decision.allowedTargets },
+    )
+  }
+
+  let override = decision.override
+  if (current.status === 'in_progress' && target === 'review') {
+    const evidence = await missingReviewEvidence(current)
+    if (evidence.missing.length > 0) {
+      if (actor.kind === 'human') {
+        // Human 可越过证据门槛，但标记 override 并写入审计。
+        override = true
+      } else {
+        throw new TaskWorkflowError(
+          'EVIDENCE_REQUIRED',
+          `缺少完成证据：进入 review 前需在本次执行开始（${evidence.startedAt}）后创建 Memo 或 Submission。缺少：${evidence.missing.join(', ')}`,
+          {
+            allowedTargets: decision.allowedTargets,
+            missingEvidence: evidence.missing,
+          },
+        )
+      }
+    }
+  }
+
+  return { from: current.status, to: target, actor, reason, override }
+}
+
+/** 追加迁移审计记录（append-only，不阻断调用方的正常返回路径）。 */
+async function recordStatusTransition(task: Task, plan: TransitionPlan): Promise<void> {
+  const { workspaceId } = await workspaceInfo()
+  const overrideLabel = plan.override ? ' [override]' : ''
+  await appendAuditEvent({
+    actor: {
+      id: plan.actor.id,
+      name: plan.actor.name,
+      kind: plan.actor.kind,
+    },
+    action: TASK_STATUS_TRANSITION_ACTION,
+    targetType: 'task',
+    targetId: task.id,
+    workspaceId,
+    detail: `${plan.from} → ${plan.to} (${plan.reason})${overrideLabel}`,
+    metadata: {
+      from: plan.from,
+      to: plan.to,
+      actorKind: plan.actor.kind,
+      actorId: plan.actor.id,
+      reason: plan.reason,
+      override: plan.override,
+    },
+  })
+}
+
+/** 局部更新任务；标题被清空、Team 配置非法、版本冲突或状态转换非法时拒绝写入。 */
 export async function updateTask(
   id: TaskId,
   patch: TaskPatch,
-  options: { expectedVersion?: number; actor?: Actor } = {},
+  options: {
+    expectedVersion?: number
+    actor?: TaskTransitionActor
+    reason?: string
+  } = {},
 ): Promise<Task> {
   const title = patch.title?.trim()
   if (title !== undefined && title.length === 0) throw new Error('任务标题不能为空')
@@ -176,19 +303,38 @@ export async function updateTask(
       throw new Error(`任务版本冲突：当前版本为 ${current.version}，请刷新后重试`)
     }
 
+    const base = clearExpiredClaim(current)
+    let plan: TransitionPlan | null = null
+    if (patch.status !== undefined && patch.status !== base.status) {
+      if (options.actor === undefined) {
+        throw new TaskWorkflowError('INVALID_STATUS_TRANSITION', '状态变更缺少操作主体（actor），已拒绝', {
+          allowedTargets: allowedTargetsForActor(base.status, 'agent'),
+        })
+      }
+      plan = await planStatusTransition(
+        base,
+        patch.status,
+        options.actor,
+        options.reason ?? 'update',
+      )
+    }
+
     const normalizedPatch: TaskPatch =
       patch.parentId !== undefined
         ? { ...patch, parentId: validateTaskParentId(tasks, id, patch.parentId) }
         : patch
-    const updated = applyTaskPatch(clearExpiredClaim(current), normalizedPatch)
+    const updated = applyTaskPatch(base, normalizedPatch)
     let nextTasks = tasks.map((task) => (task.id === id ? updated : task))
 
     // 父子自动完成规则：仅在项目显式开启对应开关时生效（Linear P1-2b）。
-    if (patch.status === 'completed' && current.status !== 'completed' && updated.projectId !== null) {
+    if (
+      current.status !== 'completed' &&
+      updated.status === 'completed' &&
+      updated.projectId !== null
+    ) {
       const settings = await getProjectWorkflowSettings(updated.projectId)
       if (settings.autoCompleteChildrenOnParentDone) {
-        const now = new Date()
-        const stamp = now.toISOString()
+        const stamp = new Date().toISOString()
         nextTasks = nextTasks.map((task) => {
           if (task.parentId !== id || task.status === 'completed') return task
           if (task.bucket === 'pending') return task
@@ -221,6 +367,60 @@ export async function updateTask(
     }
 
     await writeTasks(nextTasks)
+    if (plan !== null) await recordStatusTransition(updated, plan)
+    return updated
+  })
+}
+
+/**
+ * 独立的状态转换入口：校验转换合法性与证据 / 主体权限，写入并在同一串行锁内追加审计。
+ * 所有状态变更（UpdateTask / ClaimTask / 其他调用方）都应经过这条路径。
+ */
+export async function transitionTaskStatus(
+  id: TaskId,
+  status: TaskStatus,
+  options: {
+    actor: TaskTransitionActor
+    expectedVersion?: number
+    reason?: string
+  },
+): Promise<Task> {
+  return enqueue(async () => {
+    const tasks = await readTasks()
+    const current = tasks.find((task) => task.id === id)
+    if (!current) throw new Error('任务不存在或已被删除')
+    if (options.expectedVersion !== undefined && options.expectedVersion !== current.version) {
+      throw new Error(`任务版本冲突：当前版本为 ${current.version}，请刷新后重试`)
+    }
+
+    const base = clearExpiredClaim(current)
+    if (status === base.status) return base
+    const plan = await planStatusTransition(base, status, options.actor, options.reason ?? 'transition')
+    const updated = applyTaskPatch(base, { status })
+    let nextTasks = tasks.map((task) => (task.id === id ? updated : task))
+    if (updated.status === 'completed' && base.status !== 'completed' && updated.projectId !== null) {
+      const settings = await getProjectWorkflowSettings(updated.projectId)
+      if (settings.autoCompleteChildrenOnParentDone) {
+        const stamp = new Date().toISOString()
+        nextTasks = nextTasks.map((task) => {
+          if (task.parentId !== id || task.status === 'completed' || task.bucket === 'pending') return task
+          return { ...task, status: 'completed', completedAt: stamp, version: task.version + 1, updatedAt: stamp }
+        })
+      }
+      if (settings.autoCompleteParentOnAllChildrenDone && updated.parentId !== null) {
+        const parent = nextTasks.find((task) => task.id === updated.parentId)
+        if (parent !== undefined && parent.status !== 'completed') {
+          const children = nextTasks.filter((task) => task.parentId === parent.id)
+          if (children.length > 0 && children.every((child) => child.status === 'completed')) {
+            const stamp = new Date().toISOString()
+            const parentUpdated: Task = { ...parent, status: 'completed', completedAt: stamp, version: parent.version + 1, updatedAt: stamp }
+            nextTasks = nextTasks.map((task) => (task.id === parent.id ? parentUpdated : task))
+          }
+        }
+      }
+    }
+    await writeTasks(nextTasks)
+    await recordStatusTransition(updated, plan)
     return updated
   })
 }
@@ -228,9 +428,13 @@ export async function updateTask(
 /**
  * 认领任务：已被他人有效认领时拒绝；超过 TTL 的旧认领允许接管。
  * 认领时若任务仍为待办（open），自动进入进行中（in_progress），对应 todo -> doing；
- * 调用方（resolver）据此触发 task status hooks。
+ * 该自动转换与显式更新共用同一套状态机校验，并由 resolver 触发 task status hooks。
  */
-export async function claimTask(id: TaskId, userId: string): Promise<Task> {
+export async function claimTask(
+  id: TaskId,
+  userId: string,
+  actor?: TaskTransitionActor,
+): Promise<Task> {
   return enqueue(async () => {
     const tasks = await readTasks()
     const current = tasks.find((task) => task.id === id)
@@ -245,6 +449,15 @@ export async function claimTask(id: TaskId, userId: string): Promise<Task> {
     if (claim !== null && claim.claimedBy === userId && base.status !== 'open') return base
 
     const now = new Date()
+    let plan: TransitionPlan | null = null
+    if (base.status === 'open') {
+      const transitionActor: TaskTransitionActor = actor ?? {
+        id: userId,
+        kind: 'human',
+        name: userId,
+      }
+      plan = await planStatusTransition(base, 'in_progress', transitionActor, 'claim')
+    }
     const updated: Task = {
       ...base,
       status: base.status === 'open' ? 'in_progress' : base.status,
@@ -254,6 +467,7 @@ export async function claimTask(id: TaskId, userId: string): Promise<Task> {
       updatedAt: now.toISOString(),
     }
     await writeTasks(tasks.map((task) => (task.id === id ? updated : task)))
+    if (plan !== null) await recordStatusTransition(updated, plan)
     return updated
   })
 }

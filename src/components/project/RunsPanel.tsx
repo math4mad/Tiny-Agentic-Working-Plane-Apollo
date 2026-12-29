@@ -4,10 +4,11 @@
  * - 运行列表：按项目 / 状态（活动、等待、终态）/ 失败分类 / 时间范围筛选与分页；
  * - 运行详情：生命周期状态、状态迁移时间线、失败分类与脱敏错误摘要、重试链、token/耗时；
  * - Trace：展示 Mastra span 列表与截断信息（只展示元数据，不展示正文/密钥）；
- * - 操作：取消进行中的运行、重试终态运行（创建新 run，记录 previousRunId）、打开关联任务/项目。
+ * - 操作：取消进行中的运行、重试终态运行（创建新 run，记录 previousRunId）、打开关联任务/项目；
+ * - 深链：`?tab=runs&run=<runId>` 聚焦指定运行（来自任务详情会话时间线）。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
   AlertTriangle,
   Ban,
@@ -177,6 +178,9 @@ export interface RunsPanelProps {
 export function RunsPanel({ projectId, tasks }: RunsPanelProps) {
   const { t, tText, locale } = useT()
   const navigate = useNavigate()
+  const search = useSearch({ from: '/projects/$projectId' })
+  /** 深链指定的运行 id（`?tab=runs&run=<runId>`）；未指定为 null。 */
+  const focusRunId = typeof search.run === 'string' && search.run.length > 0 ? search.run : null
 
   const [lifecycleFilter, setLifecycleFilter] = useState<LifecycleFilter>('active')
   const [failureFilter, setFailureFilter] = useState<'all' | AgentRunFailureCategory>('all')
@@ -231,6 +235,15 @@ export function RunsPanel({ projectId, tasks }: RunsPanelProps) {
     setRefreshTick((value) => value + 1)
   }, [])
 
+  // 深链聚焦：`?run=<runId>` 变化时切到「全部」筛选并选中该运行；
+  // 即使该运行不在当前页列表内，右侧详情也会按 id 单独加载。
+  useEffect(() => {
+    if (focusRunId === null) return
+    setLifecycleFilter('all')
+    setOffset(0)
+    setSelectedRunId(focusRunId)
+  }, [focusRunId])
+
   useEffect(() => {
     setOffset(0)
   }, [lifecycleFilter, failureFilter, timeRange])
@@ -244,10 +257,13 @@ export function RunsPanel({ projectId, tasks }: RunsPanelProps) {
         setList(data)
         setListError(null)
         setSelectedRunId((current) => {
-          if (current !== null && data.records.some((record) => record.runId === current)) {
+          if (
+            current !== null &&
+            (current === focusRunId || data.records.some((record) => record.runId === current))
+          ) {
             return current
           }
-          return data.records[0]?.runId ?? null
+          return focusRunId ?? data.records[0]?.runId ?? null
         })
       })
       .catch((cause: unknown) => {
@@ -260,7 +276,7 @@ export function RunsPanel({ projectId, tasks }: RunsPanelProps) {
     return () => {
       cancelled = true
     }
-  }, [filter, offset, refreshTick, t])
+  }, [filter, offset, refreshTick, t, focusRunId])
 
   // 有活动运行或当前详情非终态时 5 秒轮询刷新（单页内轻量刷新；用户也可手动刷新）。
   const hasActive = useMemo(() => {

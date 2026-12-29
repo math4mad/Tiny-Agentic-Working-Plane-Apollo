@@ -51,6 +51,8 @@ import { searchWorkspace } from '../../server/search'
 import { orderedTaskStatuses } from '../../src/domain/workflowSettings'
 import type { GraphQLContext } from '../../server/context'
 
+const HUMAN = { id: 'u1', kind: 'human' as const, name: 'Alice' }
+
 let runtime: WorkspaceRuntime
 let workspaceId: string
 let projectId: string
@@ -247,7 +249,7 @@ describe('P1-2 task relations & workflow refinement', () => {
     const child1 = await createTask({ title: 'Child 1', projectId, parentId: parent.id }, 'u1')
     const child2 = await createTask({ title: 'Child 2', projectId, parentId: parent.id }, 'u1')
 
-    await updateTask(parent.id, { status: 'completed' })
+    await updateTask(parent.id, { status: 'completed' }, { actor: HUMAN })
     expect((await getTask(child1.id))?.status).toBe('open')
 
     const settings = await updateProjectWorkflowSettings(
@@ -259,16 +261,16 @@ describe('P1-2 task relations & workflow refinement', () => {
     await expect(
       updateProjectWorkflowSettings(projectId, { triageEnabled: true }, { expectedVersion: 1 }),
     ).rejects.toThrow('版本冲突')
-    const reopenedParent = await updateTask(parent.id, { status: 'in_progress' })
+    const reopenedParent = await updateTask(parent.id, { status: 'in_progress' }, { actor: HUMAN })
     expect(reopenedParent.status).toBe('in_progress')
 
-    await updateTask(parent.id, { status: 'completed' })
+    await updateTask(parent.id, { status: 'completed' }, { actor: HUMAN })
     expect((await getTask(child1.id))?.status).toBe('completed')
     expect((await getTask(child2.id))?.status).toBe('completed')
 
     const parent2 = await createTask({ title: 'Parent 2', projectId }, 'u1')
     const child = await createTask({ title: 'Child 3', projectId, parentId: parent2.id }, 'u1')
-    await updateTask(child.id, { status: 'completed' })
+    await updateTask(child.id, { status: 'completed' }, { actor: HUMAN })
     expect((await getTask(parent2.id))?.status).toBe('completed')
 
     const ordered = orderedTaskStatuses(await getProjectWorkflowSettings(projectId))
@@ -284,7 +286,7 @@ describe('P1-6 insights & P1-4 search', () => {
       'u1',
     )
     const done = await createTask({ title: 'Visible done', projectId }, 'u1')
-    await updateTask(done.id, { status: 'completed' })
+    await updateTask(done.id, { status: 'completed' }, { actor: HUMAN })
 
     const u1Insights = await getTaskInsights(fakeContext('u1'), { projectId })
     // fakeContext doesn't include private whitelist fields? creator u1 can view own private task.
@@ -306,7 +308,7 @@ describe('P1-6 insights & P1-4 search', () => {
 describe('P1-9 review queue & submission code links', () => {
   it('validates PR/commit/branch fields and derives queue states', async () => {
     const task = await createTask({ title: 'Review me', projectId }, 'u1')
-    await updateTask(task.id, { status: 'review' })
+    await updateTask(task.id, { status: 'review' }, { actor: HUMAN })
     const submission = await createSubmission({
       taskId: task.id,
       actor: { kind: 'agent', name: 'Coder', modelId: null },
@@ -337,7 +339,7 @@ describe('P1-9 review queue & submission code links', () => {
     expect(item?.codeLinks?.prUrl).toBe('https://github.com/acme/repo/pull/7')
     expect(item?.codeLinks?.branch).toBe('feat/review-queue')
 
-    const approvedTask = await updateTask(task.id, { reviewStatus: 'approved' } as never)
+    const approvedTask = await updateTask(task.id, { reviewStatus: 'approved' } as never, { actor: HUMAN })
     expect(approvedTask.id).toBe(task.id)
     const approved = (await listReviewQueue(fakeContext('u1'), { state: 'approved' })).find(
       (entry) => entry.task.id === task.id,

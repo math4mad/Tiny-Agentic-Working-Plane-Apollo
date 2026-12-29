@@ -15,6 +15,8 @@ export const WORKSPACE_API = {
 export interface WorkspaceInfo {
   workspaceId: string
   name: string
+  /** 对外访问地址（服务端 WORKING_PLANE_PUBLIC_URL；未配置时为 null/undefined）。 */
+  publicUrl?: string | null
 }
 
 /** 工作区摘要（多工作区列表 / 切换）。 */

@@ -170,6 +170,8 @@ export function parseWorkingPlaneUri(raw: string): ParsedEntityUri | null {
   const segments = rawSegments.map((segment) => dec(segment))
   if (segments.some((segment) => segment === null || segment.length === 0)) return null
   const parts = segments as string[]
+  // 仅 `workingplane://workspace/`（无 workspaceId）等残缺 URI 在尾部斜杠裁剪后只剩一段。
+  if (parts.length < 2) return null
   const workspaceId = parts[1]
   if (workspaceId.length === 0) return null
   if (parts.length === 2) {

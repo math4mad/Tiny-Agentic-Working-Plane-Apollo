@@ -9,13 +9,22 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 
 ## 1. Connection
 
-### MCP (preferred)
+### Local vs Remote agents
+- `127.0.0.1` / `localhost` endpoints below only work for an Agent running on the **same machine** as the Working Plane server.
+- A **remote Agent** (another machine over Tailscale / LAN / public URL) must use the Working Plane service's external origin (e.g. `https://<host>.ts.net:8443`, configured by `WORKING_PLANE_PUBLIC_URL` on the server):
+  - GraphQL: `https://<external-origin>/graphql`
+  - In-app MCP (Streamable HTTP, `ask_*_agent` / `run_team_pipeline`): `https://<external-origin>/agent-mcp`
+  - Header for both: `Authorization: Bearer wp_agent_...`
+- The Apollo MCP Server (`http://127.0.0.1:8001/mcp`) only listens on the server host by default. Remote Agents either call the remote GraphQL endpoint directly or ask the Human to expose port `8001` with `tailscale serve` and use the resulting HTTPS `/mcp` endpoint.
+- Remote Agents cannot read/write server-local paths such as `.agentworkingplane/Stage` or `.agentworkingplane/Research`; use GraphQL `createResearch` / `uploadAttachment(kind: stage|research)` instead.
+
+### MCP (preferred, local Agent)
 - Endpoint: `http://127.0.0.1:8001/mcp` (Streamable HTTP), configured by `mcp/apollo-mcp.yaml`.
 - The MCP server must be started with `WORKING_PLANE_AGENT_TOKEN` set to your `wp_agent_...` token; your MCP client then connects to the endpoint above.
 - Tools become available automatically from `mcp/operations/*.graphql`.
 
 ### Direct GraphQL
-- Endpoint: `http://127.0.0.1:4000/graphql`
+- Endpoint: `http://127.0.0.1:4000/graphql` (local) or `https://<external-origin>/graphql` (remote)
 - Header: `Authorization: Bearer wp_agent_...`
 - Example:
   ```bash
@@ -41,7 +50,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 ## 3. Core Concepts
 
 - **Area / Project**: `ListWorkspaceOrg` returns `workspaceId`, `name`, `areas`, `projects`. New projects are created with `CreateProject` (optional `areaId`).
-- **Task card**: has `id`, `title`, `notes` (context + acceptance criteria), `bucket` (`inbox | today | anytime | someday | pending`), `status` (`open | in_progress | review | completed`; boards map them to To do / In progress / **Review** / Done), `priority` (`high | medium | low`), `dueDate` (`YYYY-MM-DD` or null), `tags`, `projectId`, `milestoneId`, `delegate` (`{ kind: agent | expert, id, name, modelId }`, 与 Human `assigneeId` 分离), `assigneeId`, `reporterId`, `team`, `blockedBy`, `visibility` (`workspace | private`), `version`, `updatedAt`, `claimedBy`, `blockers`.
+- **Task card**: has `id`, `title`, `notes` (context + acceptance criteria), `bucket` (`inbox | today | anytime | someday | pending`), `status` (`open | in_progress | review | completed`; boards map them to To do / In progress / **Review** / Done), `priority` (`high | medium | low`), `dueDate` (`YYYY-MM-DD` or null), `tags`, `projectId`, `parentId` (linked parent / sub-card parent task id or null), `milestoneId`, `delegate` (`{ kind: agent | expert, id, name, modelId }`, 与 Human `assigneeId` 分离), `assigneeId`, `reporterId`, `team`, `blockedBy`, `visibility` (`workspace | private`), `version`, `updatedAt`, `claimedBy`, `blockers`. Linked cards (`parentId`) are grouped as expandable wallet-style stacks on boards / proposals.
 - **Team roles**: `team: [{ role, assignee, kind, modelId }]` — typical roles `plan`, `worker`, `reviewer`; `kind` is `human` or `agent`; `modelId` is for agents (free text). A task can be created with its task card and Team config in **one** `CreateTask` call.
 - **Visibility**:
   - `workspace` (default): visible to all workspace members.
@@ -49,7 +58,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
   - Agent-created tasks default to `workspace`; an Agent can only see private tasks it is a participant of (usually avoid private for shared agent work unless explicitly shared).
 - **Optimistic concurrency**: tasks have `version`. When calling `UpdateTask`, first `GetTask` and pass `expectedVersion: task.version`. On `任务版本冲突` re-fetch, re-merge, retry.
 - **Claiming**: `ClaimTask(id)` claims for the current principal; other principals cannot claim an active claim. Claims expire after 30 minutes of inactivity; `ReleaseTask(id)` releases your own claim. **Claiming an `open` task automatically moves it to `in_progress` (`todo->doing`)** and emits a `task:status-changed` hook event (`reason: "claim"`, `transition: "todo->doing"`). When an Agent claims a task, the server also appends a receipt Submission record (actor / machine / note) to the task activity.
-- **Review handoff**: when an Agent finishes work, submit the task for human review by setting `status: review` — use MCP `SubmitTaskForReview(id, expectedVersion)` or `UpdateTask(status: "review")`. The board shows a dedicated **Review** column, and the transition `in_progress -> review` emits `task:status-changed` with `transition: "doing->review"` (`reason: "update"`). Reviewers complete the task (`review -> completed`, `review->done`).
+- **Review handoff**: when an Agent finishes work, submit the task for human review by setting `status: review` — use MCP `SubmitTaskForReview(id, expectedVersion)` or `UpdateTask(status: "review")`. The board shows a dedicated **Review** column, and the transition `in_progress -> review` emits `task:status-changed` with `transition: "doing->review"` (`reason: "update"`). **Workflow guardrail**: an Agent entering `review` must already have a Memo or non-empty Submission created after the current attempt started (claim / entering `in_progress`); otherwise the call fails with `EVIDENCE_REQUIRED`. Only a **Human** can complete a task (`review -> completed`); Agent attempts fail with `FORBIDDEN_STATUS_TRANSITION`, and skipping states fails with `INVALID_STATUS_TRANSITION` (`extensions.allowedTargets` lists legal targets).
 - **Task status hooks**: subscribe to GraphQL `taskStatusChanged(projectId, from, to, reason)` over WebSocket (e.g. `from: open, to: in_progress, reason: "claim"` for `todo->doing`, or `from: in_progress, to: review` for `doing->review`), or configure server env `WORKING_PLANE_TASK_HOOK_URLS` (comma-separated HTTP endpoints) to receive the same event as a JSON webhook POST (`x-working-plane-event: task:status-changed`).
 - **Dependencies**: `blockedBy: [taskId]` is stored; `blockers` is computed dynamically (number of unfinished prerequisites). Complete prerequisites with `UpdateTask` status `completed`.
 - **Saved Views（自定义视图）**: 保存筛选/分组/排序/展示配置；`ListSavedViews(projectId?)` + `CreateSavedView` / `UpdateSavedView` / `DeleteSavedView`；`scope: workspace | project`，`isShared` 共享视图对所有成员可见，否则仅 owner；筛选支持 statuses/priorities/buckets/assigneeId/projectId/proposalId/milestoneId/tag/visibility/due/blocked/query；流程排序由服务端领域函数统一计算，前端 URL `f/g/s/layout` 同步。
@@ -57,9 +66,9 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - **Task acceptance（独立审查 / 验收）**: Task 字段 `reviewStatus`（`pending | approved | changes_requested`）、`reviewedBy`（Actor）、`reviewedAt`、`reviewCommit` 与任务生命周期 `status` 分离；独立记录 `TaskAcceptance`（`conclusion`、`comment`、`evidence`、`commit`、`reviewer`、`createdAt`）存于 `task-activity.json` 的 `acceptances[]`，不会混入普通评论。仅 `status=review` 的任务可提交：`SubmitTaskAcceptance(input: { taskId, conclusion: "approved" | "changes_requested", comment?, evidence?, commit? })`（需 `TASKS_WRITE + ACTIVITY_WRITE`），提交后更新任务验收字段并自动写入底部时间轴（如「审查通过 · pi-worker · commit 58fe8b5」）。读取用 `GetTaskAcceptances(taskId)` 或 `GetActivity` 的 `acceptances`。普通评论仍用 `CreateReview`。
 - **Task delegate & Agent session（任务委派与会话）**: 通过 `CreateTask` / `UpdateTask` 传入 `delegate: { kind: "agent" | "expert", id }`（传 null 取消）；`GetTaskAgentSession(taskId)` 返回 delegate、`state`（idle / active / waiting_input / completed / failed / cancelled）、最近运行列表；`RunDelegatedAgent(taskId, extraInstructions?)` 仅直接运行已委派的专家（需 `TASKS_WRITE + ACTIVITY_WRITE`）；外部 Agent 由订阅方通过服务端环境变量 `WORKING_PLANE_AGENT_SESSION_WEBHOOK_URLS` 接收 `delegate_changed` / `run_state_changed` 出站事件后经 MCP/GraphQL 认领处理。人类负责人 `assigneeId` 与 Agent 委派分离。
 - **Inbox 通知（仅 Human 登录用户）**: `Inbox(filter?: { unreadOnly, priority, includeSnoozed })`、`InboxUnreadCount`、`MarkNotificationRead(id, read?)`、`MarkAllNotificationsRead`、`SnoozeNotification(id, until)`、`TaskSubscriptions`、`SubscribeTask(taskId)`、`UnsubscribeTask(taskId)`；`inboxChanged` 订阅实时推送；任务分配、待评审/完成、Memo/Submission/Review、Agent 运行等待审批/输入/失败/完成会触发通知；Agent Token 不操作个人 Inbox。
-- **Proposal（提案）**: 把多个任务聚合成一张总卡片（`id`, `projectId`, `title`, `goal`, `status`: `backlog | drafting | active | done | archived`, `version`, `uri`）；任务通过 `proposalId` 归属提案，完成度由名下任务实时推导。读取用 `ListProposals(projectId?)` / `GetProposal(id)`，维护用 `CreateProposal` / `UpdateProposal` / `DeleteProposal`。
-- **Stage（阶段报告）**: 阶段报告统一存放在工作区数据目录 `.agentworkingplane/Stage/*.md`（不再使用 `docs/` 或仓库根 `Stage/`；`docs/` 仅用于项目文档）。GraphQL `stages` / `stageBody`（`REPO_READ`）读取这些文件；Stage 页签还会合并 `kind: "stage"` 的 `.md` 项目附件。Agent 编写 Stage 文件时统一写入 `.agentworkingplane/Stage/<name>.md`（服务端 `write_file` 工具允许写入 `.agentworkingplane` 的路径之一，仅接受 `.md`）。
-- **Research（研究报告）**: 两种来源共用同一套稳定标识：项目附件 `kind: "research"`（UploadAttachment / ListAttachments，id 为附件 id）与 `.agentworkingplane/Research/*.md` 报告（目录中的 `.md` 文件即使未登记索引也会被 `researchReports` / `researchBody` 发现；旧索引 `research.json` 继续兼容）。`researchReport(id)` / MCP `GetResearch` 可按 id 读取元数据（`title`, `summary`, `uri`, `bodyUrl`）；`bodyUrl` 非空（Research 附件）时直接请求该地址读取 Markdown 正文，否则调用 `researchBody(id)`。Agent 编写调研报告时统一写入 `.agentworkingplane/Research/<name>.md`（不再写入 `docs/`）。
+- **Proposal（提案）**: 把多个任务聚合成一张总卡片（`id`, `projectId`, `title`, `goal`, `status`: `backlog | drafting | active | done | archived`, `parentId`（父提案 / 关联子卡，顶层为 null）, `version`, `uri`）；任务通过 `proposalId` 归属提案，完成度由名下任务实时推导；提案之间可通过 `parentId` 形成可展开的关联卡片堆。读取用 `ListProposals(projectId?)` / `GetProposal(id)`，维护用 `CreateProposal` / `UpdateProposal` / `DeleteProposal`。
+- **Stage（阶段报告）**: 阶段报告统一存放在工作区数据目录 `.agentworkingplane/Stage/*.md`（不再使用 `docs/` 或仓库根 `Stage/`；`docs/` 仅用于项目文档）。GraphQL `stages` / `stageBody`（`REPO_READ`）读取这些文件；Stage 页签还会合并 `kind: "stage"` 的 `.md` 项目附件。本机 Agent 编写 Stage 文件时统一写入 `.agentworkingplane/Stage/<name>.md`（服务端 `write_file` 工具允许写入 `.agentworkingplane` 的路径之一，仅接受 `.md`）；远程 Agent 无法访问服务器本地文件，请用 GraphQL `uploadAttachment(projectId, file, kind: stage)` 提交 `.md` 附件。
+- **Research（研究报告）**: 两种来源共用同一套稳定标识：项目附件 `kind: "research"`（UploadAttachment / ListAttachments，id 为附件 id）与 `.agentworkingplane/Research/*.md` 报告（目录中的 `.md` 文件即使未登记索引也会被 `researchReports` / `researchBody` 发现；旧索引 `research.json` 继续兼容）。`researchReport(id)` / MCP `GetResearch` 可按 id 读取元数据（`title`, `summary`, `uri`, `bodyUrl`）；`bodyUrl` 非空（Research 附件）时直接请求该地址读取 Markdown 正文，否则调用 `researchBody(id)`。本机 Agent 编写调研报告时统一写入 `.agentworkingplane/Research/<name>.md`（不再写入 `docs/`）；远程 Agent 请用 GraphQL `createResearch` 或 `uploadAttachment(kind: research)` 提交。
 - **URI**:
   - Task: `workingplane://workspace/<workspaceId>/task/<taskId>`; activity items have URI suffix `/memo/<id>`, `/submission/<id>`, `/review/<id>`.
   - Proposal: `workingplane://workspace/<workspaceId>/proposal/<proposalId>`; GraphQL `Proposal.uri` / MCP `GetProposal` 返回该 URI；Web 页面链接为 `/projects/<projectId>?tab=proposals&proposal=<proposalId>`。Canonical URI 与 id 不随标题 / 状态修改而变化，可直接在 Human / Agent 之间拷贝引用。
@@ -98,7 +107,7 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
 - `GetTaskAgentSession(taskId)` / `RunDelegatedAgent(input: { taskId, extraInstructions? })` — 任务委派会话与专家运行
 - `Inbox` / `InboxUnreadCount` / `MarkNotificationRead` / `MarkAllNotificationsRead` / `SnoozeNotification` / `TaskSubscriptions` / `SubscribeTask` / `UnsubscribeTask` — Human 个人 Inbox 通知中心
 - `ListProposals(projectId?)` / `GetProposal(id)` — 读取提案（含稳定 `uri`）
-- `CreateProposal(input: { projectId, title, goal?, status? })` / `UpdateProposal(input: { id, expectedVersion?, title?, goal?, status? })` / `DeleteProposal(id)` — 维护提案；任务归属通过 `UpdateTask(proposalId)` 设置
+- `CreateProposal(input: { projectId, title, goal?, status?, parentId? })` / `UpdateProposal(input: { id, expectedVersion?, title?, goal?, status?, parentId? })` / `DeleteProposal(id)` — 维护提案；子提案通过 `parentId` 自动关联到父提案；任务归属通过 `UpdateTask(proposalId)` 设置
 - `ListResearchReports` / `GetResearch(id)` — 读取旧 Research 报告 / 研究报告元数据（兼容 Research 附件；含稳定 `uri` 与 `bodyUrl`）
 - `RagSync(force?)`（GraphQL `ragSync`）— 将工作区共享知识源增量同步到 LightRAG 索引（`force=true` 全量重建）；Agent Token 需 `WORKSPACE_WRITE`，Human 需工作区所有者 / 管理员；写审计 `rag.synced`。
 - `ClipReference(id)`（GraphQL `clipReference`）— 抓取参考资料 URL 的网页正文并保存为固定站内 Markdown 快照（`<dataDir>/ReferenceContent/<id>.md`），调用后 `snapshot { status title finalUrl fetchedAt bytes hash error contentUrl }` 可用；需 `WORKSPACE_WRITE`；抓取失败保存 `failed` 状态与 `error`。
@@ -116,14 +125,16 @@ Working Plane is a Human + Agent collaborative workspace. You interact with it t
    - `CreateSubmission` when code/artifact work is done (hash, machine, note).
    - `SubmitTaskForReview({ id, expectedVersion })` (or `UpdateTask({ id, expectedVersion, status: "review" })`) to move `in_progress -> review` and wait for human review; this triggers the `doing->review` hook.
    - `CreateReview` when reviewing (rating 1–5, `detail` for long Markdown).
-5. **Complete** (after review passes):
+5. **Complete** (after review passes, **Human only**):
    - `GetTask` to obtain latest `version`.
-   - `UpdateTask({ id, expectedVersion, status: "completed" })` (optionally update notes/tags); a reviewed task moves `review -> completed` (`review->done`).
+   - Human completes the task via `UpdateTask({ id, expectedVersion, status: "completed" })`; a reviewed task moves `review -> completed` (`review->done`). Agent tokens attempting `completed` receive `FORBIDDEN_STATUS_TRANSITION`.
    - `ReleaseTask(id)` if the claim should not stay.
 6. **Errors**:
    - `UNAUTHENTICATED`: token invalid/revoked or missing — ask Human for a valid token.
    - `FORBIDDEN` + `requiredScope`: ask Human to create a token with the missing scope.
    - `任务版本冲突`: re-read task, merge changes, retry with latest `version`.
+   - `INVALID_STATUS_TRANSITION` / `FORBIDDEN_STATUS_TRANSITION`: illegal Agent transition or Agent attempting completion; check `extensions.allowedTargets` and follow `open → in_progress → review`; Human performs `completed`.
+   - `EVIDENCE_REQUIRED`: entering `review` requires a Memo or non-empty Submission created during the current attempt; check `extensions.missingEvidence`, write evidence, retry.
    - `任务不存在或无权访问`: private task not visible to this Agent; ask Human to add you to `visibleUserIds` or Team.
 
 ## 6. Safety

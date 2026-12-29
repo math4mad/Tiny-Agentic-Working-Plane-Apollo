@@ -3,10 +3,12 @@
  *
  * - delegate 与 Human 负责人（assigneeId）分离；支持选择工作区 Agent 或专家；
  * - 展示最近运行状态与时间线（复用 AgentRun 生命周期记录）；
- * - 已委派专家时可一键触发 runDelegatedAgent；外部 Agent 需通过 MCP / 委派 webhook 处理。
+ * - 已委派专家时可一键触发 runDelegatedAgent；外部 Agent 需通过 MCP / 委派 webhook 处理；
+ * - 会话时间线的每条运行可跳转到项目页 Runs 面板（`/projects/$projectId?tab=runs&run=<runId>`）。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Bot, Clock3, Play, RefreshCw, Sparkles } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
+import { Bot, Clock3, ExternalLink, Play, RefreshCw, Sparkles } from 'lucide-react'
 import { fetchTaskAgentSession, runDelegatedAgent, type TaskAgentSessionData } from '@/api/agentRuntime'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
@@ -32,6 +34,7 @@ export interface TaskAgentPanelProps {
 
 export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPanelProps) {
   const { tText } = useT()
+  const navigate = useNavigate()
   const [session, setSession] = useState<TaskAgentSessionData | null>(null)
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -82,6 +85,16 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
       }
     }
     if (delegate !== null) onUpdate({ delegate })
+  }
+
+  /** 跳转到项目页 Runs 页签；传入 runId 时聚焦到该运行（`?tab=runs&run=<runId>`）。 */
+  const openRuns = (runId?: string): void => {
+    if (task.projectId === null) return
+    void navigate({
+      to: '/projects/$projectId',
+      params: { projectId: task.projectId },
+      search: runId === undefined ? { tab: 'runs' } : { tab: 'runs', run: runId },
+    })
   }
 
   const run = async (): Promise<void> => {
@@ -136,6 +149,18 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
           >
             <RefreshCw className={cn('size-3', loading && 'animate-spin')} />
           </Button>
+          {task.projectId !== null && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="size-6 text-muted-foreground"
+              onClick={() => openRuns()}
+              aria-label={tText('在 Runs 中查看')}
+              title={tText('在 Runs 中查看')}
+            >
+              <ExternalLink className="size-3" />
+            </Button>
+          )}
         </div>
       </div>
 
@@ -219,28 +244,38 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
           </p>
           <ul className="flex flex-col gap-1">
             {session.runs.slice(0, 6).map((runItem) => (
-              <li
-                key={runItem.runId}
-                className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md px-1 py-0.5 text-[10.5px] text-muted-foreground"
-                title={runItem.errorSummary ?? runItem.runId}
-              >
-                <span
+              <li key={runItem.runId}>
+                <button
+                  type="button"
+                  disabled={task.projectId === null}
+                  onClick={() => openRuns(runItem.runId)}
                   className={cn(
-                    'size-1.5 shrink-0 rounded-full',
-                    runItem.lifecycleState === 'completed'
-                      ? 'bg-emerald-500'
-                      : runItem.lifecycleState === 'failed'
-                        ? 'bg-destructive'
-                        : runItem.lifecycleState === 'cancelled'
-                          ? 'bg-muted-foreground'
-                          : 'bg-sky-500',
+                    'flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md px-1 py-0.5 text-left text-[10.5px] text-muted-foreground',
+                    task.projectId !== null && 'hover:bg-accent/60',
                   )}
-                />
-                <span className="font-medium text-foreground/80">{runItem.role}</span>
-                <span>{runItem.lifecycleState}</span>
-                <span className="ml-auto tabular-nums">
-                  {new Date(runItem.startedAt).toLocaleString()}
-                </span>
+                  title={runItem.errorSummary ?? tText('在 Runs 中查看该运行')}
+                >
+                  <span
+                    className={cn(
+                      'size-1.5 shrink-0 rounded-full',
+                      runItem.lifecycleState === 'completed'
+                        ? 'bg-emerald-500'
+                        : runItem.lifecycleState === 'failed'
+                          ? 'bg-destructive'
+                          : runItem.lifecycleState === 'cancelled'
+                            ? 'bg-muted-foreground'
+                            : 'bg-sky-500',
+                    )}
+                  />
+                  <span className="font-medium text-foreground/80">{runItem.role}</span>
+                  <span>{runItem.lifecycleState}</span>
+                  <span className="ml-auto tabular-nums">
+                    {new Date(runItem.startedAt).toLocaleString()}
+                  </span>
+                  {task.projectId !== null && (
+                    <ExternalLink className="size-2.5 shrink-0 opacity-60" />
+                  )}
+                </button>
               </li>
             ))}
           </ul>

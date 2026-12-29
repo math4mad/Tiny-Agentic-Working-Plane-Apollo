@@ -162,6 +162,9 @@ describe('workingPlaneUri', () => {
   it('rejects invalid URI shapes, cross-workspace contexts and maps web deep paths', () => {
     expect(parseWorkingPlaneUri('https://example.com/task/1')).toBeNull()
     expect(parseWorkingPlaneUri('workingplane://workspace/ws')).not.toBeNull()
+    // 残缺 URI（例如任务 notes 中提到前缀 `workingplane://workspace/`）不能抛错，应返回 null。
+    expect(parseWorkingPlaneUri('workingplane://workspace')).toBeNull()
+    expect(parseWorkingPlaneUri('workingplane://workspace/')).toBeNull()
     expect(parseWorkingPlaneUri('workingplane://workspace/ws/unknown/1')).toBeNull()
     expect(parseWorkingPlaneUri('workingplane://workspace/ws/task/1?x=1')).toBeNull()
     expect(parseWorkingPlaneUri('workingplane://workspace/ws/task/1#frag')).toBeNull()

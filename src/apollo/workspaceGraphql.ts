@@ -4,6 +4,7 @@ const WORKSPACE_FIELDS = gql`
   fragment WorkspaceFields on WorkspaceInfo {
     workspaceId
     name
+    publicUrl
   }
 `
 

@@ -6,6 +6,10 @@ import { emptyTaskEngagement, type Task, type TaskEngagement } from '../../src/d
 import { isReviewConclusion } from '../../src/domain/task'
 import type { TaskDraft, TaskPatch } from '../../src/domain/task'
 import {
+  TaskWorkflowError,
+  type TaskTransitionActor,
+} from '../../src/domain/taskWorkflow'
+import {
   findUserByUsername,
   forceLogoutUser,
   listUsers,
@@ -23,6 +27,7 @@ import {
   revokeAgentToken,
 } from '../agents'
 import { appendAuditEvent, auditActorFromUser, listAuditEvents } from '../audit'
+import { resolvePublicUrl } from '../publicUrl'
 import type { GraphQLContext } from '../context'
 import {
   appendDoneForTaskSafe,
@@ -509,6 +514,26 @@ function auditActorForPrincipal(
 ): { id: string | null; name: string; kind: 'human' | 'agent' | 'system' } {
   if (context.user !== null) return auditActorFromUser(context.user)
   return { id: principal.id, name: context.actor.name || principal.id, kind: 'agent' }
+}
+
+/** 当前请求主体作为任务状态迁移操作者（校验与审计用）。 */
+function transitionActorFor(
+  context: GraphQLContext,
+  principal: { id: string; kind: 'human' | 'agent' },
+): TaskTransitionActor {
+  return {
+    id: principal.id,
+    kind: principal.kind,
+    name: context.actor.name || principal.id,
+  }
+}
+
+/** 状态机硬拒绝错误 → 带明确 code / 允许目标 / 缺失证据的 GraphQL 错误。 */
+function toTaskWorkflowGraphQLError(cause: TaskWorkflowError): GraphQLError {
+  const extensions: Record<string, unknown> = { code: cause.code }
+  if (cause.allowedTargets.length > 0) extensions.allowedTargets = cause.allowedTargets
+  if (cause.missingEvidence.length > 0) extensions.missingEvidence = cause.missingEvidence
+  return new GraphQLError(cause.message, { extensions })
 }
 
 interface UsageQueryContext {
@@ -1328,6 +1353,7 @@ export const resolvers = {
   },
   WorkspaceInfo: {
     uri: (info: { workspaceId: string }) => workspaceUri(info.workspaceId),
+    publicUrl: () => resolvePublicUrl(),
   },
   Area: {
     uri: (area: { id: string }, _args: unknown, context: GraphQLContext) =>
@@ -2669,10 +2695,10 @@ export const resolvers = {
         })
       }
       if (patch.delegate !== undefined) {
-        patch.delegate = await resolveTaskDelegateInput(
+        patch.delegate = (await resolveTaskDelegateInput(
           context,
           patch.delegate as unknown as { kind: string; id: string } | null,
-        ) as Task['delegate']
+        )) as Task['delegate']
       }
       if (patch.milestoneId !== undefined) {
         if (patch.milestoneId === null || patch.milestoneId.trim().length === 0) {
@@ -2692,10 +2718,17 @@ export const resolvers = {
       ) {
         patch.milestoneId = null
       }
-      const task = await updateTask(id, patch, {
-        expectedVersion: expectedVersion ?? undefined,
-        actor: context.actor,
-      })
+      let task: Task
+      try {
+        task = await updateTask(id, patch, {
+          expectedVersion: expectedVersion ?? undefined,
+          actor: transitionActorFor(context, principal),
+          reason: 'update',
+        })
+      } catch (cause) {
+        if (cause instanceof TaskWorkflowError) throw toTaskWorkflowGraphQLError(cause)
+        throw cause
+      }
       if (previous.status !== task.status) {
         await emitTaskStatusChange({
           task,
@@ -2787,7 +2820,13 @@ export const resolvers = {
     claimTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
       const previous = await requireVisibleTask(args.id, context)
-      const task = await claimTask(args.id, principal.id)
+      let task: Task
+      try {
+        task = await claimTask(args.id, principal.id, transitionActorFor(context, principal))
+      } catch (cause) {
+        if (cause instanceof TaskWorkflowError) throw toTaskWorkflowGraphQLError(cause)
+        throw cause
+      }
       if (previous.status !== task.status) {
         await emitTaskStatusChange({
           task,
@@ -4883,7 +4922,8 @@ export const resolvers = {
           }
           const task = await updateTask(id, patch, {
             expectedVersion: expected.get(id),
-            actor: context.actor,
+            actor: transitionActorFor(context, batchPrincipal),
+            reason: 'batch_update',
           })
           updated.push(task)
           await appendAuditEvent({

@@ -87,7 +87,7 @@ pnpm build           # dist/（前端）+ dist-server/index.mjs（服务端包�
 pnpm start           # 单端口 http://127.0.0.1:4000/ （可用 HOST/PORT 覆盖）
 ```
 
-- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DATA_DIR`、`WORKING_PLANE_DIST`、`REDIS_URL`
+- 环境变量：`PORT`、`HOST`、`WORKING_PLANE_ROOT`、`WORKING_PLANE_DATA_DIR`、`WORKING_PLANE_DIST`、`REDIS_URL`、`WORKING_PLANE_PUBLIC_URL`（服务对外访问地址，如 Tailscale Serve 的 `https://<host>.ts.net:8443`；用于在 Agent 提示词中生成远程 Agent 的 GraphQL / MCP 接入路径，未配置时远程地址显示占位提示）
 - 数据目录隔离：默认数据目录为 `<WORKING_PLANE_ROOT>/.agentworkingplane`；可设置 `WORKING_PLANE_DATA_DIR=/absolute/path`（或在 `~/.agentworking-plane/server.json` 写入 `{"dataDir":"/absolute/path"}`）将运行数据放到仓库外。切换后如需保留现有任务 / 附件 / Stage / Research 数据，可将原 `.agentworkingplane/` 内容复制到新的数据目录。
 - 健康检查：`GET /health`
 - 部署说明（Docker / Nginx / 多实例）：[`.agentworkingplane/Stage/deployment.md`](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/.agentworkingplane/Stage/deployment.md)
@@ -122,7 +122,7 @@ WORKING_PLANE_AGENT_TOKEN="wp_agent_..." \
 ```
 
 详见 [mcp/README.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/mcp/README.md) 与 Agent Skill 文件 [skills/working-plane/SKILL.md](https://github.com/math4mad/Tiny-Agentic-Working-Plane-Apollo/blob/main/skills/working-plane/SKILL.md)。
-Settings → Agent Connection 的「Agent 提示词」也可以直接复制带当前工作区信息的提示词给其他 Agent。
+Settings → Agent Connection 的「Agent 提示词」也可以直接复制带当前工作区信息的提示词给其他 Agent；配置 `WORKING_PLANE_PUBLIC_URL` 后，提示词会同时列出远程 Agent 的 GraphQL（`<public-url>/graphql`）与应用内 MCP（`<public-url>/agent-mcp`）路径。
 
 ## 文档索引
 

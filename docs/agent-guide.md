@@ -30,6 +30,8 @@
 
 ## 3. 两条连接通道
 
+> **远程 Agent**：`127.0.0.1` 只适用于与 Working Plane 服务同机的 Agent。远程 Agent 请改用服务对外地址（`WORKING_PLANE_PUBLIC_URL`，例如 Tailscale Serve 的 `https://<host>.ts.net:8443`）：GraphQL 为 `<对外地址>/graphql`，应用内 MCP 为 `<对外地址>/agent-mcp`（均用 `Authorization: Bearer wp_agent_...`）。Apollo MCP Server 默认仅监听服务器本机 `8001`，如需远程使用可由 Human 通过 `tailscale serve` 暴露后连接对应的 HTTPS `/mcp`，或直接用远程 GraphQL。远程 Agent 不能读写服务器本地 `.agentworkingplane/` 路径，Stage / Research 请用 `uploadAttachment` / `createResearch` 接口提交。
+
 ### 通道 A · Apollo MCP Server（推荐给外部 Agent）
 
 前提：已启动 GraphQL 服务（`pnpm dev:server` 或 `pnpm start`），并拿到 Agent Token。
@@ -72,10 +74,11 @@ WebSocket 订阅使用 `graphql-transport-ws`，连接头同样携带 `Authoriza
 4. **执行与写回**：
    - `CreateMemo` 写计划、调研、测试报告（Markdown 正文，支持附件上下文引用）。
    - `CreateSubmission` 记录代码/产物提交（`hash`、`machine`、`note`）。
-   - 完成后用 `SubmitTaskForReview({ id, expectedVersion })`（或 `UpdateTask` 设 `status: "review"`）交给人工 / reviewer 评审。
+   - 完成后用 `SubmitTaskForReview({ id, expectedVersion })`（或 `UpdateTask` 设 `status: "review"`）交给人工 / reviewer 评审；Agent 进入 `review` 前必须已有本次执行（认领 / 进入 `in_progress`）之后创建的 Memo 或非空 Submission，否则返回 `EVIDENCE_REQUIRED`。
    - 评审时用 `CreateReview` 写评论或详细评审（`rating` 1–5、`kind` 为 `short` / `detail`）。
 5. **并发控制**：写任务前先 `GetTask` 拿到最新 `version`，调用 `UpdateTask` 时传 `expectedVersion`；遇到版本冲突重新读取、合并、重试。
-6. **完成**：评审通过后用最新 `version` 执行 `UpdateTask({ id, expectedVersion, status: "completed" })`；若任务归属 Proposal，进度与分区会自动重算。
+6. **完成**：评审通过后由 **Human** 用最新 `version` 执行 `UpdateTask({ id, expectedVersion, status: "completed" })`（Agent Token 调用会被 `FORBIDDEN_STATUS_TRANSITION` 拒绝）；若任务归属 Proposal，进度与分区会自动重算。
+7. **状态机硬约束**：Agent 只能按 `open → in_progress → review → completed` 连续推进（允许 `review → in_progress` 返工、`in_progress → open` 放弃），不能跳步；非法转换返回 `INVALID_STATUS_TRANSITION` / `FORBIDDEN_STATUS_TRANSITION`，缺少证据返回 `EVIDENCE_REQUIRED`，`extensions.allowedTargets` / `extensions.missingEvidence` 给出允许目标与缺失项。Human 可越过标准路径（审计标记 `override`）。
 
 ## 5. 常见错误与处理
 
@@ -84,6 +87,8 @@ WebSocket 订阅使用 `graphql-transport-ws`，连接头同样携带 `Authoriza
 | `UNAUTHENTICATED` | Token 缺失、无效或已吊销 | 请 Human 重新生成或提供有效 Token |
 | `FORBIDDEN` + `requiredScope` | Token 缺少所需 Scope | 请 Human 创建包含该 Scope 的 Token（或更换 Token） |
 | `任务版本冲突` | `expectedVersion` 与当前版本不一致 | `GetTask` 重新读取最新 `version`，合并修改后重试 |
+| `INVALID_STATUS_TRANSITION` / `FORBIDDEN_STATUS_TRANSITION` | Agent 跳步或尝试自行完成；`extensions.allowedTargets` 列出允许目标 | 按状态机连续推进：`open → in_progress → review`；完成后由 Human 验收 `completed` |
+| `EVIDENCE_REQUIRED` | 进入 `review` 前缺少本次执行产生的 Memo / 非空 Submission；`extensions.missingEvidence` 列出缺失项 | 先用 `CreateMemo` 或 `CreateSubmission` 写入本次执行的证据，再 `SubmitTaskForReview` |
 | `任务不存在或无权访问` | 任务不存在，或为 `private` 且当前 Agent 不是参与者 | 请 Human 将 Agent 加入 `visibleUserIds` / Team，或改用工作区可见任务 |
 | 工具不存在 | 操作的 `.graphql` 文件未加入 `mcp/operations/`，或 MCP Server 未重启 / 未热加载 | 检查 `mcp/README.md` 与操作文件，重启 Apollo MCP Server |
 
