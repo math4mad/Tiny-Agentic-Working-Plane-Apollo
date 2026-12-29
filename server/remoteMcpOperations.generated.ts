@@ -980,8 +980,20 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation UpdateWebhookEndpoint($input: UpdateWebhookEndpointInput!) {\n  updateWebhookEndpoint(input: $input) {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n  }\n}"
   },
   {
+    "name": "UpdateWorkloadCapacity",
+    "source": "mutation UpdateWorkloadCapacity($input: UpdateWorkloadCapacityInput!) {\n  updateWorkloadCapacity(input: $input) {\n    defaultWeeklyHours\n    memberWeeklyHours\n    updatedAt\n  }\n}"
+  },
+  {
     "name": "UpdateWorklog",
     "source": "mutation UpdateWorklog($input: UpdateWorklogInput!) {\n  updateWorklog(input: $input) {\n    id\n    workspaceId\n    taskId\n    userId\n    startedAt\n    endedAt\n    durationMinutes\n    note\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "Workload",
+    "source": "query Workload($from: String, $to: String, $projectId: ID) {\n  workload(from: $from, to: $to, projectId: $projectId) {\n    generatedAt\n    from\n    to\n    totalTrackedMinutes\n    rows {\n      assigneeId\n      assigneeName\n      taskCount\n      openTaskCount\n      overdueCount\n      dueThisWeek\n      trackedMinutes\n      estimateMinutes\n      loadMinutes\n      capacityMinutes\n      utilizationPercent\n      tone\n      tasks {\n        taskId\n        title\n        status\n        priority\n        dueDate\n        projectId\n        estimate\n        trackedMinutes\n      }\n    }\n  }\n}"
+  },
+  {
+    "name": "WorkloadCapacity",
+    "source": "query WorkloadCapacity {\n  workloadCapacity {\n    defaultWeeklyHours\n    memberWeeklyHours\n    updatedAt\n  }\n}"
   },
   {
     "name": "WorklogReport",

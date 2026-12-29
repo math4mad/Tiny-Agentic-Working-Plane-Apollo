@@ -1,0 +1,7 @@
+query WorkloadCapacity {
+  workloadCapacity {
+    defaultWeeklyHours
+    memberWeeklyHours
+    updatedAt
+  }
+}

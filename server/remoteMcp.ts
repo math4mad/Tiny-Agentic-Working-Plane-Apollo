@@ -110,6 +110,7 @@ const TASK_READ_TOOLS = new Set([
   'TaskRelations',
   'RagStatus',
   'RagSearch',
+  'Workload',
 ])
 const ACTIVITY_READ_TOOLS = new Set([
   'GetActivity',
@@ -183,6 +184,7 @@ const WORKSPACE_READ_TOOLS = new Set([
   'ListRollbackRecords',
   'GetMergeDiff',
   'CompareBranchProjectConfig',
+  'WorkloadCapacity',
 ])
 const TASK_WRITE_TOOLS = new Set([
   'CreateTask',
@@ -235,6 +237,7 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'UpdateProjectOverview',
   'UpdateProjectEstimateSystem',
   'ImportProjectConfig',
+  'UpdateWorkloadCapacity',
   'CreateSkill',
   'UpdateSkill',
   'SetSkillEnabled',

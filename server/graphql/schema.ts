@@ -2863,6 +2863,60 @@ export const typeDefs = /* GraphQL */ `
     expectedVersion: Int
   }
 
+  # —— Asana 吸纳 P0-3：Workload / Capacity 轻量视图 ——
+
+  enum WorkloadTone {
+    ok
+    near
+    over
+  }
+
+  type WorkloadTaskItem {
+    taskId: ID!
+    title: String!
+    status: TaskStatus!
+    priority: TaskPriority!
+    dueDate: String
+    projectId: ID
+    estimate: String
+    trackedMinutes: Int!
+  }
+
+  type WorkloadRow {
+    assigneeId: String!
+    assigneeName: String!
+    taskCount: Int!
+    openTaskCount: Int!
+    overdueCount: Int!
+    dueThisWeek: Int!
+    trackedMinutes: Int!
+    estimateMinutes: Int!
+    loadMinutes: Int!
+    capacityMinutes: Int!
+    utilizationPercent: Int!
+    tone: WorkloadTone!
+    tasks: [WorkloadTaskItem!]!
+  }
+
+  type WorkloadReport {
+    generatedAt: String!
+    from: String
+    to: String
+    totalTrackedMinutes: Int!
+    rows: [WorkloadRow!]!
+  }
+
+  type WorkloadCapacity {
+    defaultWeeklyHours: Float!
+    memberWeeklyHours: JSON!
+    updatedAt: String!
+  }
+
+  input UpdateWorkloadCapacityInput {
+    defaultWeeklyHours: Float
+    memberWeeklyHours: JSON
+  }
+
   # —— Inbox 通知中心 ——
 
   enum NotificationKind {
@@ -4175,6 +4229,10 @@ export const typeDefs = /* GraphQL */ `
     projectCustomField(id: ID!): ProjectCustomField
     """项目的健康更新列表（新 → 旧）。"""
     projectUpdates(projectId: ID!): [ProjectUpdate!]!
+    """Workload / Capacity 只读报告（按成员聚合；严格遵守任务可见性与项目角色）。"""
+    workload(from: String, to: String, projectId: ID): WorkloadReport!
+    """工作区 Workload 容量配置（默认周工时 + 成员覆盖）。"""
+    workloadCapacity: WorkloadCapacity!
     """任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表；遵守任务可见性）。"""
     taskAgentSession(taskId: ID!): TaskAgentSession!
     """当前登录用户的 Inbox 通知（按优先级与时间倒序；snooze 未到期默认隐藏）。"""
@@ -4480,6 +4538,8 @@ export const typeDefs = /* GraphQL */ `
     updateProjectUpdate(input: UpdateProjectUpdateInput!): ProjectUpdate!
     """删除项目健康更新（需 WORKSPACE_WRITE）。"""
     deleteProjectUpdate(id: ID!): Boolean!
+    """更新工作区 Workload 容量配置（默认周工时 + 成员覆盖；写审计 workload.capacity_updated）。"""
+    updateWorkloadCapacity(input: UpdateWorkloadCapacityInput!): WorkloadCapacity!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

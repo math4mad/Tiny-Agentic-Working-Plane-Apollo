@@ -1,0 +1,7 @@
+mutation UpdateWorkloadCapacity($input: UpdateWorkloadCapacityInput!) {
+  updateWorkloadCapacity(input: $input) {
+    defaultWeeklyHours
+    memberWeeklyHours
+    updatedAt
+  }
+}

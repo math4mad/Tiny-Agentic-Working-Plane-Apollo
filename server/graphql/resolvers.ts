@@ -482,6 +482,11 @@ import {
   type ProjectWorkflowSettingsPatch,
 } from '../../src/domain/workflowSettings'
 import { getTaskInsights } from '../insights'
+import {
+  getWorkloadCapacity,
+  getWorkloadReport,
+  updateWorkloadCapacity,
+} from '../workload'
 import { listReviewQueue } from '../reviewQueue'
 import { searchWorkspace } from '../search'
 import {
@@ -3352,6 +3357,26 @@ export const resolvers = {
     ) => {
       requirePrincipal(context, 'TASKS_READ')
       return getTaskInsights(context, (args.filter ?? {}) as never)
+    },
+    workload: async (
+      _parent: unknown,
+      args: { from?: string | null; to?: string | null; projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
+      if (args.projectId !== undefined && args.projectId !== null && args.projectId.length > 0) {
+        await requireVisibleProject(args.projectId, context)
+      }
+      return getWorkloadReport(context, {
+        from: args.from ?? null,
+        to: args.to ?? null,
+        projectId: args.projectId ?? null,
+      })
+    },
+    workloadCapacity: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      return getWorkloadCapacity()
     },
     reviewQueue: async (
       _parent: unknown,
@@ -7276,6 +7301,32 @@ export const resolvers = {
           workspaceId: context.workspaceId,
         })
         return true
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    updateWorkloadCapacity: async (
+      _parent: unknown,
+      args: {
+        input: {
+          defaultWeeklyHours?: number | null
+          memberWeeklyHours?: Record<string, number> | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const capacity = await updateWorkloadCapacity(args.input)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'workload.capacity_updated',
+          targetType: 'workload_capacity',
+          targetId: context.workspaceId,
+          workspaceId: context.workspaceId,
+          detail: `defaultWeeklyHours=${capacity.defaultWeeklyHours}; members=${Object.keys(capacity.memberWeeklyHours).length}`,
+        })
+        return capacity
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }

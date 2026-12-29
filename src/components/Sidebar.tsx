@@ -10,6 +10,7 @@ import {
   Clock3,
   Folder,
   FolderPlus,
+  Gauge,
   Inbox,
   Layers,
   PanelLeftClose,
@@ -208,7 +209,7 @@ function TagLink({
 
 /** 左侧导航栏：智能视图 + Area/项目 + 底部 Agent 与外观。 */
 export function Sidebar() {
-  const { t } = useT()
+  const { t, tText } = useT()
   const tasks = useAppSelector(selectAllTasks)
   const areas = useAppSelector(selectAreas)
   const projects = useAppSelector(selectProjects)
@@ -325,6 +326,20 @@ export function Sidebar() {
         </nav>
 
         <SavedViewsNav collapsed={collapsed} />
+
+        <Link
+          to="/workload"
+          title={collapsed ? tText('工作负荷') : undefined}
+          aria-label={collapsed ? tText('工作负荷') : undefined}
+          className={cn(
+            'relative flex items-center rounded-[7px] text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
+            collapsed ? 'mt-1 h-9 w-full justify-center px-0' : 'mt-1 h-8 gap-2.5 px-2.5 text-[13.5px]',
+            pathname === '/workload' && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+          )}
+        >
+          <Gauge className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
+          {!collapsed && <span className="truncate">{tText('工作负荷')}</span>}
+        </Link>
 
         <div
           className={cn(

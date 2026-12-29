@@ -1,0 +1,32 @@
+query Workload($from: String, $to: String, $projectId: ID) {
+  workload(from: $from, to: $to, projectId: $projectId) {
+    generatedAt
+    from
+    to
+    totalTrackedMinutes
+    rows {
+      assigneeId
+      assigneeName
+      taskCount
+      openTaskCount
+      overdueCount
+      dueThisWeek
+      trackedMinutes
+      estimateMinutes
+      loadMinutes
+      capacityMinutes
+      utilizationPercent
+      tone
+      tasks {
+        taskId
+        title
+        status
+        priority
+        dueDate
+        projectId
+        estimate
+        trackedMinutes
+      }
+    }
+  }
+}

@@ -15,3 +15,11 @@
 - **静默时段**：`NotificationPreference` 新增 `quietHoursStart / quietHoursEnd`（HH:mm，本地时间，支持跨午夜；必须成对设置），`updateNotificationPreferences` 校验并持久化；静默时段内新通知写入 `snoozedUntil = 静默结束时间` 暂缓展示，同时 `enqueueNotificationEmail` 跳过邮件（`tests/server/asanaInbox.test.ts` 覆盖领域函数与 GraphQL）。
 - **行内回复与跟进任务**：`replyToNotification(id, body, parentCommentId?)` 复用任务评论链路（`requireTaskCapability(comment_task)`、@提及解析、Inbox 通知、审计 `inbox.notification_replied`、订阅与 webhook）；`createFollowUpTaskFromNotification(id, title?, notes?)` 在通知所属项目创建跟进任务（可见来源任务时挂为子卡，写审计 `inbox.follow_up_created` 并发布任务事件）。
 - **前端 NotificationsPage**：新增「收藏 / 已归档」Tab、收藏/归档/恢复、全部归档、行内更新跟进任务标题、行内回复评论、静默时段设置面板；所有写操作只作用于当前用户自己的通知。
+
+## P0-3 Workload / Capacity 轻量视图
+
+- **只读聚合**：`src/domain/workload.ts` 提供容量配置归一化 / 补丁校验、`parseEstimateMinutes`（`2h` / `1.5h` / `1h30m` / `90m`）、`workloadTone`（ok / near / over，80% / 100% 阈值）与 `buildWorkloadReport`（按成员聚合活跃任务、逾期、本周到期、估算分钟与 trackedMinutes，排除 completed；未分配单列）。
+- **权限与存储**：`server/workload.ts` 在聚合前逐个任务调用 `canViewTask`（private / 项目角色 / Agent Token `allowedProjectIds`），工时按日期范围过滤；容量保存在 `<dataDir>/workload-capacity.json`（默认周工时 + 成员覆盖），更新写审计 `workload.capacity_updated`。
+- **GraphQL / MCP**：Query `workload(from, to, projectId)`、`workloadCapacity`；Mutation `updateWorkloadCapacity`（需 `WORKSPACE_WRITE`；Agent 只读 Token 拒绝）。MCP 操作 `Workload`、`WorkloadCapacity`、`UpdateWorkloadCapacity`。
+- **前端**：Sidebar「工作负荷」→ `/workload` 页面（`src/routes/WorkloadPage.tsx`），支持日期范围 / 项目筛选、容量设置、红黄绿超载进度条、按成员展开任务并快速改派 / 改期（复用 `updateTask`）。
+- **测试**：`tests/server/asanaWorkload.test.ts` 3 项通过（领域函数、报告聚合、private 可见性 / Agent 范围 / 容量 mutation 与审计）；`pnpm typecheck` 通过。
