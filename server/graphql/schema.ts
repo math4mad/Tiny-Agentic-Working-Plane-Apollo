@@ -137,6 +137,8 @@ export const typeDefs = /* GraphQL */ `
     parentId: ID
     """所属里程碑 id（同项目）；无里程碑为 null。"""
     milestoneId: ID
+    """所属周期（Cycle）id（同项目，最多一个）；未加入周期为 null。"""
+    cycleId: ID
     """被委派的 Agent / 专家（与 Human 负责人 assigneeId 分离）；未委派为 null。"""
     delegate: TaskDelegate
     """独立验收/审查状态：待验收 / 通过 / 需修改（与任务 status 分离）。"""
@@ -298,6 +300,8 @@ export const typeDefs = /* GraphQL */ `
     parentId: ID
     """所属里程碑 id（可选）。"""
     milestoneId: ID
+    """所属周期（Cycle）id（可选；同项目、最多一个）。"""
+    cycleId: ID
     """被委派的 Agent / 专家（可选；与 Human 负责人分离）。"""
     delegate: TaskDelegateInput
     dueDate: String
@@ -327,6 +331,8 @@ export const typeDefs = /* GraphQL */ `
     parentId: ID
     """所属里程碑 id；传 null 可解除关联。"""
     milestoneId: ID
+    """所属周期（Cycle）id；传 null 可解除周期归属。"""
+    cycleId: ID
     """被委派的 Agent / 专家；传 null 可取消委派。"""
     delegate: TaskDelegateInput
     dueDate: String
@@ -2034,6 +2040,61 @@ export const typeDefs = /* GraphQL */ `
     expectedVersion: Int
   }
 
+  # —— Plane P1-1a：项目周期（Cycle，时间盒） ——
+
+  enum CycleStatus {
+    draft
+    active
+    completed
+  }
+
+  """周期进度（由任务实时派生，不存冗余计数）。"""
+  type CycleProgress {
+    total: Int!
+    todo: Int!
+    inProgress: Int!
+    review: Int!
+    done: Int!
+    percent: Int!
+  }
+
+  """项目级时间盒（Cycle）；一个任务最多属于一个 Cycle 且必须同项目。"""
+  type Cycle {
+    id: ID!
+    projectId: ID!
+    title: String!
+    description: String!
+    startDate: String
+    endDate: String
+    status: CycleStatus!
+    leadId: ID
+    version: Int!
+    createdAt: String!
+    updatedAt: String!
+    progress: CycleProgress!
+  }
+
+  input CreateCycleInput {
+    projectId: ID!
+    title: String!
+    description: String
+    startDate: String
+    endDate: String
+    leadId: ID
+    status: CycleStatus
+  }
+
+  input UpdateCycleInput {
+    id: ID!
+    title: String
+    description: String
+    startDate: String
+    endDate: String
+    leadId: ID
+    status: CycleStatus
+    expectedVersion: Int
+  }
+
   type ProjectUpdate {
     id: ID!
     projectId: ID!
@@ -3005,6 +3066,10 @@ export const typeDefs = /* GraphQL */ `
     savedView(id: ID!): SavedView
     """项目的里程碑列表（含实时进度；按 order 升序）。"""
     projectMilestones(projectId: ID!): [Milestone!]!
+    """项目周期（Cycle）列表（含实时进度；遵守项目可见性）。"""
+    projectCycles(projectId: ID!): [Cycle!]!
+    """按 id 读取周期（含实时进度；遵守项目可见性）。"""
+    cycle(id: ID!): Cycle
     """项目的健康更新列表（新 → 旧）。"""
     projectUpdates(projectId: ID!): [ProjectUpdate!]!
     """任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表；遵守任务可见性）。"""
@@ -3216,6 +3281,14 @@ export const typeDefs = /* GraphQL */ `
     updateMilestone(input: UpdateMilestoneInput!): Milestone!
     """删除项目里程碑并解除任务关联（需 WORKSPACE_WRITE）。"""
     deleteMilestone(id: ID!): Boolean!
+    """新建项目周期（Cycle；需 WORKSPACE_WRITE）。"""
+    createCycle(input: CreateCycleInput!): Cycle!
+    """更新项目周期（支持 expectedVersion 乐观锁；需 WORKSPACE_WRITE）。"""
+    updateCycle(input: UpdateCycleInput!): Cycle!
+    """删除项目周期并解除任务 cycleId 关联（需 WORKSPACE_WRITE）。"""
+    deleteCycle(id: ID!): Boolean!
+    """完成项目周期（可选 migrateToCycleId 将未完成任务迁移到同项目另一个未完成周期；需 WORKSPACE_WRITE）。"""
+    completeCycle(id: ID!, migrateToCycleId: ID, expectedVersion: Int): Cycle!
     """新建项目健康更新（health + Markdown 正文；需 WORKSPACE_WRITE）。"""
     createProjectUpdate(input: CreateProjectUpdateInput!): ProjectUpdate!
     """更新项目健康更新（支持 expectedVersion；需 WORKSPACE_WRITE）。"""

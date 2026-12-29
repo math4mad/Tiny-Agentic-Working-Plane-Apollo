@@ -202,6 +202,18 @@ import {
 } from '../milestones'
 import { milestoneProgress, type Milestone } from '../../src/domain/milestone'
 import {
+  assertCycleForTask,
+  completeCycle,
+  createCycle,
+  cycleProgress,
+  deleteCycle,
+  getCycle,
+  listCycleTasks,
+  listCycles,
+  updateCycle,
+} from '../cycles'
+import type { Cycle } from '../../src/domain/cycle'
+import {
   proposalUri,
   type Proposal,
   type ProposalPatch,
@@ -1505,6 +1517,12 @@ export const resolvers = {
       return milestoneProgress(tasks)
     },
   },
+  Cycle: {
+    progress: async (cycle: Cycle, _args: unknown, context: GraphQLContext) => {
+      const tasks = (await listCycleTasks(cycle.id)).filter((task) => canViewTask(task, context))
+      return cycleProgress(tasks)
+    },
+  },
   ResearchReport: {
     // 旧 Research 报告 / Research 附件共用同一稳定 URI 形式。
     uri: (report: { id: string }, _args: unknown, context: GraphQLContext) =>
@@ -1833,6 +1851,22 @@ export const resolvers = {
       requirePrincipal(context, 'WORKSPACE_READ')
       await requireVisibleProject(args.projectId, context)
       return listMilestones(args.projectId)
+    },
+    projectCycles: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      return listCycles(args.projectId)
+    },
+    cycle: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const cycle = await getCycle(args.id)
+      if (cycle === null) return null
+      await requireVisibleProject(cycle.projectId, context)
+      return cycle
     },
     projectUpdates: async (
       _parent: unknown,
@@ -2759,6 +2793,13 @@ export const resolvers = {
           throw toGraphQLError(cause, 'BAD_USER_INPUT')
         }
       }
+      if (typeof args.input.cycleId === 'string' && args.input.cycleId.trim().length > 0) {
+        try {
+          await assertCycleForTask(args.input.cycleId.trim(), args.input.projectId ?? null)
+        } catch (cause) {
+          throw toGraphQLError(cause, 'BAD_USER_INPUT')
+        }
+      }
       const { delegate: rawDelegate, ...draftInput } = args.input
       const delegate = await resolveTaskDelegateInput(context, rawDelegate)
       let matchedRuleIds: string[] = []
@@ -2871,6 +2912,24 @@ export const resolvers = {
         nextProjectId !== previous.projectId
       ) {
         patch.milestoneId = null
+      }
+      if (patch.cycleId !== undefined) {
+        if (patch.cycleId === null || patch.cycleId.trim().length === 0) {
+          patch.cycleId = null
+        } else {
+          patch.cycleId = patch.cycleId.trim()
+          try {
+            await assertCycleForTask(patch.cycleId, nextProjectId)
+          } catch (cause) {
+            throw toGraphQLError(cause, 'BAD_USER_INPUT')
+          }
+        }
+      } else if (
+        patch.projectId !== undefined &&
+        previous.cycleId !== null &&
+        nextProjectId !== previous.projectId
+      ) {
+        patch.cycleId = null
       }
       let task: Task
       try {
@@ -4415,6 +4474,128 @@ export const resolvers = {
           workspaceId: context.workspaceId,
         })
         return true
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    // —— Plane P1-1a：项目周期（Cycle） ——
+    createCycle: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          title: string
+          description?: string | null
+          startDate?: string | null
+          endDate?: string | null
+          leadId?: string | null
+          status?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        await requireVisibleProject(args.input.projectId, context)
+        const cycle = await createCycle(args.input)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'cycle.created',
+          targetType: 'cycle',
+          targetId: cycle.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${cycle.projectId}; title=${cycle.title}; status=${cycle.status}`,
+        })
+        return cycle
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    updateCycle: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          title?: string | null
+          description?: string | null
+          startDate?: string | null
+          endDate?: string | null
+          leadId?: string | null
+          status?: string | null
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      try {
+        const existing = await getCycle(id)
+        if (existing === null) throw new Error('周期不存在或已被删除')
+        await requireVisibleProject(existing.projectId, context)
+        const cycle = await updateCycle(id, patch, {
+          expectedVersion: expectedVersion ?? undefined,
+        })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'cycle.updated',
+          targetType: 'cycle',
+          targetId: cycle.id,
+          workspaceId: context.workspaceId,
+          detail: `version=${cycle.version}; status=${cycle.status}`,
+        })
+        return cycle
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    deleteCycle: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const existing = await getCycle(args.id)
+        if (existing === null) throw new Error('周期不存在或已被删除')
+        await requireVisibleProject(existing.projectId, context)
+        await deleteCycle(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'cycle.deleted',
+          targetType: 'cycle',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${existing.projectId}`,
+        })
+        return true
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    completeCycle: async (
+      _parent: unknown,
+      args: { id: string; migrateToCycleId?: string | null; expectedVersion?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const existing = await getCycle(args.id)
+        if (existing === null) throw new Error('周期不存在或已被删除')
+        await requireVisibleProject(existing.projectId, context)
+        const cycle = await completeCycle(args.id, {
+          migrateToCycleId: args.migrateToCycleId ?? null,
+          expectedVersion: args.expectedVersion ?? undefined,
+        })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'cycle.completed',
+          targetType: 'cycle',
+          targetId: cycle.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${cycle.projectId}; migratedTo=${args.migrateToCycleId ?? '-'}`,
+        })
+        return cycle
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }

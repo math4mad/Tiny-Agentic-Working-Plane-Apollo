@@ -1,0 +1,15 @@
+mutation UpdateCycle($input: UpdateCycleInput!) {
+  updateCycle(input: $input) {
+    id
+    projectId
+    title
+    description
+    startDate
+    endDate
+    status
+    leadId
+    version
+    createdAt
+    updatedAt
+  }
+}

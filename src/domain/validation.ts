@@ -43,6 +43,7 @@ export interface NormalizedTaskDraft {
   proposalId: string | null
   parentId: string | null
   milestoneId: string | null
+  cycleId: string | null
   delegate: TaskDelegate | null
   dueDate: IsoDate | null
   tags: string[]
@@ -93,6 +94,10 @@ export function validateTaskDraft(
   const milestoneId =
     typeof draft.milestoneId === 'string' && draft.milestoneId.trim().length > 0
       ? draft.milestoneId.trim()
+      : null
+  const cycleId =
+    typeof draft.cycleId === 'string' && draft.cycleId.trim().length > 0
+      ? draft.cycleId.trim()
       : null
   const delegate =
     draft.delegate !== undefined && draft.delegate !== null
@@ -155,6 +160,7 @@ export function validateTaskDraft(
     proposalId,
     parentId,
     milestoneId,
+    cycleId,
     delegate,
     dueDate: bucket === 'pending' ? null : dueDate,
     tags,

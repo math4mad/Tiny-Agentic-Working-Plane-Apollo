@@ -158,6 +158,8 @@ export interface Task {
   parentId: TaskId | null
   /** 所属里程碑 id（同项目）；无里程碑为 null。 */
   milestoneId: string | null
+  /** 所属周期（Cycle）id（同项目，最多一个）；不属于任何周期为 null。 */
+  cycleId: string | null
   /** 被委派的 Agent / 专家；与 Human 负责人 assigneeId 分离。 */
   delegate: TaskDelegate | null
   /** 独立验收/审查状态（与任务生命周期 status 分离）。 */
@@ -225,6 +227,8 @@ export interface TaskDraft {
   parentId?: TaskId | null
   /** 所属里程碑 id（可选）。 */
   milestoneId?: string | null
+  /** 所属周期（Cycle）id（可选；同项目、最多一个）。 */
+  cycleId?: string | null
   /** 被委派的 Agent / 专家（可选）。 */
   delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
@@ -256,6 +260,8 @@ export interface TaskPatch {
   parentId?: TaskId | null
   /** 变更里程碑；传 null 可解除关联。 */
   milestoneId?: string | null
+  /** 变更所属周期；传 null 可解除关联。 */
+  cycleId?: string | null
   /** 变更委派；传 null 可取消委派。 */
   delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
@@ -320,6 +326,8 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
       typeof draft.milestoneId === 'string' && draft.milestoneId.length > 0
         ? draft.milestoneId
         : null,
+    cycleId:
+      typeof draft.cycleId === 'string' && draft.cycleId.length > 0 ? draft.cycleId : null,
     delegate: normalizeTaskDelegate(draft.delegate),
     reviewStatus: 'pending',
     reviewedBy: null,
@@ -395,6 +403,10 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
       typeof patch.milestoneId === 'string' && patch.milestoneId.length > 0
         ? patch.milestoneId
         : null
+  }
+  if (patch.cycleId !== undefined) {
+    next.cycleId =
+      typeof patch.cycleId === 'string' && patch.cycleId.length > 0 ? patch.cycleId : null
   }
   if (patch.delegate !== undefined) {
     next.delegate = normalizeTaskDelegate(patch.delegate)
@@ -530,6 +542,8 @@ export function normalizeTask(task: Task): Task {
       typeof task.milestoneId === 'string' && task.milestoneId.length > 0
         ? task.milestoneId
         : null,
+    cycleId:
+      typeof task.cycleId === 'string' && task.cycleId.length > 0 ? task.cycleId : null,
     delegate: normalizeTaskDelegate(task.delegate),
     reviewStatus: isReviewStatus(task.reviewStatus) ? task.reviewStatus : 'pending',
     reviewedBy: normalizeReviewActor(task.reviewedBy),

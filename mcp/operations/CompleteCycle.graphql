@@ -1,0 +1,10 @@
+mutation CompleteCycle($id: ID!, $migrateToCycleId: ID, $expectedVersion: Int) {
+  completeCycle(id: $id, migrateToCycleId: $migrateToCycleId, expectedVersion: $expectedVersion) {
+    id
+    projectId
+    title
+    status
+    version
+    updatedAt
+  }
+}

@@ -1,0 +1,3 @@
+mutation DeleteCycle($id: ID!) {
+  deleteCycle(id: $id)
+}

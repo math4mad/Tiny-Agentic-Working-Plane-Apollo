@@ -9,6 +9,7 @@ mutation CreateTask($input: CreateTaskInput!) {
     projectId
     proposalId
     parentId
+    cycleId
     dueDate
     tags
     pinned

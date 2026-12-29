@@ -1,0 +1,23 @@
+query ProjectCycles($projectId: ID!) {
+  projectCycles(projectId: $projectId) {
+    id
+    projectId
+    title
+    description
+    startDate
+    endDate
+    status
+    leadId
+    version
+    createdAt
+    updatedAt
+    progress {
+      total
+      todo
+      inProgress
+      review
+      done
+      percent
+    }
+  }
+}
