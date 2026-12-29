@@ -87,6 +87,7 @@ const ACTIVITY_READ_TOOLS = new Set([
   'ReadMemoBody',
   'ReadReviewBody',
   'GetTaskAcceptances',
+  'ListTaskComments',
 ])
 const WORKSPACE_READ_TOOLS = new Set([
   'ListWorkspaceOrg',
@@ -140,6 +141,9 @@ const ACTIVITY_WRITE_TOOLS = new Set([
   'CreateSubmission',
   'CreateReview',
   'DeleteActivity',
+  'CreateTaskComment',
+  'UpdateTaskComment',
+  'DeleteTaskComment',
 ])
 const BOTH_RUN_SCOPES_TOOLS = new Set([
   'RunDelegatedAgent',

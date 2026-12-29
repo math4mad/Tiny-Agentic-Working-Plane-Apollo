@@ -187,6 +187,8 @@ export const typeDefs = /* GraphQL */ `
     relations: [TaskRelation!]!
     """任务卡互动计数（只读派生；不改变任务 version；UI 仅显示 humanClicks）。"""
     engagement: TaskEngagement!
+    """未删除的任务评论数量（只读派生；不改变 Task.version）。"""
+    commentCount: Int!
     """稳定 URI：workingplane://workspace/<workspaceId>/task/<taskId>。"""
     uri: String!
   }
@@ -423,6 +425,46 @@ export const typeDefs = /* GraphQL */ `
     submissions: [Submission!]!
     reviews: [Review!]!
     acceptances: [TaskAcceptance!]!
+  }
+
+  """任务级评论（与 Memo / Submission / Review / Acceptance 证据类型并存）。"""
+  type TaskComment {
+    id: ID!
+    taskId: ID!
+    """父评论 id（仅一层回复：回复根评论时为根评论 id；顶层评论为 null）。"""
+    parentCommentId: ID
+    authorId: ID!
+    authorKind: ActorKind!
+    authorName: String!
+    """Markdown 正文；软删除后为空字符串。"""
+    body: String!
+    """结构化提及标识列表（用户名 / Agent id；@ 解析与通知在 P0-1b 接入）。"""
+    mentions: [String!]!
+    version: Int!
+    createdAt: String!
+    updatedAt: String!
+    deletedAt: String
+  }
+
+  """任务评论分页结果（时间正序；仅包含未删除评论）。"""
+  type TaskCommentPage {
+    comments: [TaskComment!]!
+    totalCount: Int!
+    nextCursor: String
+  }
+
+  input CreateTaskCommentInput {
+    taskId: ID!
+    parentCommentId: ID
+    body: String!
+    mentions: [String!]
+  }
+
+  input UpdateTaskCommentInput {
+    id: ID!
+    body: String!
+    mentions: [String!]
+    expectedVersion: Int
   }
 
   enum ActivityKind {
@@ -2726,6 +2768,8 @@ export const typeDefs = /* GraphQL */ `
     task(id: ID!): Task
     """读取某个任务的全部协作记录。"""
     activity(taskId: ID!): TaskActivity!
+    """分页读取某任务的任务级评论（时间正序，仅未删除；需 ACTIVITY_READ + 任务可见）。"""
+    taskComments(taskId: ID!, limit: Int, cursor: String): TaskCommentPage!
     """读取某个任务的审查/验收记录（独立于普通评论；需 ACTIVITY_READ + 任务可见）。"""
     taskAcceptances(taskId: ID!): [TaskAcceptance!]!
     """读取备忘录正文。"""
@@ -2917,6 +2961,12 @@ export const typeDefs = /* GraphQL */ `
     createReview(input: ReviewCreateInput!): Review!
     """提交任务验收/审查记录（通过/驳回 + 意见 + 证据 + commit）；更新任务验收字段并写入时间轴。"""
     submitTaskAcceptance(input: SubmitTaskAcceptanceInput!): Task!
+    """新建任务级评论（需 ACTIVITY_WRITE + 任务可见；支持一层回复）。"""
+    createTaskComment(input: CreateTaskCommentInput!): TaskComment!
+    """更新任务评论（仅作者或工作区管理员；支持 expectedVersion 乐观锁）。"""
+    updateTaskComment(input: UpdateTaskCommentInput!): TaskComment!
+    """软删除任务评论（仅作者或工作区管理员；清空正文并保留审计元数据）。"""
+    deleteTaskComment(id: ID!, expectedVersion: Int): Boolean!
     """删除一条协作记录并清理正文文件。"""
     deleteActivity(kind: ActivityKind!, id: ID!): Boolean!
     """新建独立工作区（创建者成为所有者与成员；数据目录由服务端自动分配并隔离）。"""

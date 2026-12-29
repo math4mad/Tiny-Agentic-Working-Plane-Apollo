@@ -31,6 +31,7 @@ import type { Actor } from '../src/domain/activity'
 import { deleteActivityForTask, listActivity } from './activity'
 import { appendAuditEvent, listAuditEvents } from './audit'
 import { deleteTaskEngagement } from './taskEngagement'
+import { deleteTaskCommentsForTask } from './taskComments'
 import { enqueue, readTasks, workspaceInfo, writeTasks } from './storage'
 import { evaluateTriageRulesForInput, resolveInitialTriageFields } from './triage'
 import { cleanupTaskRelations } from './taskRelations'
@@ -539,5 +540,6 @@ export async function deleteTask(id: TaskId): Promise<void> {
   })
   await deleteActivityForTask(id)
   await deleteTaskEngagement(id)
+  await deleteTaskCommentsForTask(id)
   await cleanupTaskRelations(id)
 }

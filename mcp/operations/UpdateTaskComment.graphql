@@ -1,0 +1,16 @@
+mutation UpdateTaskComment($input: UpdateTaskCommentInput!) {
+  updateTaskComment(input: $input) {
+    id
+    taskId
+    parentCommentId
+    authorId
+    authorKind
+    authorName
+    body
+    mentions
+    version
+    createdAt
+    updatedAt
+    deletedAt
+  }
+}

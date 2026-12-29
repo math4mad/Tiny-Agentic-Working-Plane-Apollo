@@ -320,6 +320,14 @@ import {
   type TaskEngagementEvent,
 } from '../taskEngagement'
 import {
+  countTaskComments,
+  createTaskComment,
+  deleteTaskComment,
+  getTaskComment,
+  listTaskComments,
+  updateTaskComment,
+} from '../taskComments'
+import {
   acceptTriageTask,
   createTriageRule,
   declineTriageTask,
@@ -396,6 +404,18 @@ function auditActorFromContext(context: GraphQLContext) {
     return { id: context.agent.id, name: context.agent.name, kind: 'agent' as const }
   }
   return { id: null, name: context.actor.name || 'anonymous', kind: context.actor.kind }
+}
+
+/** 任务评论编辑/删除权限：评论作者本人，或 Human 工作区所有者 / 管理员。 */
+async function canManageTaskComment(
+  context: GraphQLContext,
+  principal: { id: string; kind: 'human' | 'agent' },
+  comment: { authorId: string; authorKind: 'human' | 'agent' },
+): Promise<boolean> {
+  if (comment.authorId === principal.id && comment.authorKind === principal.kind) return true
+  if (context.user === null) return false
+  const record = await getWorkspaceRecord(context.workspaceId)
+  return record !== null && canManageWorkspace(record, context.user.id)
 }
 
 /** 文档可见性上下文：Agent Token 可读非 private 文档。 */
@@ -1383,6 +1403,7 @@ export const resolvers = {
       typeof task.blockers === 'number' ? task.blockers : blockersForTask(task),
     engagement: (task: Task & { engagement?: TaskEngagement }) =>
       task.engagement ?? getTaskEngagement(task.id),
+    commentCount: (task: Task) => countTaskComments(task.id),
     relations: (task: Task) => listTaskRelations(task.id),
     uri: (task: Task, _args: unknown, context: GraphQLContext) =>
       taskEntityUri(context.workspaceId, task.id),
@@ -1555,6 +1576,22 @@ export const resolvers = {
         await trackAgentTaskEngagementSafe(context, task, { reads: 1 }, 'read')
       }
       return listActivity(args.taskId)
+    },
+    taskComments: async (
+      _parent: unknown,
+      args: { taskId: string; limit?: number | null; cursor?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'ACTIVITY_READ')
+      await requireVisibleTask(args.taskId, context)
+      try {
+        return await listTaskComments(args.taskId, {
+          limit: args.limit ?? null,
+          cursor: args.cursor ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
     taskAcceptances: async (
       _parent: unknown,
@@ -3083,6 +3120,124 @@ export const resolvers = {
       await publishActivityChange('ACCEPTANCE_CREATED', task.id)
       await publishTaskChange('UPDATED', updated)
       return updated
+    },
+    createTaskComment: async (
+      _parent: unknown,
+      args: {
+        input: {
+          taskId: string
+          parentCommentId?: string | null
+          body: string
+          mentions?: string[] | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
+      await requireVisibleTask(args.input.taskId, context)
+      let comment
+      try {
+        comment = await createTaskComment(args.input, {
+          id: principal.id,
+          kind: principal.kind,
+          name: context.actor.name || principal.id,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task_comment.created',
+        targetType: 'task_comment',
+        targetId: comment.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${comment.taskId}; parent=${comment.parentCommentId ?? '-'}`,
+      })
+      return comment
+    },
+    updateTaskComment: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          body: string
+          mentions?: string[] | null
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
+      const existing = await getTaskComment(args.input.id)
+      if (!existing || existing.deletedAt !== null) {
+        throw new GraphQLError('评论不存在或已被删除', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      await requireVisibleTask(existing.taskId, context)
+      if (!(await canManageTaskComment(context, principal, existing))) {
+        throw new GraphQLError('只有评论作者或工作区管理员可以编辑该评论', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      let comment
+      try {
+        comment = await updateTaskComment(args.input.id, {
+          body: args.input.body,
+          mentions:
+            args.input.mentions === undefined || args.input.mentions === null
+              ? undefined
+              : args.input.mentions,
+          expectedVersion: args.input.expectedVersion ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task_comment.updated',
+        targetType: 'task_comment',
+        targetId: comment.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${comment.taskId}; version=${comment.version}`,
+      })
+      return comment
+    },
+    deleteTaskComment: async (
+      _parent: unknown,
+      args: { id: string; expectedVersion?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
+      const existing = await getTaskComment(args.id)
+      if (!existing) {
+        throw new GraphQLError('评论不存在或已被删除', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      await requireVisibleTask(existing.taskId, context)
+      if (!(await canManageTaskComment(context, principal, existing))) {
+        throw new GraphQLError('只有评论作者或工作区管理员可以删除该评论', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      let deleted
+      try {
+        deleted = await deleteTaskComment(args.id, {
+          expectedVersion: args.expectedVersion ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task_comment.deleted',
+        targetType: 'task_comment',
+        targetId: existing.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${existing.taskId}`,
+      })
+      return deleted
     },
     deleteActivity: async (
       _parent: unknown,

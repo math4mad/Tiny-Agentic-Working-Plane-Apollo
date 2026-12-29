@@ -1,0 +1,20 @@
+query ListTaskComments($taskId: ID!, $limit: Int, $cursor: String) {
+  taskComments(taskId: $taskId, limit: $limit, cursor: $cursor) {
+    comments {
+      id
+      taskId
+      parentCommentId
+      authorId
+      authorKind
+      authorName
+      body
+      mentions
+      version
+      createdAt
+      updatedAt
+      deletedAt
+    }
+    totalCount
+    nextCursor
+  }
+}

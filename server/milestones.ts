@@ -279,8 +279,13 @@ export async function deleteMilestone(id: string): Promise<void> {
 export async function listProjectUpdates(projectId: string): Promise<ProjectUpdate[]> {
   const updates = await readUpdates()
   return updates
-    .filter((update) => update.projectId === projectId)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((update, index) => ({ update, index }))
+    .filter(({ update }) => update.projectId === projectId)
+    .sort(
+      (a, b) =>
+        b.update.createdAt.localeCompare(a.update.createdAt) || b.index - a.index,
+    )
+    .map(({ update }) => update)
 }
 
 /** 新建项目健康更新。 */

@@ -1,0 +1,3 @@
+mutation DeleteTaskComment($id: ID!, $expectedVersion: Int) {
+  deleteTaskComment(id: $id, expectedVersion: $expectedVersion)
+}

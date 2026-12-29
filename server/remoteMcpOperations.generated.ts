@@ -112,6 +112,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateTask($input: CreateTaskInput!) {\n  createTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    dueDate\n    tags\n    pinned\n    createdAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
+    "name": "CreateTaskComment",
+    "source": "mutation CreateTaskComment($input: CreateTaskCommentInput!) {\n  createTaskComment(input: $input) {\n    id\n    taskId\n    parentCommentId\n    authorId\n    authorKind\n    authorName\n    body\n    mentions\n    version\n    createdAt\n    updatedAt\n    deletedAt\n  }\n}"
+  },
+  {
     "name": "CreateTaskRelation",
     "source": "mutation CreateTaskRelation($input: CreateTaskRelationInput!) {\n  createTaskRelation(input: $input) {\n    id\n    taskId\n    relatedTaskId\n    type\n    direction\n    createdBy\n    createdAt\n  }\n}"
   },
@@ -178,6 +182,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteTask",
     "source": "mutation DeleteTask($id: ID!) {\n  deleteTask(id: $id)\n}"
+  },
+  {
+    "name": "DeleteTaskComment",
+    "source": "mutation DeleteTaskComment($id: ID!, $expectedVersion: Int) {\n  deleteTaskComment(id: $id, expectedVersion: $expectedVersion)\n}"
   },
   {
     "name": "DeleteTaskRelation",
@@ -362,6 +370,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ListSavedViews",
     "source": "query ListSavedViews($projectId: ID) {\n  savedViews(projectId: $projectId) {\n    id\n    scope\n    projectId\n    name\n    description\n    filters {\n      statuses\n      priorities\n      buckets\n      assigneeId\n      projectId\n      proposalId\n      milestoneId\n      tag\n      visibility\n      due\n      blocked\n      query\n    }\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    visibleFields\n    isShared\n    pinned\n    ownerId\n    createdAt\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "ListTaskComments",
+    "source": "query ListTaskComments($taskId: ID!, $limit: Int, $cursor: String) {\n  taskComments(taskId: $taskId, limit: $limit, cursor: $cursor) {\n    comments {\n      id\n      taskId\n      parentCommentId\n      authorId\n      authorKind\n      authorName\n      body\n      mentions\n      version\n      createdAt\n      updatedAt\n      deletedAt\n    }\n    totalCount\n    nextCursor\n  }\n}"
   },
   {
     "name": "ListTasks",
@@ -562,6 +574,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateTask",
     "source": "mutation UpdateTask($input: UpdateTaskInput!) {\n  updateTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    dueDate\n    tags\n    pinned\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+  },
+  {
+    "name": "UpdateTaskComment",
+    "source": "mutation UpdateTaskComment($input: UpdateTaskCommentInput!) {\n  updateTaskComment(input: $input) {\n    id\n    taskId\n    parentCommentId\n    authorId\n    authorKind\n    authorName\n    body\n    mentions\n    version\n    createdAt\n    updatedAt\n    deletedAt\n  }\n}"
   },
   {
     "name": "UpdateTriageRule",

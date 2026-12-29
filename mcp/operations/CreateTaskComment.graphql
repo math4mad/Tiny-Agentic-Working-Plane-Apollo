@@ -1,0 +1,16 @@
+mutation CreateTaskComment($input: CreateTaskCommentInput!) {
+  createTaskComment(input: $input) {
+    id
+    taskId
+    parentCommentId
+    authorId
+    authorKind
+    authorName
+    body
+    mentions
+    version
+    createdAt
+    updatedAt
+    deletedAt
+  }
+}
