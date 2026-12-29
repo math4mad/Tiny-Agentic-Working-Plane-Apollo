@@ -2926,6 +2926,70 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Asana 吸纳 P1-16：Recurring Tasks ——
+
+  type TaskRecurrenceTemplate {
+    title: String!
+    notes: String!
+    projectId: ID
+    priority: String!
+    tags: [String!]!
+    assigneeId: ID
+  }
+
+  type TaskRecurrence {
+    id: ID!
+    name: String!
+    cron: String!
+    timezone: String!
+    frequency: String!
+    template: TaskRecurrenceTemplate!
+    enabled: Boolean!
+    nextRunAt: String
+    lastRunAt: String
+    lastCreatedTaskId: ID
+    createdBy: ID!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input TaskRecurrenceTemplateInput {
+    title: String!
+    notes: String
+    projectId: ID
+    priority: String
+    tags: [String!]
+    assigneeId: ID
+  }
+
+  input CreateTaskRecurrenceInput {
+    name: String
+    frequency: String
+    cron: String
+    timezone: String
+    template: TaskRecurrenceTemplateInput!
+    enabled: Boolean
+    startAt: String
+  }
+
+  input UpdateTaskRecurrenceInput {
+    id: ID!
+    expectedVersion: Int
+    name: String
+    frequency: String
+    cron: String
+    timezone: String
+    template: TaskRecurrenceTemplateInput
+    enabled: Boolean
+    nextRunAt: String
+  }
+
+  type RunTaskRecurrenceResult {
+    recurrence: TaskRecurrence!
+    taskId: ID!
+  }
+
   # —— Asana 吸纳 P1-15：AI Meetings / 外部捕获入口 ——
 
   type MeetingSuggestion {
@@ -4798,6 +4862,8 @@ export const typeDefs = /* GraphQL */ `
     meetingCaptures(projectId: ID): [MeetingCapture!]!
     """按 id 读取会议捕获。"""
     meetingCapture(id: ID!): MeetingCapture
+    """循环任务规则列表（可按项目过滤）。"""
+    taskRecurrences(projectId: ID): [TaskRecurrence!]!
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""
@@ -5157,6 +5223,14 @@ export const typeDefs = /* GraphQL */ `
     extractMeetingCapture(input: ExtractMeetingCaptureInput!): MeetingCapture!
     """确认会议建议任务并创建（幂等；审计 meeting.tasks_created）。"""
     acceptMeetingSuggestions(input: AcceptMeetingSuggestionsInput!): AcceptMeetingSuggestionsResult!
+    """创建循环任务规则（审计 task_recurrence.created）。"""
+    createTaskRecurrence(input: CreateTaskRecurrenceInput!): TaskRecurrence!
+    """更新循环任务规则（支持 expectedVersion；审计 task_recurrence.updated）。"""
+    updateTaskRecurrence(input: UpdateTaskRecurrenceInput!): TaskRecurrence!
+    """删除循环任务规则（审计 task_recurrence.deleted）。"""
+    deleteTaskRecurrence(id: ID!): Boolean!
+    """立即执行一次循环任务规则（创建下一次任务并推进 nextRunAt；审计 task_recurrence.run）。"""
+    runTaskRecurrence(id: ID!): RunTaskRecurrenceResult!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

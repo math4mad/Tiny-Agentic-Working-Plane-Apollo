@@ -1,0 +1,6 @@
+mutation UpdateTaskRecurrence($input: UpdateTaskRecurrenceInput!) {
+  updateTaskRecurrence(input: $input) {
+    id name cron timezone frequency enabled nextRunAt lastRunAt lastCreatedTaskId createdBy createdAt updatedAt version
+    template { title notes projectId priority tags assigneeId }
+  }
+}

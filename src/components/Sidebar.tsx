@@ -21,6 +21,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Repeat,
   Settings,
   Star,
   Archive,
@@ -422,6 +423,19 @@ export function Sidebar() {
         >
           <Mic className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
           {!collapsed && <span className="truncate">{tText('AI Meetings')}</span>}
+        </Link>
+        <Link
+          to="/recurring"
+          title={collapsed ? tText('Recurring Tasks') : undefined}
+          aria-label={collapsed ? tText('Recurring Tasks') : undefined}
+          className={cn(
+            'relative flex items-center rounded-[7px] text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
+            collapsed ? 'h-9 w-full justify-center px-0' : 'h-8 gap-2.5 px-2.5 text-[13.5px]',
+            pathname === '/recurring' && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+          )}
+        >
+          <Repeat className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
+          {!collapsed && <span className="truncate">{tText('Recurring Tasks')}</span>}
         </Link>
 
         <div

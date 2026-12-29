@@ -208,6 +208,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateTaskComment($input: CreateTaskCommentInput!) {\n  createTaskComment(input: $input) {\n    id\n    taskId\n    parentCommentId\n    authorId\n    authorKind\n    authorName\n    body\n    mentions\n    version\n    createdAt\n    updatedAt\n    deletedAt\n  }\n}"
   },
   {
+    "name": "CreateTaskRecurrence",
+    "source": "mutation CreateTaskRecurrence($input: CreateTaskRecurrenceInput!) {\n  createTaskRecurrence(input: $input) {\n    id name cron timezone frequency enabled nextRunAt lastRunAt lastCreatedTaskId createdBy createdAt updatedAt version\n    template { title notes projectId priority tags assigneeId }\n  }\n}"
+  },
+  {
     "name": "CreateTaskRelation",
     "source": "mutation CreateTaskRelation($input: CreateTaskRelationInput!) {\n  createTaskRelation(input: $input) {\n    id\n    taskId\n    relatedTaskId\n    type\n    direction\n    createdBy\n    createdAt\n  }\n}"
   },
@@ -330,6 +334,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteTaskComment",
     "source": "mutation DeleteTaskComment($id: ID!, $expectedVersion: Int) {\n  deleteTaskComment(id: $id, expectedVersion: $expectedVersion)\n}"
+  },
+  {
+    "name": "DeleteTaskRecurrence",
+    "source": "mutation DeleteTaskRecurrence($id: ID!) { deleteTaskRecurrence(id: $id) }"
   },
   {
     "name": "DeleteTaskRelation",
@@ -900,6 +908,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation RunPlanAgent($input: RunPlanAgentInput!) {\n  runPlanAgent(input: $input) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    inputTokens\n    outputTokens\n    memo {\n      id\n      title\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n  }\n}"
   },
   {
+    "name": "RunTaskRecurrence",
+    "source": "mutation RunTaskRecurrence($id: ID!) {\n  runTaskRecurrence(id: $id) { taskId recurrence { id lastRunAt lastCreatedTaskId nextRunAt version } }\n}"
+  },
+  {
     "name": "RunTeamPipeline",
     "source": "mutation RunTeamPipeline($input: RunTeamPipelineInput!) {\n  runTeamPipeline(input: $input) {\n    taskId\n    roles\n    runs {\n      runId\n      taskId\n      role\n      model\n      text\n      durationMs\n      changedFiles\n      memo {\n        id\n        title\n        actor {\n          kind\n          name\n          modelId\n        }\n      }\n      submission {\n        id\n        hash\n        actor {\n          kind\n          name\n          modelId\n        }\n      }\n      review {\n        id\n        rating\n        kind\n        actor {\n          kind\n          name\n          modelId\n        }\n      }\n    }\n  }\n}"
   },
@@ -954,6 +966,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "TaskAgentPrompt",
     "source": "query TaskAgentPrompt($taskId: ID!, $maxChars: Int) {\n  taskAgentPrompt(taskId: $taskId, maxChars: $maxChars)\n}"
+  },
+  {
+    "name": "TaskRecurrences",
+    "source": "query TaskRecurrences($projectId: ID) {\n  taskRecurrences(projectId: $projectId) {\n    id name cron timezone frequency enabled nextRunAt lastRunAt lastCreatedTaskId createdBy createdAt updatedAt version\n    template { title notes projectId priority tags assigneeId }\n  }\n}"
   },
   {
     "name": "TaskRelations",
@@ -1086,6 +1102,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateTaskComment",
     "source": "mutation UpdateTaskComment($input: UpdateTaskCommentInput!) {\n  updateTaskComment(input: $input) {\n    id\n    taskId\n    parentCommentId\n    authorId\n    authorKind\n    authorName\n    body\n    mentions\n    version\n    createdAt\n    updatedAt\n    deletedAt\n  }\n}"
+  },
+  {
+    "name": "UpdateTaskRecurrence",
+    "source": "mutation UpdateTaskRecurrence($input: UpdateTaskRecurrenceInput!) {\n  updateTaskRecurrence(input: $input) {\n    id name cron timezone frequency enabled nextRunAt lastRunAt lastCreatedTaskId createdBy createdAt updatedAt version\n    template { title notes projectId priority tags assigneeId }\n  }\n}"
   },
   {
     "name": "UpdateTaskType",

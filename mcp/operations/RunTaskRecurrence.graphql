@@ -1,0 +1,3 @@
+mutation RunTaskRecurrence($id: ID!) {
+  runTaskRecurrence(id: $id) { taskId recurrence { id lastRunAt lastCreatedTaskId nextRunAt version } }
+}

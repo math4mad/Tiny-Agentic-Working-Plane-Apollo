@@ -67,3 +67,11 @@
 - **GraphQL / MCP**：Query `meetingCaptures(projectId?)` / `meetingCapture(id)`；Mutation `extractMeetingCapture(input)`、`acceptMeetingSuggestions(input)`（TASKS_WRITE + write_task；审计 `meeting.capture_created / meeting.tasks_created`）。MCP `MeetingCaptures / ExtractMeetingCapture / AcceptMeetingSuggestions`。
 - **前端**：Sidebar「AI Meetings」→ `/meetings`（`src/routes/MeetingsPage.tsx`）：选择项目、粘贴会议记录、提取建议 → 勾选建议 → 确认创建任务（已接受建议禁用并标记）。
 - **测试**：`tests/server/asanaMeetings.test.ts` 2 项通过（action item 提取/优先级/负责人识别；GraphQL 提取、确认创建、幂等与审计）；`pnpm typecheck` 通过。
+
+## P1-16 Recurring Tasks
+
+- **领域模型**：`src/domain/taskRecurrence.ts`：TaskRecurrence（frequency daily|weekly|monthly|cron、cron/timezone、template title/notes/projectId/priority/tags/assigneeId、enabled、nextRunAt/lastRunAt/lastCreatedTaskId）；`FREQUENCY_CRON` 预置 daily/weekly/monthly cron；`computeNextRunAt` 分钟级扫描 366 天；`buildRecurringTaskDraft` 生成 origin=import 任务（dueDate=触发当天）。
+- **服务与调度**：`server/taskRecurrences.ts`（`task-recurrences.json`）：CRUD（expectedVersion 乐观锁）、`runTaskRecurrence` 创建立即任务并推进 nextRunAt、`tickTaskRecurrences` 仅触发 enabled 且 nextRunAt<=now 的规则；接入 `server/index.ts` automation tick 循环。
+- **GraphQL / MCP**：Query `taskRecurrences(projectId?)`；Mutation `createTaskRecurrence / updateTaskRecurrence / deleteTaskRecurrence / runTaskRecurrence`（TASKS_WRITE + write_task；审计 `task_recurrence.created/updated/deleted/run`）。MCP `TaskRecurrences / CreateTaskRecurrence / UpdateTaskRecurrence / DeleteTaskRecurrence / RunTaskRecurrence`。
+- **前端**：Sidebar「Recurring Tasks」→ `/recurring`（`src/routes/RecurringPage.tsx`）：创建规则（项目/标题/频率/cron/时区/标签）、启用停用、立即运行、删除。
+- **测试**：`tests/server/asanaRecurring.test.ts` 2 项通过（cron 下次时间/任务草稿；GraphQL 创建/运行/tick/更新/删除/审计）；`pnpm typecheck` 通过。

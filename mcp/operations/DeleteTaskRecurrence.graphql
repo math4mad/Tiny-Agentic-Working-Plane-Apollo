@@ -1,0 +1,1 @@
+mutation DeleteTaskRecurrence($id: ID!) { deleteTaskRecurrence(id: $id) }

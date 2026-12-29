@@ -29,6 +29,7 @@ import {
 } from './metrics'
 import { tickAutomations } from './automations'
 import { tickProjectUpdateReminders } from './projectUpdateDraft'
+import { tickTaskRecurrences } from './taskRecurrences'
 import { tickWebhookRetries } from './webhooks'
 import { getModelConfigSummary, initModelConfig } from './agent/modelConfig'
 import {
@@ -720,6 +721,12 @@ if (automationIntervalMs > 0) {
           if (reminders.triggered.length > 0) {
             console.log(
               `[project-update-reminder] workspace=${record.id} triggered=${reminders.triggered.length}`,
+            )
+          }
+          const recurrences = await tickTaskRecurrences()
+          if (recurrences.triggered.length > 0) {
+            console.log(
+              `[task-recurrence] workspace=${record.id} triggered=${recurrences.triggered.length}`,
             )
           }
         })

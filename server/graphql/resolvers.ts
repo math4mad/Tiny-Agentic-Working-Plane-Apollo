@@ -487,6 +487,7 @@ import { canViewDashboard, createDashboard, deleteDashboard, getDashboard, getDa
 import { getPortfolioTimeline, getProjectTimeline } from '../timeline'
 import { createRecord, createRecordTable, deleteRecord, deleteRecordTable, getRecordTable, importRecordsCsv, listRecordTables, listRecords, updateRecord, updateRecordTable } from '../recordTables'
 import { acceptMeetingSuggestions, createMeetingCapture, getMeetingCapture, listMeetingCaptures } from '../meetingCaptures'
+import { createTaskRecurrence, deleteTaskRecurrence, getTaskRecurrence, listTaskRecurrences, runTaskRecurrence, updateTaskRecurrence } from '../taskRecurrences'
 import { createProofingAnnotation, decideTaskApproval, deleteProofingAnnotation, getApproval, getProofingAnnotation, listAttachmentAnnotations, listTaskApprovals, requestTaskApproval, updateProofingAnnotation } from '../approvals'
 import { computeGoalProgress as computeGoalProgressPure, keyResultPercent } from '../../src/domain/goal'
 import { getPortfolioReport } from '../portfolio'
@@ -3448,6 +3449,23 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    taskRecurrences: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
+      if (args.projectId !== undefined && args.projectId !== null && args.projectId.length > 0) {
+        await requireVisibleProject(args.projectId, context)
+        return listTaskRecurrences(args.projectId)
+      }
+      const list = await listTaskRecurrences()
+      return list.filter((item) =>
+        item.template.projectId === null ||
+        hasProjectCapabilityNow(context, item.template.projectId, 'view_project'),
+      )
     },
     meetingCaptures: async (
       _parent: unknown,
@@ -6532,6 +6550,105 @@ export const resolvers = {
         targetId: args.projectId,
         workspaceId: context.workspaceId,
         detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
+      })
+      return result
+    },
+    createTaskRecurrence: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createTaskRecurrence>[0] },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      if (args.input.template?.projectId) {
+        await requireProjectCapability(context, args.input.template.projectId, 'write_task')
+      }
+      let recurrence
+      try {
+        recurrence = await createTaskRecurrence(args.input, principal.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task_recurrence.created',
+        targetType: 'task_recurrence',
+        targetId: recurrence.id,
+        workspaceId: context.workspaceId,
+        detail: `frequency=${recurrence.frequency}; cron=${recurrence.cron}; timezone=${recurrence.timezone}; nextRunAt=${recurrence.nextRunAt ?? '-'}`,
+      })
+      return recurrence
+    },
+    updateTaskRecurrence: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          expectedVersion?: number | null
+          name?: string | null
+          frequency?: string | null
+          cron?: string | null
+          timezone?: string | null
+          template?: unknown
+          enabled?: boolean | null
+          nextRunAt?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      let recurrence
+      try {
+        recurrence = await updateTaskRecurrence(id, patch, { expectedVersion: expectedVersion ?? undefined })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task_recurrence.updated',
+        targetType: 'task_recurrence',
+        targetId: recurrence.id,
+        workspaceId: context.workspaceId,
+        detail: `enabled=${recurrence.enabled}; version=${recurrence.version}`,
+      })
+      return recurrence
+    },
+    deleteTaskRecurrence: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      try {
+        const deleted = await deleteTaskRecurrence(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'task_recurrence.deleted',
+          targetType: 'task_recurrence',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+        })
+        return deleted
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    runTaskRecurrence: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const existing = await getTaskRecurrence(args.id)
+      if (!existing) throw new GraphQLError('循环任务规则不存在或已被删除', { extensions: { code: 'NOT_FOUND' } })
+      if (existing.template.projectId !== null) {
+        await requireProjectCapability(context, existing.template.projectId, 'write_task')
+      }
+      let result
+      try {
+        result = await runTaskRecurrence(args.id, principal.kind === 'human' ? principal.id : null)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task_recurrence.run',
+        targetType: 'task_recurrence',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${result.taskId}; nextRunAt=${result.recurrence.nextRunAt ?? '-'}`,
       })
       return result
     },
