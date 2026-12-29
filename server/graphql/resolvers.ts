@@ -484,6 +484,7 @@ import {
 import { getTaskInsights } from '../insights'
 import { createGoal, deleteGoal, getGoal, listGoals, updateGoal } from '../goals'
 import { canViewDashboard, createDashboard, deleteDashboard, getDashboard, getDashboardData, listDashboards, updateDashboard } from '../dashboards'
+import { getPortfolioTimeline, getProjectTimeline } from '../timeline'
 import { createProofingAnnotation, decideTaskApproval, deleteProofingAnnotation, getApproval, getProofingAnnotation, listAttachmentAnnotations, listTaskApprovals, requestTaskApproval, updateProofingAnnotation } from '../approvals'
 import { computeGoalProgress as computeGoalProgressPure, keyResultPercent } from '../../src/domain/goal'
 import { getPortfolioReport } from '../portfolio'
@@ -3445,6 +3446,26 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    projectTimeline: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      try {
+        return await getProjectTimeline(context, args.projectId)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    portfolioTimeline: async (
+      _parent: unknown,
+      args: { projectIds?: string[] | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return getPortfolioTimeline(context, args.projectIds ?? null)
     },
     taskApprovals: async (
       _parent: unknown,
@@ -6476,6 +6497,46 @@ export const resolvers = {
         detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
       })
       return result
+    },
+    rescheduleTimelineTask: async (
+      _parent: unknown,
+      args: { taskId: string; dueDate?: string | null; expectedVersion?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const task = await requireTaskCapability(args.taskId, context, 'write_task')
+      try {
+        const tasks = await readTasks()
+        const visible = new Set(tasks.filter((item) => canViewTask(item, context)).map((item) => item.id))
+        const { validateDependencyReschedule } = await import('../../src/domain/timeline')
+        validateDependencyReschedule(task, args.dueDate ?? null, tasks, visible)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      let updated
+      try {
+        updated = await updateTask(
+          task.id,
+          { dueDate: args.dueDate ?? null },
+          {
+            expectedVersion: args.expectedVersion ?? undefined,
+            actor: { id: principal.id, kind: principal.kind, name: context.actor.name || principal.id },
+          },
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task.timeline_rescheduled',
+        targetType: 'task',
+        targetId: updated.id,
+        workspaceId: context.workspaceId,
+        detail: `dueDate=${updated.dueDate ?? '-'}; version=${updated.version}`,
+      })
+      await refreshLinksIndexSafe()
+      await publishTaskChange('UPDATED', updated)
+      return updated
     },
     requestTaskApproval: async (
       _parent: unknown,

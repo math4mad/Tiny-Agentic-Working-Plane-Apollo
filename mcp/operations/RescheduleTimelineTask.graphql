@@ -1,0 +1,5 @@
+mutation RescheduleTimelineTask($taskId: ID!, $dueDate: String, $expectedVersion: Int) {
+  rescheduleTimelineTask(taskId: $taskId, dueDate: $dueDate, expectedVersion: $expectedVersion) {
+    id title dueDate status version updatedAt
+  }
+}

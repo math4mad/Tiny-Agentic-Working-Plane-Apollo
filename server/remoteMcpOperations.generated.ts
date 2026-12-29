@@ -704,6 +704,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query Portfolio($initiativeId: ID, $projectIds: [ID!]) {\n  portfolio(initiativeId: $initiativeId, projectIds: $projectIds) {\n    generatedAt\n    initiativeId\n    projectCount\n    totalTasks\n    doneTasks\n    overdueTasks\n    totalTrackedMinutes\n    totalEstimateMinutes\n    projects {\n      projectId\n      name\n      areaId\n      areaName\n      kind\n      parentProjectId\n      health\n      progressPercent\n      totalTasks\n      doneTasks\n      activeTasks\n      overdueTasks\n      highPriorityTasks\n      milestoneCount\n      milestonesDone\n      trackedMinutes\n      estimateMinutes\n      loadMinutes\n      latestUpdateAt\n      latestUpdateBody\n    }\n  }\n}"
   },
   {
+    "name": "PortfolioTimeline",
+    "source": "query PortfolioTimeline($projectIds: [ID!]) {\n  portfolioTimeline(projectIds: $projectIds) {\n    generatedAt startDate endDate today\n    bars { taskId title status priority projectId assigneeId startDate endDate dueDate milestoneId isOverdue dependencies blockedByOpen }\n    edges { fromTaskId toTaskId crossProject }\n    milestones { id title targetDate projectId progressPercent }\n  }\n}"
+  },
+  {
     "name": "ProbeMcpConnector",
     "source": "query ProbeMcpConnector($id: ID!) {\n  probeMcpConnector(id: $id) {\n    allowed\n    denied { name reason }\n    tools { name description inputSchema readOnlyHint }\n  }\n}"
   },
@@ -730,6 +734,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ProjectTaskTypes",
     "source": "query ProjectTaskTypes($projectId: ID!) {\n  projectTaskTypes(projectId: $projectId) {\n    id\n    projectId\n    name\n    icon\n    color\n    isDefault\n    version\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "ProjectTimeline",
+    "source": "query ProjectTimeline($projectId: ID!) {\n  projectTimeline(projectId: $projectId) {\n    generatedAt startDate endDate today\n    bars { taskId title status priority projectId assigneeId startDate endDate dueDate milestoneId isOverdue dependencies blockedByOpen }\n    edges { fromTaskId toTaskId crossProject }\n    milestones { id title targetDate projectId progressPercent }\n  }\n}"
   },
   {
     "name": "RagSearch",
@@ -786,6 +794,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "RequestAgentInput",
     "source": "mutation RequestAgentInput($runId: ID!, $prompt: String!) {\n  requestAgentInput(runId: $runId, prompt: $prompt) {\n    runId\n    taskId\n    role\n    lifecycleState\n    status\n    startedAt\n  }\n}"
+  },
+  {
+    "name": "RescheduleTimelineTask",
+    "source": "mutation RescheduleTimelineTask($taskId: ID!, $dueDate: String, $expectedVersion: Int) {\n  rescheduleTimelineTask(taskId: $taskId, dueDate: $dueDate, expectedVersion: $expectedVersion) {\n    id title dueDate status version updatedAt\n  }\n}"
   },
   {
     "name": "ResolveEntity",

@@ -31,3 +31,11 @@
 - **Approvals（独立于 TaskAcceptance）**：`src/domain/approval.ts` 定义 `Approval`（taskId/projectId/title/description/status pending|approved|rejected|changes_requested/requestedBy/approverIds/dueDate/decisions[]）与决策记录；`server/approvals.ts`（`<dataDir>/approvals.json`）实现请求与决策；GraphQL `taskApprovals(taskId)`、`approval(id)`、`requestTaskApproval(input)`（需 TASKS_WRITE + write_task）、`decideTaskApproval(id, decision, comment)`（Human；approver 列表为空或包含当前用户或工作区 owner/admin 可决定）；审计 `approval.requested/decided`。
 - **Proofing 区域批注**：`ProofingAnnotation`（attachmentId/page/x/y/width/height 归一化 0–1 且不超界/comment/authorId/commentId）；`<dataDir>/attachment-annotations.json`；GraphQL `attachmentAnnotations(attachmentId)`、`createAttachmentAnnotation`（需 ACTIVITY_WRITE + comment_task，校验附件属于任务项目，自动创建 `[Proofing]` 任务评论并返回 commentId）、`updateAttachmentAnnotation`（作者或工作区管理员，expectedVersion 乐观锁）、`deleteAttachmentAnnotation`；审计 `proofing.annotation_created/updated/deleted`。
 - **测试**：`tests/server/asanaApprovals.test.ts` 2 项通过（请求/决定/审批人权限/审计；批注越界校验/自动评论/列表/更新版本/删除权限）；`pnpm typecheck` 通过。图片/PDF 首页预览与批注 UI 留待后续前端迭代，当前提供完整 API 能力。
+
+## P1-12 跨项目依赖 + Timeline / Gantt 可视化
+
+- **领域**：`src/domain/timeline.ts` 提供 `taskDateRange`、`buildTimeline`（bars/edges/milestones、今天线、crossProject 标记、blockedByOpen）与 `validateDependencyReschedule`（改期不得早于前置依赖截止日、不得晚于后续依赖任务截止日）。
+- **服务与权限**：`server/timeline.ts` 按 `canViewTask` + 项目可见性 / Agent 范围过滤后再构建时间线；`getProjectTimeline(projectId)` 与 `getPortfolioTimeline(projectIds?)`；跨项目 blockedBy 依赖仅当两端任务均可见时出现在 edges/bars。
+- **GraphQL / MCP**：Query `projectTimeline(projectId)`、`portfolioTimeline(projectIds?)`；Mutation `rescheduleTimelineTask(taskId, dueDate, expectedVersion?)`（需 TASKS_WRITE + write_task，依赖校验后更新 dueDate 并写审计 `task.timeline_rescheduled`）。MCP `ProjectTimeline / PortfolioTimeline / RescheduleTimelineTask`。
+- **前端**：`TimelinePanel` 从里程碑占位升级为甘特视图：任务条按日期范围定位、今天竖线、依赖/逾期/阻塞标识、里程碑标签；任务条支持拖拽到目标日期改期并展示依赖校验错误。
+- **测试**：`tests/server/asanaTimeline.test.ts` 2 项通过（跨项目依赖边/容器范围/改期校验；GraphQL 时间线/组合时间线/改期校验与审计）；`pnpm typecheck` 通过。

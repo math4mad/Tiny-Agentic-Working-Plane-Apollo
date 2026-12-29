@@ -2926,6 +2926,48 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Asana 吸纳 P1-12：跨项目依赖 + Timeline / Gantt ——
+
+  type TimelineBar {
+    taskId: ID!
+    title: String!
+    status: String!
+    priority: String!
+    projectId: ID
+    assigneeId: ID
+    startDate: String!
+    endDate: String!
+    dueDate: String
+    milestoneId: ID
+    isOverdue: Boolean!
+    dependencies: [ID!]!
+    blockedByOpen: [ID!]!
+  }
+
+  type TimelineEdge {
+    fromTaskId: ID!
+    toTaskId: ID!
+    crossProject: Boolean!
+  }
+
+  type TimelineMilestone {
+    id: ID!
+    title: String!
+    targetDate: String
+    projectId: ID!
+    progressPercent: Int!
+  }
+
+  type TimelineReport {
+    generatedAt: String!
+    startDate: String
+    endDate: String
+    today: String!
+    bars: [TimelineBar!]!
+    edges: [TimelineEdge!]!
+    milestones: [TimelineMilestone!]!
+  }
+
   # —— Asana 吸纳 P1-11：Approvals 任务类型 + Proofing 批注 ——
 
   enum ApprovalStatus { pending approved rejected changes_requested }
@@ -4619,6 +4661,10 @@ export const typeDefs = /* GraphQL */ `
     approval(id: ID!): Approval
     """附件（图片/PDF）的全部 Proofing 区域批注。"""
     attachmentAnnotations(attachmentId: ID!): [ProofingAnnotation!]!
+    """项目时间线（甘特条/依赖边/里程碑；只读，遵守可见性）。"""
+    projectTimeline(projectId: ID!): TimelineReport!
+    """组合时间线（跨项目依赖，遵守可见性与项目范围）。"""
+    portfolioTimeline(projectIds: [ID!]): TimelineReport!
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""
@@ -4958,6 +5004,8 @@ export const typeDefs = /* GraphQL */ `
     updateAttachmentAnnotation(input: UpdateAttachmentAnnotationInput!): ProofingAnnotation!
     """删除 Proofing 区域批注（作者或工作区管理员）。"""
     deleteAttachmentAnnotation(id: ID!): Boolean!
+    """时间线拖拽改期：校验前置/后续依赖截止日并更新任务 dueDate（需 TASKS_WRITE；审计 task.timeline_rescheduled）。"""
+    rescheduleTimelineTask(taskId: ID!, dueDate: String, expectedVersion: Int): Task!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

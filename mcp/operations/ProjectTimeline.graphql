@@ -1,0 +1,8 @@
+query ProjectTimeline($projectId: ID!) {
+  projectTimeline(projectId: $projectId) {
+    generatedAt startDate endDate today
+    bars { taskId title status priority projectId assigneeId startDate endDate dueDate milestoneId isOverdue dependencies blockedByOpen }
+    edges { fromTaskId toTaskId crossProject }
+    milestones { id title targetDate projectId progressPercent }
+  }
+}

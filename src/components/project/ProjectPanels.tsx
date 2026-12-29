@@ -15,8 +15,12 @@ import {
 import { MarkdownView } from '@/components/MarkdownView'
 import { Button } from '@/components/ui/button'
 import { fetchReadme } from '@/api/repo'
-import { fetchProjectMilestones } from '@/api/milestones'
-import type { Milestone } from '@/domain/milestone'
+import { addDays, fromIsoDate, todayIso } from '@/domain/date'
+import {
+  fetchProjectTimeline,
+  rescheduleTimelineTask,
+  type TimelineReport,
+} from '@/api/timeline'
 import { useT } from '@/i18n'
 import type { ReadmeResult } from '@/shared/repoApi'
 import { cn } from '@/lib/utils'
@@ -175,69 +179,149 @@ export function ReadmePanel() {
 /** TimeLine：项目里程碑时间线（按目标日期展示阶段与进度）。 */
 export function TimelinePanel({ projectId }: { projectId?: string }) {
   const { tText } = useT()
-  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [report, setReport] = useState<TimelineReport | null>(null)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [dragTaskId, setDragTaskId] = useState<string | null>(null)
+
+  const load = useCallback(async (): Promise<void> => {
+    if (projectId === undefined) return
+    setLoading(true)
+    setError(null)
+    try {
+      setReport(await fetchProjectTimeline(projectId))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('加载项目时间线失败'))
+    } finally {
+      setLoading(false)
+    }
+  }, [projectId, tText])
 
   useEffect(() => {
-    if (projectId === undefined) return
-    let alive = true
-    setLoading(true)
-    void fetchProjectMilestones(projectId)
-      .then((items) => {
-        if (alive) setMilestones(items)
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (alive) setLoading(false)
-      })
-    return () => {
-      alive = false
-    }
-  }, [projectId])
+    void load()
+  }, [load])
 
-  const ordered = [...milestones].sort((a, b) => {
-    if (a.targetDate === b.targetDate) return a.order - b.order
-    if (a.targetDate === null) return 1
-    if (b.targetDate === null) return -1
-    return a.targetDate.localeCompare(b.targetDate)
-  })
+  const dayIndex = (date: string): number =>
+    Math.round((fromIsoDate(date).getTime() - fromIsoDate(startDate).getTime()) / 86_400_000)
+
+  const startDate = report?.startDate ?? todayIso()
+  const endDate = report?.endDate ?? todayIso()
+  const totalDays = Math.max(1, dayIndex(endDate) + 1)
+  const widthPercent = (days: number): number => Math.max(2, (days / totalDays) * 100)
+  const todayOffset = Math.min(totalDays, Math.max(0, dayIndex(report?.today ?? todayIso())))
+
+  const dropOn = async (event: React.DragEvent<HTMLDivElement>): Promise<void> => {
+    event.preventDefault()
+    const taskId = dragTaskId ?? event.dataTransfer.getData('text/timeline-task')
+    setDragTaskId(null)
+    if (!taskId || !report) return
+    const bar = report.bars.find((item) => item.taskId === taskId)
+    if (!bar) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const offsetDays = Math.max(0, Math.min(totalDays - 1, Math.floor(((event.clientX - rect.left) / rect.width) * totalDays)))
+    const anchor = bar.dueDate ?? bar.endDate
+    const baseStart = dayIndex(bar.dueDate !== null ? bar.dueDate : bar.startDate)
+    const nextDue = addDays(startDate, Math.max(0, offsetDays))
+    if (nextDue === bar.dueDate) return
+    void anchor
+    void baseStart
+    setBusy(true)
+    setError(null)
+    try {
+      await rescheduleTimelineTask({ taskId, dueDate: nextDue })
+      await load()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tText('改期失败（请检查依赖截止日）'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
-    <PanelShell icon={ScrollText} title="TimeLine" hint={tText('项目里程碑时间线')}>
-      {loading && ordered.length === 0 ? (
-        <Hint>{tText('正在加载里程碑…')}</Hint>
-      ) : ordered.length === 0 ? (
+    <PanelShell icon={ScrollText} title="TimeLine" hint={tText('项目甘特图（只读依赖 + 拖拽改期）')}>
+      <div className="flex items-center gap-2 px-3 pb-2">
+        <span className="text-[10.5px] text-muted-foreground/75">
+          {tText('拖动任务条到目标日期改期；自动校验前置/后续依赖截止日。')}
+        </span>
+        <Button variant="outline" size="xs" className="ml-auto" onClick={() => void load()}>
+          {tText('刷新')}
+        </Button>
+      </div>
+      {error !== null && (
+        <div className="mx-3 mb-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-1.5 text-xs text-destructive">{error}</div>
+      )}
+      {loading && report === null ? (
+        <Hint>{tText('正在加载时间线…')}</Hint>
+      ) : report === null || report.bars.length === 0 ? (
         <div className="mt-2 flex flex-col items-center gap-2 rounded-xl border border-dashed border-border/70 px-6 py-12 text-center">
           <ScrollText className="size-6 text-muted-foreground/40" />
-          <p className="text-[13px] text-foreground/80">{tText('还没有带日期的里程碑')}</p>
-          <p className="max-w-90 text-[11.5px] leading-5 text-muted-foreground">
-            {tText('在项目 Overview 的「项目里程碑」中添加阶段与目标日期后，会按时间顺序展示在这里。')}
-          </p>
+          <p className="text-[13px] text-foreground/80">{tText('暂无可展示的任务时间线')}</p>
         </div>
       ) : (
-        <ol className="relative ml-3 border-l border-border/80 px-4 py-3">
-          {ordered.map((milestone) => (
-            <li key={milestone.id} className="relative pb-4 last:pb-0">
-              <span className="absolute top-1 -left-[1.28rem] size-2.5 rounded-full border-2 border-card bg-primary" />
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[12.5px] font-medium">{milestone.title}</p>
-                <span className="rounded-md border border-border/70 px-1.5 py-px text-[10.5px] text-muted-foreground">
-                  {milestone.targetDate ?? tText('未设定日期')}
-                </span>
-                <span className="text-[10.5px] text-muted-foreground">
-                  {milestone.progress?.done ?? 0}/{milestone.progress?.total ?? 0} · {milestone.progress?.percent ?? 0}%
-                </span>
+        <div className="px-3 pb-4">
+          <div className="overflow-x-auto">
+            <div className="relative min-w-[36rem]" style={{ opacity: busy ? 0.6 : 1 }}>
+              <div className="mb-1 flex justify-between text-[10px] text-muted-foreground">
+                <span>{startDate}</span>
+                <span>{report.today} · {tText('今天')}</span>
+                <span>{endDate}</span>
               </div>
-              {milestone.description.length > 0 && (
-                <p className="mt-0.5 text-[11px] text-muted-foreground">{milestone.description}</p>
+              <div
+                className="relative rounded-lg border border-border/60 bg-background/40"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => void dropOn(event)}
+              >
+                <div
+                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-px bg-primary/60"
+                  style={{ left: `${(todayOffset / totalDays) * 100}%` }}
+                />
+                {report.bars.map((bar) => {
+                  const barStart = Math.max(0, dayIndex(bar.startDate))
+                  const barEnd = Math.max(barStart + 1, dayIndex(bar.endDate) + 1)
+                  const left = (barStart / totalDays) * 100
+                  const width = widthPercent(barEnd - barStart)
+                  return (
+                    <div key={bar.taskId} className="relative h-9 border-b border-border/40 last:border-b-0">
+                      <div
+                        draggable
+                        onDragStart={(event) => {
+                          setDragTaskId(bar.taskId)
+                          event.dataTransfer.setData('text/timeline-task', bar.taskId)
+                        }}
+                        title={`${bar.title} · ${bar.startDate} → ${bar.endDate}${bar.blockedByOpen.length > 0 ? ' · 有未完成前置依赖' : ''}`}
+                        className={cn(
+                          'absolute top-1.5 flex h-6 cursor-grab items-center gap-1 overflow-hidden rounded-md px-1.5 text-[10.5px] text-white shadow-xs active:cursor-grabbing',
+                          bar.isOverdue ? 'bg-destructive' : bar.status === 'completed' ? 'bg-emerald-600' : 'bg-primary',
+                        )}
+                        style={{ left: `${left}%`, width: `${width}%` }}
+                      >
+                        {bar.blockedByOpen.length > 0 && <span aria-hidden="true">🔒</span>}
+                        <span className="truncate">{bar.title}</span>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+              {report.edges.length > 0 && (
+                <p className="mt-2 text-[10.5px] text-muted-foreground">
+                  {tText('依赖')}：{report.edges.length} {tText('条')}（
+                  {report.edges.filter((edge) => edge.crossProject).length} {tText('条跨项目')}）
+                </p>
               )}
-            </li>
-          ))}
-        </ol>
+              {report.milestones.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {report.milestones.map((milestone) => (
+                    <span key={milestone.id} className="rounded-md border border-border/70 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      ◆ {milestone.title} {milestone.targetDate ?? ''} · {milestone.progressPercent}%
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
-      <p className="px-3 pb-3 text-[10.5px] text-muted-foreground/70">
-        {tText('后续会把 Stage 推进、Git 提交、任务完成与评论合并成一条时间轴。')}
-      </p>
     </PanelShell>
   )
 }
