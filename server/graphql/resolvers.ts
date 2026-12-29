@@ -484,6 +484,7 @@ import {
 import { getTaskInsights } from '../insights'
 import { createGoal, deleteGoal, getGoal, listGoals, updateGoal } from '../goals'
 import { canViewDashboard, createDashboard, deleteDashboard, getDashboard, getDashboardData, listDashboards, updateDashboard } from '../dashboards'
+import { createProofingAnnotation, decideTaskApproval, deleteProofingAnnotation, getApproval, getProofingAnnotation, listAttachmentAnnotations, listTaskApprovals, requestTaskApproval, updateProofingAnnotation } from '../approvals'
 import { computeGoalProgress as computeGoalProgressPure, keyResultPercent } from '../../src/domain/goal'
 import { getPortfolioReport } from '../portfolio'
 import {
@@ -3444,6 +3445,34 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    taskApprovals: async (
+      _parent: unknown,
+      args: { taskId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await requireVisibleTask(args.taskId, context)
+      return listTaskApprovals(args.taskId)
+    },
+    approval: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const approval = await getApproval(args.id)
+      if (approval === null) return null
+      await requireVisibleTask(approval.taskId, context)
+      return approval
+    },
+    attachmentAnnotations: async (
+      _parent: unknown,
+      args: { attachmentId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const attachments = await listAttachments()
+      const attachment = attachments.find((item) => item.id === args.attachmentId)
+      if (attachment === undefined) throw new GraphQLError('附件不存在或无权访问', { extensions: { code: 'NOT_FOUND' } })
+      if (attachment.projectId !== null) await requireVisibleProject(attachment.projectId, context)
+      return listAttachmentAnnotations(args.attachmentId)
     },
     dashboards: async (
       _parent: unknown,
@@ -6447,6 +6476,181 @@ export const resolvers = {
         detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
       })
       return result
+    },
+    requestTaskApproval: async (
+      _parent: unknown,
+      args: {
+        input: {
+          taskId: string
+          title?: string | null
+          description?: string | null
+          approverIds?: string[] | null
+          dueDate?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const task = await requireTaskCapability(args.input.taskId, context, 'write_task')
+      let approval
+      try {
+        approval = await requestTaskApproval(
+          {
+            ...args.input,
+            taskTitle: task.title,
+            projectId: task.projectId,
+          },
+          { id: principal.id, name: context.actor.name || principal.id },
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'approval.requested',
+        targetType: 'approval',
+        targetId: approval.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${task.id}; approvers=${approval.approverIds.length}; due=${approval.dueDate ?? '-'}`,
+      })
+      return approval
+    },
+    decideTaskApproval: async (
+      _parent: unknown,
+      args: { id: string; decision: 'approved' | 'rejected' | 'changes_requested'; comment?: string | null },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      const approval = await getApproval(args.id)
+      if (approval === null) throw new GraphQLError('审批不存在或已被删除', { extensions: { code: 'NOT_FOUND' } })
+      const task = await requireVisibleTask(approval.taskId, context)
+      const record = await getWorkspaceRecord(context.workspaceId)
+      const canManage = record !== null && canManageWorkspace(record, user.id)
+      let updated
+      try {
+        updated = await decideTaskApproval(
+          args.id,
+          { decision: args.decision, comment: args.comment ?? null },
+          { id: user.id, name: user.name || user.username, canManage },
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromUser(user),
+        action: 'approval.decided',
+        targetType: 'approval',
+        targetId: updated.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${task.id}; decision=${args.decision}; version=${updated.version}`,
+      })
+      return updated
+    },
+    createAttachmentAnnotation: async (
+      _parent: unknown,
+      args: { input: { taskId: string; attachmentId: string; page?: number | null; x: number; y: number; width: number; height: number; comment: string } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
+      const task = await requireTaskCapability(args.input.taskId, context, 'comment_task')
+      const attachments = task.projectId !== null ? await listAttachments(task.projectId) : []
+      const attachment = attachments.find((item) => item.id === args.input.attachmentId)
+      if (attachment === undefined) throw new GraphQLError('附件不存在或不属于当前任务项目', { extensions: { code: 'BAD_USER_INPUT' } })
+      let commentId: string | null = null
+      try {
+        const comment = await createTaskComment(
+          {
+            taskId: task.id,
+            body: `[Proofing] 附件「${attachment.filename}」第 ${args.input.page ?? 1} 页区域批注：${args.input.comment.trim()}`,
+            mentions: [],
+          },
+          { id: principal.id, kind: principal.kind, name: context.actor.name || principal.id },
+        )
+        commentId = comment.id
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      let annotation
+      try {
+        annotation = await createProofingAnnotation({
+          ...args.input,
+          projectId: task.projectId,
+          authorId: principal.id,
+          authorName: context.actor.name || principal.id,
+          commentId,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'proofing.annotation_created',
+        targetType: 'attachment_annotation',
+        targetId: annotation.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${task.id}; attachmentId=${annotation.attachmentId}; page=${annotation.page}; commentId=${commentId ?? '-'}`,
+      })
+      return annotation
+    },
+    updateAttachmentAnnotation: async (
+      _parent: unknown,
+      args: { input: { id: string; expectedVersion?: number | null; page?: number | null; x?: number | null; y?: number | null; width?: number | null; height?: number | null; comment?: string | null } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
+      const existing = await getProofingAnnotation(args.input.id)
+      if (existing === null) throw new GraphQLError('批注不存在或已被删除', { extensions: { code: 'NOT_FOUND' } })
+      await requireVisibleTask(existing.taskId, context)
+      const record = await getWorkspaceRecord(context.workspaceId)
+      const canManage = context.user !== null && record !== null && canManageWorkspace(record, context.user.id)
+      const { id, expectedVersion, page, x, y, width, height, comment } = args.input
+      let updated
+      try {
+        updated = await updateProofingAnnotation(
+          id,
+          {
+            ...(page !== undefined && page !== null ? { page } : {}),
+            ...(x !== undefined && x !== null ? { x } : {}),
+            ...(y !== undefined && y !== null ? { y } : {}),
+            ...(width !== undefined && width !== null ? { width } : {}),
+            ...(height !== undefined && height !== null ? { height } : {}),
+            ...(comment !== undefined && comment !== null ? { comment } : {}),
+          },
+          { expectedVersion: expectedVersion ?? undefined, actorId: principal.id, canManage },
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'proofing.annotation_updated',
+        targetType: 'attachment_annotation',
+        targetId: updated.id,
+        workspaceId: context.workspaceId,
+      })
+      return updated
+    },
+    deleteAttachmentAnnotation: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
+      const existing = await getProofingAnnotation(args.id)
+      if (existing === null) throw new GraphQLError('批注不存在或已被删除', { extensions: { code: 'NOT_FOUND' } })
+      await requireVisibleTask(existing.taskId, context)
+      const record = await getWorkspaceRecord(context.workspaceId)
+      const canManage = context.user !== null && record !== null && canManageWorkspace(record, context.user.id)
+      let deleted
+      try {
+        deleted = await deleteProofingAnnotation(args.id, { id: principal.id, canManage })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'proofing.annotation_deleted',
+        targetType: 'attachment_annotation',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+      })
+      return deleted
     },
     createDashboard: async (
       _parent: unknown,

@@ -2926,6 +2926,86 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Asana 吸纳 P1-11：Approvals 任务类型 + Proofing 批注 ——
+
+  enum ApprovalStatus { pending approved rejected changes_requested }
+  enum ApprovalDecision { approved rejected changes_requested }
+
+  type ApprovalDecisionRecord {
+    id: ID!
+    actorId: ID!
+    actorName: String!
+    decision: ApprovalDecision!
+    comment: String!
+    createdAt: String!
+  }
+
+  type Approval {
+    id: ID!
+    taskId: ID!
+    projectId: ID
+    title: String!
+    description: String!
+    status: ApprovalStatus!
+    requestedBy: ID!
+    requestedByName: String!
+    approverIds: [ID!]!
+    dueDate: String
+    decisions: [ApprovalDecisionRecord!]!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input RequestTaskApprovalInput {
+    taskId: ID!
+    title: String
+    description: String
+    approverIds: [ID!]
+    dueDate: String
+  }
+
+  type ProofingAnnotation {
+    id: ID!
+    taskId: ID!
+    projectId: ID
+    attachmentId: ID!
+    page: Int!
+    x: Float!
+    y: Float!
+    width: Float!
+    height: Float!
+    comment: String!
+    authorId: ID!
+    authorName: String!
+    commentId: ID
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input CreateAttachmentAnnotationInput {
+    taskId: ID!
+    attachmentId: ID!
+    page: Int
+    x: Float!
+    y: Float!
+    width: Float!
+    height: Float!
+    comment: String!
+  }
+
+  input UpdateAttachmentAnnotationInput {
+    id: ID!
+    expectedVersion: Int
+    page: Int
+    x: Float
+    y: Float
+    width: Float
+    height: Float
+    comment: String
+  }
+
   # —— Asana 吸纳 P1-10：自定义 Reporting Dashboard ——
 
   type DashboardWidget {
@@ -4533,6 +4613,12 @@ export const typeDefs = /* GraphQL */ `
     dashboard(id: ID!): Dashboard
     """计算 Dashboard 图表数据（可见任务聚合）。"""
     dashboardData(id: ID!): DashboardData
+    """任务的全部业务审批（独立于 TaskAcceptance）。"""
+    taskApprovals(taskId: ID!): [Approval!]!
+    """按 id 读取业务审批。"""
+    approval(id: ID!): Approval
+    """附件（图片/PDF）的全部 Proofing 区域批注。"""
+    attachmentAnnotations(attachmentId: ID!): [ProofingAnnotation!]!
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""
@@ -4862,6 +4948,16 @@ export const typeDefs = /* GraphQL */ `
     updateDashboard(input: UpdateDashboardInput!): Dashboard!
     """删除自定义 Reporting Dashboard（审计 dashboard.deleted）。"""
     deleteDashboard(id: ID!): Boolean!
+    """为任务发起业务审批（需 TASKS_WRITE + 任务可见；审计 approval.requested）。"""
+    requestTaskApproval(input: RequestTaskApprovalInput!): Approval!
+    """对业务审批做出决定（approved / rejected / changes_requested；审计 approval.decided）。"""
+    decideTaskApproval(id: ID!, decision: ApprovalDecision!, comment: String): Approval!
+    """创建图片/PDF 附件的 Proofing 区域批注，并可同时写入任务评论（需 ACTIVITY_WRITE）。"""
+    createAttachmentAnnotation(input: CreateAttachmentAnnotationInput!): ProofingAnnotation!
+    """更新 Proofing 区域批注（作者或工作区管理员；支持 expectedVersion）。"""
+    updateAttachmentAnnotation(input: UpdateAttachmentAnnotationInput!): ProofingAnnotation!
+    """删除 Proofing 区域批注（作者或工作区管理员）。"""
+    deleteAttachmentAnnotation(id: ID!): Boolean!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

@@ -25,3 +25,9 @@
 - **GraphQL / MCP**：Query `dashboards(projectId?)`、`dashboard(id)`、`dashboardData(id)`；Mutation `createDashboard/updateDashboard/deleteDashboard`（需 `WORKSPACE_WRITE`）。MCP `Dashboards / GetDashboard / DashboardData / CreateDashboard / UpdateDashboard / DeleteDashboard`。
 - **前端**：Sidebar「Dashboards」→ `/dashboards`（`src/routes/DashboardsPage.tsx`）：仪表盘列表/创建/删除、widget 配置（类型/指标/分组）、6 类图表渲染（CSS/SVG）。
 - **测试**：`tests/server/asanaDashboards.test.ts` 2 项通过（6 类图数据/指标/分组聚合；GraphQL CRUD、数据聚合、版本冲突、审计）；`pnpm typecheck` 通过。
+
+## P1-11 Approvals 任务类型 + Proofing 批注 MVP
+
+- **Approvals（独立于 TaskAcceptance）**：`src/domain/approval.ts` 定义 `Approval`（taskId/projectId/title/description/status pending|approved|rejected|changes_requested/requestedBy/approverIds/dueDate/decisions[]）与决策记录；`server/approvals.ts`（`<dataDir>/approvals.json`）实现请求与决策；GraphQL `taskApprovals(taskId)`、`approval(id)`、`requestTaskApproval(input)`（需 TASKS_WRITE + write_task）、`decideTaskApproval(id, decision, comment)`（Human；approver 列表为空或包含当前用户或工作区 owner/admin 可决定）；审计 `approval.requested/decided`。
+- **Proofing 区域批注**：`ProofingAnnotation`（attachmentId/page/x/y/width/height 归一化 0–1 且不超界/comment/authorId/commentId）；`<dataDir>/attachment-annotations.json`；GraphQL `attachmentAnnotations(attachmentId)`、`createAttachmentAnnotation`（需 ACTIVITY_WRITE + comment_task，校验附件属于任务项目，自动创建 `[Proofing]` 任务评论并返回 commentId）、`updateAttachmentAnnotation`（作者或工作区管理员，expectedVersion 乐观锁）、`deleteAttachmentAnnotation`；审计 `proofing.annotation_created/updated/deleted`。
+- **测试**：`tests/server/asanaApprovals.test.ts` 2 项通过（请求/决定/审批人权限/审计；批注越界校验/自动评论/列表/更新版本/删除权限）；`pnpm typecheck` 通过。图片/PDF 首页预览与批注 UI 留待后续前端迭代，当前提供完整 API 能力。
