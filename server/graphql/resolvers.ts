@@ -488,6 +488,8 @@ import { getPortfolioTimeline, getProjectTimeline } from '../timeline'
 import { createRecord, createRecordTable, deleteRecord, deleteRecordTable, getRecordTable, importRecordsCsv, listRecordTables, listRecords, updateRecord, updateRecordTable } from '../recordTables'
 import { acceptMeetingSuggestions, createMeetingCapture, getMeetingCapture, listMeetingCaptures } from '../meetingCaptures'
 import { createTaskRecurrence, deleteTaskRecurrence, getTaskRecurrence, listTaskRecurrences, runTaskRecurrence, updateTaskRecurrence } from '../taskRecurrences'
+import { createRule, createRuleFromTemplate, deleteRule, getRule, listRuleRuns, listRules, updateRule, triggerTaskEventRules } from '../rules'
+import { RULE_TEMPLATES } from '../../src/domain/rule'
 import { createProofingAnnotation, decideTaskApproval, deleteProofingAnnotation, getApproval, getProofingAnnotation, listAttachmentAnnotations, listTaskApprovals, requestTaskApproval, updateProofingAnnotation } from '../approvals'
 import { computeGoalProgress as computeGoalProgressPure, keyResultPercent } from '../../src/domain/goal'
 import { getPortfolioReport } from '../portfolio'
@@ -759,6 +761,17 @@ function triggerTaskEventAutomationsSafe(event: Parameters<typeof triggerTaskEve
       cause instanceof Error ? cause.message : String(cause),
     )
   })
+  if (event.type === 'created' || event.type === 'status_changed' || event.type === 'assigned') {
+    void triggerTaskEventRules({
+      type: event.type,
+      task: event.task,
+      fromStatus: event.fromStatus ?? null,
+      toStatus: event.toStatus ?? null,
+      actorKind: event.actorKind,
+    }).catch((cause) => {
+      console.warn('[rules] 任务事件触发失败:', cause instanceof Error ? cause.message : String(cause))
+    })
+  }
 }
 
 /** 把 ProjectWorkflowSettings 转为 GraphQL 输出。 */
@@ -3449,6 +3462,42 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    rules: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
+      if (args.projectId !== undefined && args.projectId !== null && args.projectId.length > 0) {
+        await requireVisibleProject(args.projectId, context)
+        return listRules(args.projectId)
+      }
+      const list = await listRules()
+      return list.filter((rule) =>
+        rule.projectId === null || hasProjectCapabilityNow(context, rule.projectId, 'view_project'),
+      )
+    },
+    rule: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
+      const rule = await getRule(args.id)
+      if (rule === null) return null
+      if (rule.projectId !== null && !hasProjectCapabilityNow(context, rule.projectId, 'view_project')) return null
+      return rule
+    },
+    ruleTemplates: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return RULE_TEMPLATES
+    },
+    ruleRuns: async (
+      _parent: unknown,
+      args: { ruleId?: string | null; taskId?: string | null; limit?: number | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return listRuleRuns({ ruleId: args.ruleId ?? null, taskId: args.taskId ?? null, limit: args.limit ?? null })
     },
     taskRecurrences: async (
       _parent: unknown,
@@ -6552,6 +6601,89 @@ export const resolvers = {
         detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
       })
       return result
+    },
+    createRule: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createRule>[0] },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      let rule
+      try {
+        rule = await createRule(args.input, principal.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'rule.created',
+        targetType: 'rule',
+        targetId: rule.id,
+        workspaceId: context.workspaceId,
+        detail: `name=${rule.name}; event=${rule.trigger.event}; actions=${rule.actions.length}`,
+      })
+      return rule
+    },
+    createRuleFromTemplate: async (
+      _parent: unknown,
+      args: { input: { templateId: string; projectId?: string | null } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      let rule
+      try {
+        rule = await createRuleFromTemplate(args.input.templateId, args.input.projectId ?? null, principal.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'rule.created',
+        targetType: 'rule',
+        targetId: rule.id,
+        workspaceId: context.workspaceId,
+        detail: `template=${args.input.templateId}; projectId=${rule.projectId ?? '-'}`,
+      })
+      return rule
+    },
+    updateRule: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof updateRule>[1] & { id: string; expectedVersion?: number | null } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      let rule
+      try {
+        rule = await updateRule(id, patch, { expectedVersion: expectedVersion ?? undefined })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'rule.updated',
+        targetType: 'rule',
+        targetId: rule.id,
+        workspaceId: context.workspaceId,
+        detail: `enabled=${rule.enabled}; version=${rule.version}`,
+      })
+      return rule
+    },
+    deleteRule: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const deleted = await deleteRule(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'rule.deleted',
+          targetType: 'rule',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+        })
+        return deleted
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
     createTaskRecurrence: async (
       _parent: unknown,

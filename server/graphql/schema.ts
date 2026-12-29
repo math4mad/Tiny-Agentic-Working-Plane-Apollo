@@ -2926,6 +2926,109 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Asana 吸纳 P1-17：Rules 触发-条件-动作构建器与规则库 ——
+
+  type RuleTrigger {
+    event: String!
+    fromStatus: String
+    toStatus: String
+    priority: String
+    tag: String
+  }
+  input RuleTriggerInput {
+    event: String!
+    fromStatus: String
+    toStatus: String
+    priority: String
+    tag: String
+  }
+  type RuleCondition {
+    statuses: [String!]!
+    priorities: [String!]!
+    tags: [String!]!
+    projectId: ID
+    query: String
+  }
+  input RuleConditionInput {
+    statuses: [String!]
+    priorities: [String!]
+    tags: [String!]
+    projectId: ID
+    query: String
+  }
+  type RuleAction {
+    type: String!
+    value: String
+    fieldId: ID
+    fieldValue: String
+  }
+  input RuleActionInput {
+    type: String!
+    value: String
+    fieldId: ID
+    fieldValue: String
+  }
+  type Rule {
+    id: ID!
+    name: String!
+    description: String!
+    projectId: ID
+    trigger: RuleTrigger!
+    conditions: RuleCondition!
+    actions: [RuleAction!]!
+    enabled: Boolean!
+    templateId: ID
+    createdBy: ID!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+  input CreateRuleInput {
+    name: String!
+    description: String
+    projectId: ID
+    trigger: RuleTriggerInput!
+    conditions: RuleConditionInput
+    actions: [RuleActionInput!]!
+    enabled: Boolean
+    templateId: ID
+  }
+  input UpdateRuleInput {
+    id: ID!
+    expectedVersion: Int
+    name: String
+    description: String
+    projectId: ID
+    trigger: RuleTriggerInput
+    conditions: RuleConditionInput
+    actions: [RuleActionInput!]
+    enabled: Boolean
+  }
+  type RuleTemplate {
+    id: ID!
+    name: String!
+    description: String!
+    icon: String!
+    trigger: RuleTrigger!
+    conditions: RuleCondition!
+    actions: [RuleAction!]!
+  }
+  input CreateRuleFromTemplateInput {
+    templateId: ID!
+    projectId: ID
+  }
+  type RuleRun {
+    id: ID!
+    ruleId: ID!
+    ruleName: String!
+    taskId: ID!
+    event: String!
+    actionsApplied: Int!
+    errors: [String!]!
+    summary: String!
+    createdAt: String!
+  }
+
   # —— Asana 吸纳 P1-16：Recurring Tasks ——
 
   type TaskRecurrenceTemplate {
@@ -4864,6 +4967,14 @@ export const typeDefs = /* GraphQL */ `
     meetingCapture(id: ID!): MeetingCapture
     """循环任务规则列表（可按项目过滤）。"""
     taskRecurrences(projectId: ID): [TaskRecurrence!]!
+    """Rules 列表（可按项目过滤）。"""
+    rules(projectId: ID): [Rule!]!
+    """按 id 读取 Rule。"""
+    rule(id: ID!): Rule
+    """内置规则模板库。"""
+    ruleTemplates: [RuleTemplate!]!
+    """规则执行活动日志（新 → 旧）。"""
+    ruleRuns(ruleId: ID, taskId: ID, limit: Int): [RuleRun!]!
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""
@@ -5231,6 +5342,14 @@ export const typeDefs = /* GraphQL */ `
     deleteTaskRecurrence(id: ID!): Boolean!
     """立即执行一次循环任务规则（创建下一次任务并推进 nextRunAt；审计 task_recurrence.run）。"""
     runTaskRecurrence(id: ID!): RunTaskRecurrenceResult!
+    """创建 Rule（需 WORKSPACE_WRITE；审计 rule.created）。"""
+    createRule(input: CreateRuleInput!): Rule!
+    """从规则模板创建 Rule（审计 rule.created）。"""
+    createRuleFromTemplate(input: CreateRuleFromTemplateInput!): Rule!
+    """更新 Rule（支持 expectedVersion；审计 rule.updated）。"""
+    updateRule(input: UpdateRuleInput!): Rule!
+    """删除 Rule（审计 rule.deleted）。"""
+    deleteRule(id: ID!): Boolean!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

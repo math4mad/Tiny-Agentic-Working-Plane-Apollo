@@ -1,0 +1,8 @@
+mutation UpdateRule($input: UpdateRuleInput!) {
+  updateRule(input: $input) {
+    id name description projectId enabled templateId createdBy createdAt updatedAt version
+    trigger { event fromStatus toStatus priority tag }
+    conditions { statuses priorities tags projectId query }
+    actions { type value fieldId fieldValue }
+  }
+}

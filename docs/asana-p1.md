@@ -75,3 +75,10 @@
 - **GraphQL / MCP**：Query `taskRecurrences(projectId?)`；Mutation `createTaskRecurrence / updateTaskRecurrence / deleteTaskRecurrence / runTaskRecurrence`（TASKS_WRITE + write_task；审计 `task_recurrence.created/updated/deleted/run`）。MCP `TaskRecurrences / CreateTaskRecurrence / UpdateTaskRecurrence / DeleteTaskRecurrence / RunTaskRecurrence`。
 - **前端**：Sidebar「Recurring Tasks」→ `/recurring`（`src/routes/RecurringPage.tsx`）：创建规则（项目/标题/频率/cron/时区/标签）、启用停用、立即运行、删除。
 - **测试**：`tests/server/asanaRecurring.test.ts` 2 项通过（cron 下次时间/任务草稿；GraphQL 创建/运行/tick/更新/删除/审计）；`pnpm typecheck` 通过。
+
+## P1-17 Rules 触发-条件-动作构建器与规则库
+
+- **领域模型**：`src/domain/rule.ts`：Rule（trigger created/status_changed/assigned 可选 fromStatus/toStatus/priority/tag；conditions statuses/priorities/tags/projectId/query；actions assign/add_tag/remove_tag/comment/set_field/notify）；内置 5 个规则模板（高优自动指派、进入评审自动评论、Bug 自动分诊、完成自动记录总结、分配后整理标签）；纯函数 `ruleTriggerMatches` / `ruleMatchesTask`。
+- **服务与执行**：`server/rules.ts`（`rules.json` 保存 rules + 最近 500 条 runs）：规则 CRUD（expectedVersion 乐观锁）与模板创建；`triggerTaskEventRules` 评估启用规则并在匹配后执行动作（更新任务/评论/通知），跳过 `actorKind=agent` 事件防循环；每次执行写入 RuleRun 并写审计 `rule.applied`；resolver 的 task event 触发 hook 同时触发 Automations 与 Rules（best-effort 不阻断主流程）。
+- **GraphQL / MCP**：Query `rules(projectId?) / rule(id) / ruleTemplates / ruleRuns(ruleId?, taskId?, limit?)`；Mutation `createRule / createRuleFromTemplate / updateRule / deleteRule`（需 WORKSPACE_WRITE；审计 `rule.created/updated/deleted`）。MCP `Rules / RuleTemplates / RuleRuns / CreateRule / CreateRuleFromTemplate / UpdateRule / DeleteRule`。
+- **测试**：`tests/server/asanaRules.test.ts` 2 项通过（触发/条件匹配与模板；GraphQL 创建/执行 assign+tag+comment、防循环跳过 agent 事件、模板创建、运行日志、更新/删除与审计）；`pnpm typecheck` 通过。

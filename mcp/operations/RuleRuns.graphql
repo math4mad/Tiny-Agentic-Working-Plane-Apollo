@@ -1,0 +1,3 @@
+query RuleRuns($ruleId: ID, $taskId: ID, $limit: Int) {
+  ruleRuns(ruleId: $ruleId, taskId: $taskId, limit: $limit) { id ruleId ruleName taskId event actionsApplied errors summary createdAt }
+}

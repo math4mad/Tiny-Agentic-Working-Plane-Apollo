@@ -184,6 +184,14 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateReview($input: ReviewCreateInput!) {\n  createReview(input: $input) {\n    id\n    taskId\n    actor {\n      kind\n      name\n      modelId\n    }\n    rating\n    kind\n    summary\n    createdAt\n  }\n}"
   },
   {
+    "name": "CreateRule",
+    "source": "mutation CreateRule($input: CreateRuleInput!) {\n  createRule(input: $input) {\n    id name description projectId enabled templateId createdBy createdAt updatedAt version\n    trigger { event fromStatus toStatus priority tag }\n    conditions { statuses priorities tags projectId query }\n    actions { type value fieldId fieldValue }\n  }\n}"
+  },
+  {
+    "name": "CreateRuleFromTemplate",
+    "source": "mutation CreateRuleFromTemplate($input: CreateRuleFromTemplateInput!) {\n  createRuleFromTemplate(input: $input) {\n    id name description projectId enabled templateId createdBy createdAt updatedAt version\n    trigger { event fromStatus toStatus priority tag }\n    conditions { statuses priorities tags projectId query }\n    actions { type value fieldId fieldValue }\n  }\n}"
+  },
+  {
     "name": "CreateSavedView",
     "source": "mutation CreateSavedView($input: CreateSavedViewInput!) {\n  createSavedView(input: $input) {\n    id\n    scope\n    projectId\n    name\n    description\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    isShared\n    pinned\n    version\n  }\n}"
   },
@@ -318,6 +326,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteRetroEntry",
     "source": "mutation DeleteRetroEntry($id: ID!) {\n  deleteRetroEntry(id: $id)\n}"
+  },
+  {
+    "name": "DeleteRule",
+    "source": "mutation DeleteRule($id: ID!) { deleteRule(id: $id) }"
   },
   {
     "name": "DeleteSavedView",
@@ -892,6 +904,18 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation RotateWebhookSecret($id: ID!) {\n  rotateWebhookSecret(id: $id) {\n    secret\n    endpoint {\n      id\n      workspaceId\n      name\n      url\n      events\n      projectIds\n      filters { statuses priorities buckets assigneeId projectId proposalId milestoneId tag visibility due blocked query }\n      enabled\n      createdAt\n      updatedAt\n      createdBy\n      version\n    }\n  }\n}"
   },
   {
+    "name": "RuleRuns",
+    "source": "query RuleRuns($ruleId: ID, $taskId: ID, $limit: Int) {\n  ruleRuns(ruleId: $ruleId, taskId: $taskId, limit: $limit) { id ruleId ruleName taskId event actionsApplied errors summary createdAt }\n}"
+  },
+  {
+    "name": "RuleTemplates",
+    "source": "query RuleTemplates {\n  ruleTemplates {\n    id name description icon\n    trigger { event fromStatus toStatus priority tag }\n    conditions { statuses priorities tags projectId query }\n    actions { type value fieldId fieldValue }\n  }\n}"
+  },
+  {
+    "name": "Rules",
+    "source": "query Rules($projectId: ID) {\n  rules(projectId: $projectId) {\n    id name description projectId enabled templateId createdBy createdAt updatedAt version\n    trigger { event fromStatus toStatus priority tag }\n    conditions { statuses priorities tags projectId query }\n    actions { type value fieldId fieldValue }\n  }\n}"
+  },
+  {
     "name": "RunAgent",
     "source": "mutation RunAgent($input: RunAgentInput!) {\n  runAgent(input: $input) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    inputTokens\n    outputTokens\n    changedFiles\n    memo {\n      id\n      title\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n    submission {\n      id\n      hash\n      machine\n      note\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n    review {\n      id\n      taskId\n      rating\n      kind\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n    }\n  }\n}"
   },
@@ -1086,6 +1110,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateRetroEntry",
     "source": "mutation UpdateRetroEntry($input: UpdateRetroEntryInput!) {\n  updateRetroEntry(input: $input) {\n    id\n    projectId\n    title\n    phase\n    kind\n    background\n    cause\n    conclusion\n    links\n    createdAt\n    updatedAt\n    createdBy\n  }\n}"
+  },
+  {
+    "name": "UpdateRule",
+    "source": "mutation UpdateRule($input: UpdateRuleInput!) {\n  updateRule(input: $input) {\n    id name description projectId enabled templateId createdBy createdAt updatedAt version\n    trigger { event fromStatus toStatus priority tag }\n    conditions { statuses priorities tags projectId query }\n    actions { type value fieldId fieldValue }\n  }\n}"
   },
   {
     "name": "UpdateSavedView",

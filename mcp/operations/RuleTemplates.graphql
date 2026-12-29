@@ -1,0 +1,8 @@
+query RuleTemplates {
+  ruleTemplates {
+    id name description icon
+    trigger { event fromStatus toStatus priority tag }
+    conditions { statuses priorities tags projectId query }
+    actions { type value fieldId fieldValue }
+  }
+}
