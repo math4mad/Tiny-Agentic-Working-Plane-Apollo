@@ -17,6 +17,7 @@ import { handleShareRequest } from './share'
 import { handleIntakeRequest } from './intake'
 import { handleDocumentShareRequest } from './documentShare'
 import { tickAuditForwarders } from './auditForward'
+import { flushEmailOutbox } from './notificationEmail'
 import {
   incCounter,
   incGauge,
@@ -807,6 +808,43 @@ if (auditForwardIntervalMs > 0) {
   auditForwardTimer.unref?.()
 }
 
+const emailOutboxIntervalMs = (() => {
+  const raw = process.env.WORKING_PLANE_EMAIL_OUTBOX_INTERVAL_MS?.trim()
+  const parsed = raw ? Number.parseInt(raw, 10) : 30_000
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+})()
+let emailOutboxTimer: NodeJS.Timeout | null = null
+if (emailOutboxIntervalMs > 0) {
+  const runEmailOutboxTick = async (): Promise<void> => {
+    const startedAt = performance.now()
+    try {
+      const workspaceRecords = await listAllWorkspaces()
+      for (const record of workspaceRecords) {
+        await runWithWorkspace(runtimeOf(record), async () => {
+          const result = await flushEmailOutbox()
+          if (result.emails > 0) {
+            console.log(
+              `[email-outbox] workspace=${record.id} emails=${result.emails} sent=${result.sent} failed=${result.failed} skipped=${result.skipped}`,
+            )
+          }
+        })
+      }
+    } catch (cause) {
+      incCounter('wp_background_tick_errors_total', { task: 'email_outbox' })
+      console.warn(
+        '[email-outbox] 发送扫描失败:',
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    } finally {
+      observeHistogram('wp_background_tick_ms', performance.now() - startedAt, {
+        task: 'email_outbox',
+      })
+    }
+  }
+  emailOutboxTimer = setInterval(() => void runEmailOutboxTick(), emailOutboxIntervalMs)
+  emailOutboxTimer.unref?.()
+}
+
 const metricsSampleIntervalMs = (() => {
   const raw = process.env.WORKING_PLANE_METRICS_INTERVAL_MS?.trim()
   const parsed = raw ? Number.parseInt(raw, 10) : 5_000
@@ -828,6 +866,7 @@ let shuttingDown = false
 const shutdown = async (): Promise<void> => {
   if (metricsSampleTimer !== undefined) clearInterval(metricsSampleTimer)
   if (auditForwardTimer !== null) clearInterval(auditForwardTimer)
+  if (emailOutboxTimer !== null) clearInterval(emailOutboxTimer)
   if (shuttingDown) return
   shuttingDown = true
   if (automationTimer !== null) clearInterval(automationTimer)

@@ -33,6 +33,7 @@ import {
   writeTextAtomic,
 } from './storage'
 import { getTask } from './tasks'
+import { enqueueNotificationEmailSafe } from './notificationEmail'
 import { getWorkspaceMemberIds, getWorkspaceRecord } from './workspaces'
 
 export const INBOX_CHANGED = 'INBOX_CHANGED'
@@ -437,6 +438,13 @@ export async function notifyTaskEvent(input: NotifyTaskEventInput): Promise<Noti
       unreadCount: created.counts.get(notification.userId) ?? 0,
       at: notification.createdAt,
     })
+    await enqueueNotificationEmailSafe({
+      userId: notification.userId,
+      kind: notification.kind,
+      title: notification.title,
+      summary: notification.summary,
+      taskId: notification.taskId,
+    })
   }
   return created.fresh
 }
@@ -534,6 +542,13 @@ export async function notifyWorkspaceManagers(
       notification,
       unreadCount: created.counts.get(notification.userId) ?? 0,
       at: notification.createdAt,
+    })
+    await enqueueNotificationEmailSafe({
+      userId: notification.userId,
+      kind: notification.kind,
+      title: notification.title,
+      summary: notification.summary,
+      taskId: notification.taskId,
     })
   }
   return created.fresh

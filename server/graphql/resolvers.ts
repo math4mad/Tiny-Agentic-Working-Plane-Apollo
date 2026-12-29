@@ -31,6 +31,10 @@ import { appendAuditEvent, auditActorFromUser, exportAuditEvents, listAuditEvent
 import { formatAuditCsv, formatAuditJson, redactAuditEvent } from '../../src/domain/auditLog'
 import { listSensitiveRules } from '../../src/domain/sensitiveScan'
 import {
+  getNotificationPreference,
+  updateNotificationPreference,
+} from '../notificationEmail'
+import {
   createAuditForwarder,
   deleteAuditForwarder,
   listAuditForwardDeliveries,
@@ -3003,6 +3007,14 @@ export const resolvers = {
     ) => {
       await requireWorkspaceManager(context)
       return listAuditForwardDeliveries(args.forwarderId ?? null, args.limit ?? 50)
+    },
+    notificationPreferences: async (
+      _parent: unknown,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      return getNotificationPreference(user.id)
     },
     // —— 模型调用用量账本（Usage Ledger） ——
     usageSummary: async (
@@ -8056,6 +8068,35 @@ export const resolvers = {
         workspaceId: context.workspaceId,
       })
       return deleted
+    },
+    updateNotificationPreferences: async (
+      _parent: unknown,
+      args: {
+        input: {
+          emailEnabled?: boolean | null
+          emailAddress?: string | null
+          digestMinutes?: number | null
+          mutedKinds?: string[] | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      let preference
+      try {
+        preference = await updateNotificationPreference(user.id, args.input)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromUser(user),
+        action: 'notification_preferences.updated',
+        targetType: 'notification_preference',
+        targetId: user.id,
+        workspaceId: context.workspaceId,
+        detail: `emailEnabled=${preference.emailEnabled}; digestMinutes=${preference.digestMinutes}; mutedKinds=${preference.mutedKinds.length}`,
+      })
+      return preference
     },
     createMcpConnector: async (
       _parent: unknown,

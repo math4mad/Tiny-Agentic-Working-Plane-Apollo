@@ -1625,6 +1625,22 @@ export const typeDefs = /* GraphQL */ `
     valueHashes: [String!]
   }
 
+  type NotificationPreference {
+    emailEnabled: Boolean!
+    emailAddress: String
+    """0 = 即时发送；>0 = 聚合摘要间隔（分钟，默认 5，最大 60）。"""
+    digestMinutes: Int!
+    mutedKinds: [String!]!
+    updatedAt: String!
+  }
+
+  input UpdateNotificationPreferenceInput {
+    emailEnabled: Boolean
+    emailAddress: String
+    digestMinutes: Int
+    mutedKinds: [String!]
+  }
+
   type AuditForwarder {
     id: ID!
     name: String!
@@ -3724,6 +3740,8 @@ export const typeDefs = /* GraphQL */ `
     auditForwarders: [AuditForwarder!]!
     """审计日志外部转发投递日志（新 → 旧；仅 Human 工作区所有者 / 管理员）。"""
     auditForwardDeliveries(forwarderId: ID, limit: Int): [AuditForwardDelivery!]!
+    """当前登录用户的邮件通知偏好（默认 email 关闭；仅本人）。"""
+    notificationPreferences: NotificationPreference!
     """模型调用用量汇总与分维度统计（需 TASKS_READ；遵守工作区与 private 任务可见性）。"""
     usageSummary(filter: UsageFilterInput): UsageSummary!
     """按指定维度聚合模型调用用量（需 TASKS_READ）。"""
@@ -4133,6 +4151,8 @@ export const typeDefs = /* GraphQL */ `
     updateAuditForwarder(input: UpdateAuditForwarderInput!): AuditForwarder!
     """删除审计日志外部转发配置（仅 Human 工作区所有者 / 管理员）。"""
     deleteAuditForwarder(id: ID!): Boolean!
+    """更新当前登录用户的邮件通知偏好（仅本人；默认关闭；审计）。"""
+    updateNotificationPreferences(input: UpdateNotificationPreferenceInput!): NotificationPreference!
     """创建外部 MCP connector（仅工作区所有者 / 管理员）。"""
     createMcpConnector(input: CreateMcpConnectorInput!): McpConnector!
     """更新外部 MCP connector（仅工作区所有者 / 管理员；支持 expectedVersion）。"""
