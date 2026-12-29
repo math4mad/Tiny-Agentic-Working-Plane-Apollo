@@ -1,0 +1,15 @@
+query ListWorklogs($filter: WorklogFilterInput) {
+  worklogs(filter: $filter) {
+    id
+    workspaceId
+    taskId
+    userId
+    startedAt
+    endedAt
+    durationMinutes
+    note
+    createdAt
+    updatedAt
+    version
+  }
+}

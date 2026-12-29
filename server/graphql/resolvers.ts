@@ -488,6 +488,25 @@ import {
   updateAutomation,
 } from '../automations'
 import { exportProjectConfig, importProjectConfig } from '../projectConfig'
+import {
+  cancelTimer,
+  createWorklog,
+  deleteWorklog,
+  getActiveTimer,
+  getWorklog,
+  listWorklogs,
+  startTimer,
+  stopTimer,
+  trackedMinutesForTask,
+  updateWorklog,
+} from '../worklogs'
+import {
+  buildWorklogReport,
+  filterWorklogs,
+  formatWorklogsCsv,
+  resolveWorklogFilter,
+  type WorklogFilter,
+} from '../../src/domain/worklog'
 import { documentEntityUri } from '../../src/domain/workingPlaneUri'
 
 /** 由当前 GraphQL 上下文派生审计主体（Human 优先，其次 Agent）。 */
@@ -614,6 +633,7 @@ function toGraphQLWorkflowSettings(settings: Awaited<ReturnType<typeof getProjec
     triageEnabled: settings.triageEnabled,
     autoCompleteChildrenOnParentDone: settings.autoCompleteChildrenOnParentDone,
     autoCompleteParentOnAllChildrenDone: settings.autoCompleteParentOnAllChildrenDone,
+    timeTrackingEnabled: settings.timeTrackingEnabled,
     statusDisplay: orderedTaskStatuses(settings).map((item) => ({
       status: item.status,
       category: item.category,
@@ -780,6 +800,58 @@ async function loadUsageQueryContext(
   } catch (cause) {
     throw toGraphQLError(cause, 'BAD_USER_INPUT')
   }
+}
+
+async function loadVisibleWorklogs(
+  context: GraphQLContext,
+  rawFilter: WorklogFilter | null | undefined,
+): Promise<{
+  logs: Awaited<ReturnType<typeof listWorklogs>>
+  taskTitle: (taskId: string) => string
+  projectIdForTask: (taskId: string) => string | null
+  userName: (userId: string) => string
+  projectName: (projectId: string | null) => string
+}> {
+  let filter
+  try {
+    filter = resolveWorklogFilter(rawFilter ?? null)
+  } catch (cause) {
+    throw toGraphQLError(cause, 'BAD_USER_INPUT')
+  }
+  const [allLogs, tasks, users, org] = await Promise.all([
+    listWorklogs(),
+    readTasks(),
+    listUsers(),
+    getWorkspaceOrg(),
+  ])
+  const taskById = new Map(tasks.map((task) => [task.id, task]))
+  const projectIdForTask = (taskId: string): string | null => taskById.get(taskId)?.projectId ?? null
+  const logs = filterWorklogs(allLogs, filter, projectIdForTask).filter((log) => {
+    const task = taskById.get(log.taskId)
+    return task !== undefined && canViewTask(task, context)
+  })
+  const userNameById = new Map(users.map((user) => [user.id, user.name.trim() || user.username]))
+  const projectNameById = new Map(org.projects.map((project) => [project.id, project.name]))
+  return {
+    logs,
+    taskTitle: (taskId) => taskById.get(taskId)?.title ?? taskId,
+    projectIdForTask,
+    userName: (userId) => userNameById.get(userId) ?? userId,
+    projectName: (projectId) => (projectId === null ? '未归属项目' : (projectNameById.get(projectId) ?? projectId)),
+  }
+}
+
+async function canManageWorklogForContext(
+  context: GraphQLContext,
+  worklogUserId: string,
+): Promise<boolean> {
+  if (context.user !== null) {
+    if (context.user.id === worklogUserId) return true
+    const record = await getWorkspaceRecord(context.workspaceId)
+    return record !== null && canManageWorkspace(record, context.user.id)
+  }
+  if (context.agent !== null) return context.agent.id === worklogUserId
+  return false
 }
 
 function usageRowLabel(query: UsageQueryContext, dimension: UsageDimension, key: string): string {
@@ -1640,6 +1712,7 @@ export const resolvers = {
     engagement: (task: Task & { engagement?: TaskEngagement }) =>
       task.engagement ?? getTaskEngagement(task.id),
     commentCount: (task: Task) => countTaskComments(task.id),
+    trackedMinutes: (task: Task) => trackedMinutesForTask(task.id),
     relations: (task: Task) => listTaskRelations(task.id),
     uri: (task: Task, _args: unknown, context: GraphQLContext) =>
       taskEntityUri(context.workspaceId, task.id),
@@ -2837,6 +2910,63 @@ export const resolvers = {
     ) => {
       await requireWorkspaceManager(context)
       return getIntakeForm(args.id)
+    },
+    worklogs: async (
+      _parent: unknown,
+      args: { filter?: WorklogFilter | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const data = await loadVisibleWorklogs(context, args.filter ?? null)
+      return data.logs
+    },
+    activeTimer: async (
+      _parent: unknown,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_READ')
+      const timer = await getActiveTimer(principal.id)
+      if (timer === null) return null
+      const task = await getTask(timer.taskId)
+      if (task === null || !canViewTask(task, context)) return null
+      return timer
+    },
+    worklogReport: async (
+      _parent: unknown,
+      args: { filter?: WorklogFilter | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const data = await loadVisibleWorklogs(context, args.filter ?? null)
+      return buildWorklogReport(data.logs, {
+        userName: data.userName,
+        taskTitle: data.taskTitle,
+        projectIdForTask: data.projectIdForTask,
+      })
+    },
+    exportWorklogsCsv: async (
+      _parent: unknown,
+      args: { filter?: WorklogFilter | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const data = await loadVisibleWorklogs(context, args.filter ?? null)
+      const csv = formatWorklogsCsv(data.logs, {
+        userName: data.userName,
+        taskTitle: data.taskTitle,
+        projectIdForTask: data.projectIdForTask,
+        projectName: data.projectName,
+      })
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'worklog.csv_exported',
+        targetType: 'worklog',
+        targetId: context.workspaceId,
+        workspaceId: context.workspaceId,
+        detail: `count=${data.logs.length}; taskId=${args.filter?.taskId ?? '-'}; userId=${args.filter?.userId ?? '-'}; projectId=${args.filter?.projectId ?? '-'}; from=${args.filter?.from ?? '-'}; to=${args.filter?.to ?? '-'}`,
+      })
+      return csv
     },
     webhookDeliveries: async (
       _parent: unknown,
@@ -6317,6 +6447,7 @@ export const resolvers = {
           triageEnabled?: boolean | null
           autoCompleteChildrenOnParentDone?: boolean | null
           autoCompleteParentOnAllChildrenDone?: boolean | null
+          timeTrackingEnabled?: boolean | null
           statusDisplay?: Array<{
             status: 'open' | 'in_progress' | 'review' | 'completed'
             label?: string | null
@@ -6345,6 +6476,9 @@ export const resolvers = {
         args.input.autoCompleteParentOnAllChildrenDone !== null
       ) {
         patch.autoCompleteParentOnAllChildrenDone = args.input.autoCompleteParentOnAllChildrenDone
+      }
+      if (args.input.timeTrackingEnabled !== undefined && args.input.timeTrackingEnabled !== null) {
+        patch.timeTrackingEnabled = args.input.timeTrackingEnabled
       }
       if (Array.isArray(args.input.statusDisplay)) {
         const statusDisplay: NonNullable<ProjectWorkflowSettingsPatch['statusDisplay']> = {}
@@ -6375,6 +6509,7 @@ export const resolvers = {
           triageEnabled: settings.triageEnabled,
           autoCompleteChildrenOnParentDone: settings.autoCompleteChildrenOnParentDone,
           autoCompleteParentOnAllChildrenDone: settings.autoCompleteParentOnAllChildrenDone,
+          timeTrackingEnabled: settings.timeTrackingEnabled,
           version: settings.version,
         }),
       })
@@ -6820,6 +6955,193 @@ export const resolvers = {
         detail: `projectId=${form.projectId}; version=${form.version}`,
       })
       return form
+    },
+    // —— Plane P1-5b：轻量 Time Tracking / Worklog ——
+    createWorklog: async (
+      _parent: unknown,
+      args: {
+        input: {
+          taskId: string
+          startedAt: string
+          endedAt?: string | null
+          durationMinutes?: number | null
+          note?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      await requireVisibleTask(args.input.taskId, context)
+      let log
+      try {
+        log = await createWorklog(
+          {
+            taskId: args.input.taskId,
+            startedAt: args.input.startedAt,
+            endedAt: args.input.endedAt ?? null,
+            durationMinutes: args.input.durationMinutes ?? null,
+            note: args.input.note ?? null,
+          },
+          principal.id,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'worklog.created',
+        targetType: 'worklog',
+        targetId: log.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${log.taskId}; userId=${log.userId}; durationMinutes=${log.durationMinutes}; startedAt=${log.startedAt}`,
+      })
+      return log
+    },
+    updateWorklog: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          expectedVersion?: number | null
+          startedAt?: string | null
+          endedAt?: string | null
+          durationMinutes?: number | null
+          note?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      const existing = await getWorklog(args.input.id)
+      if (existing === null) {
+        throw new GraphQLError('Worklog 不存在', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      await requireVisibleTask(existing.taskId, context)
+      if (!(await canManageWorklogForContext(context, existing.userId))) {
+        throw new GraphQLError('无权修改他人的工时记录', { extensions: { code: 'FORBIDDEN' } })
+      }
+      let log
+      try {
+        log = await updateWorklog(args.input.id, {
+          startedAt: args.input.startedAt ?? undefined,
+          endedAt: args.input.endedAt ?? undefined,
+          durationMinutes: args.input.durationMinutes ?? undefined,
+          note: args.input.note,
+          expectedVersion: args.input.expectedVersion ?? undefined,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'worklog.updated',
+        targetType: 'worklog',
+        targetId: log.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${log.taskId}; userId=${log.userId}; durationMinutes=${log.durationMinutes}; version=${log.version}`,
+      })
+      return log
+    },
+    deleteWorklog: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_WRITE')
+      const existing = await getWorklog(args.id)
+      if (existing === null) {
+        throw new GraphQLError('Worklog 不存在', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      await requireVisibleTask(existing.taskId, context)
+      if (!(await canManageWorklogForContext(context, existing.userId))) {
+        throw new GraphQLError('无权删除他人的工时记录', { extensions: { code: 'FORBIDDEN' } })
+      }
+      try {
+        await deleteWorklog(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'worklog.deleted',
+        targetType: 'worklog',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${existing.taskId}; userId=${existing.userId}; durationMinutes=${existing.durationMinutes}`,
+      })
+      return true
+    },
+    startTimer: async (
+      _parent: unknown,
+      args: { input: { taskId: string; note?: string | null } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      await requireVisibleTask(args.input.taskId, context)
+      let timer
+      try {
+        timer = await startTimer(
+          { taskId: args.input.taskId, note: args.input.note ?? null },
+          principal.id,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'worklog.timer_started',
+        targetType: 'worklog_timer',
+        targetId: timer.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${timer.taskId}; userId=${timer.userId}`,
+      })
+      return timer
+    },
+    stopTimer: async (
+      _parent: unknown,
+      args: { input?: { note?: string | null } | null },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const timer = await getActiveTimer(principal.id)
+      if (timer === null) {
+        throw new GraphQLError('没有进行中的计时器', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      await requireVisibleTask(timer.taskId, context)
+      let log
+      try {
+        log = await stopTimer(principal.id, args.input?.note ?? null)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromContext(context),
+        action: 'worklog.timer_stopped',
+        targetType: 'worklog',
+        targetId: log.id,
+        workspaceId: context.workspaceId,
+        detail: `taskId=${log.taskId}; userId=${log.userId}; durationMinutes=${log.durationMinutes}`,
+      })
+      return log
+    },
+    cancelTimer: async (
+      _parent: unknown,
+      _args: unknown,
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const cancelled = await cancelTimer(principal.id)
+      if (cancelled) {
+        await appendAuditEvent({
+          actor: auditActorFromContext(context),
+          action: 'worklog.timer_cancelled',
+          targetType: 'worklog_timer',
+          targetId: principal.id,
+          workspaceId: context.workspaceId,
+          detail: `userId=${principal.id}`,
+        })
+      }
+      return cancelled
     },
     runAutomation: async (
       _parent: unknown,

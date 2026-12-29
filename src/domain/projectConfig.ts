@@ -32,6 +32,7 @@ export interface ProjectConfigWorkflow {
   triageEnabled: boolean
   autoCompleteChildrenOnParentDone: boolean
   autoCompleteParentOnAllChildrenDone: boolean
+  timeTrackingEnabled: boolean
   statusDisplay: Record<'open' | 'in_progress' | 'review' | 'completed', StatusDisplayConfig>
 }
 

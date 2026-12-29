@@ -4,6 +4,7 @@ mutation UpdateProjectWorkflowSettings($input: UpdateProjectWorkflowSettingsInpu
     triageEnabled
     autoCompleteChildrenOnParentDone
     autoCompleteParentOnAllChildrenDone
+    timeTrackingEnabled
     statusDisplay { status category label color order }
     updatedAt
     version

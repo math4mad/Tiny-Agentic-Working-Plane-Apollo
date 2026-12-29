@@ -12,6 +12,7 @@ mutation DeclineTriageTask($id: ID!, $reason: String!) {
     triageSnoozedUntil
     tags
     assigneeId
+    trackedMinutes
     updatedAt
     version
   }

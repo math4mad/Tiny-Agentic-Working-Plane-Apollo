@@ -12,6 +12,7 @@ mutation SnoozeTriageTask($id: ID!, $until: String!) {
     triageSnoozedUntil
     tags
     assigneeId
+    trackedMinutes
     updatedAt
     version
   }

@@ -117,6 +117,7 @@ function buildWorkflowConfig(
     triageEnabled: settings.triageEnabled,
     autoCompleteChildrenOnParentDone: settings.autoCompleteChildrenOnParentDone,
     autoCompleteParentOnAllChildrenDone: settings.autoCompleteParentOnAllChildrenDone,
+    timeTrackingEnabled: settings.timeTrackingEnabled,
     statusDisplay: normalizeStatusDisplayMap(settings.statusDisplay),
   }
 }
@@ -405,6 +406,7 @@ function validateConfigObject(raw: unknown): ValidatedConfig {
       autoCompleteChildrenOnParentDone: workflowRaw.autoCompleteChildrenOnParentDone === true,
       autoCompleteParentOnAllChildrenDone:
         workflowRaw.autoCompleteParentOnAllChildrenDone === true,
+      timeTrackingEnabled: workflowRaw.timeTrackingEnabled === true,
       statusDisplay,
     },
     agentGuidance: typeof project.agentGuidance === 'string' ? project.agentGuidance : '',
@@ -958,6 +960,7 @@ export async function importProjectConfig(
       triageEnabled: mergedWorkflow.triageEnabled,
       autoCompleteChildrenOnParentDone: mergedWorkflow.autoCompleteChildrenOnParentDone,
       autoCompleteParentOnAllChildrenDone: mergedWorkflow.autoCompleteParentOnAllChildrenDone,
+      timeTrackingEnabled: mergedWorkflow.timeTrackingEnabled,
       statusDisplay: mergedWorkflow.statusDisplay,
     })
     const guidanceAction = changes.find(

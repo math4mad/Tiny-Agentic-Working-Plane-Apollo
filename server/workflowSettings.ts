@@ -55,6 +55,13 @@ export async function isProjectTriageEnabled(projectId: string | null): Promise<
   return settings.triageEnabled
 }
 
+/** 项目是否开启轻量 Time Tracking（默认关闭）。 */
+export async function isProjectTimeTrackingEnabled(projectId: string | null): Promise<boolean> {
+  if (projectId === null || projectId.trim().length === 0) return false
+  const settings = await getProjectWorkflowSettings(projectId)
+  return settings.timeTrackingEnabled
+}
+
 /** 更新项目工作流设置（支持 expectedVersion 乐观锁）。 */
 export async function updateProjectWorkflowSettings(
   projectId: string,

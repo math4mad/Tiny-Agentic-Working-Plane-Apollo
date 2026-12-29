@@ -1,0 +1,10 @@
+query ActiveTimer {
+  activeTimer {
+    id
+    workspaceId
+    userId
+    taskId
+    startedAt
+    note
+  }
+}

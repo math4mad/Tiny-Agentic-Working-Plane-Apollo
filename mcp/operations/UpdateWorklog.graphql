@@ -1,0 +1,15 @@
+mutation UpdateWorklog($input: UpdateWorklogInput!) {
+  updateWorklog(input: $input) {
+    id
+    workspaceId
+    taskId
+    userId
+    startedAt
+    endedAt
+    durationMinutes
+    note
+    createdAt
+    updatedAt
+    version
+  }
+}

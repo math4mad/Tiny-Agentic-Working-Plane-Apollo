@@ -15,6 +15,7 @@ mutation SubmitTaskForReview($id: ID!, $expectedVersion: Int) {
     assigneeId
     reporterId
     version
+    trackedMinutes
     updatedAt
     reviewStatus
     reviewedBy {

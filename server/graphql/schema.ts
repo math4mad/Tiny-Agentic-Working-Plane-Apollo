@@ -149,6 +149,8 @@ export const typeDefs = /* GraphQL */ `
     customFields: JSON!
     """可选估算值（由项目 estimateSystem 决定格式）；未设置为 null。"""
     estimate: String
+    """任务累计工时（分钟，由 Worklog 实时派生；不写入任务本体）。"""
+    trackedMinutes: Int!
     """被委派的 Agent / 专家（与 Human 负责人 assigneeId 分离）；未委派为 null。"""
     delegate: TaskDelegate
     """独立验收/审查状态：待验收 / 通过 / 需修改（与任务 status 分离）。"""
@@ -2672,6 +2674,96 @@ export const typeDefs = /* GraphQL */ `
     turnstileRequired: Boolean
   }
 
+  # —— Plane P1-5b：轻量 Time Tracking / Worklog ——
+
+  """一条工时记录（关联任务与执行人；Task.trackedMinutes 由其派生）。"""
+  type Worklog {
+    id: ID!
+    workspaceId: ID!
+    taskId: ID!
+    userId: ID!
+    startedAt: String!
+    endedAt: String!
+    durationMinutes: Int!
+    note: String!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  """进行中的计时器（每用户每工作区最多一个）。"""
+  type ActiveTimer {
+    id: ID!
+    workspaceId: ID!
+    userId: ID!
+    taskId: ID!
+    startedAt: String!
+    note: String!
+  }
+
+  type WorklogUserSummary {
+    userId: ID!
+    userName: String!
+    totalMinutes: Int!
+    worklogCount: Int!
+  }
+
+  type WorklogTaskSummary {
+    taskId: ID!
+    taskTitle: String!
+    projectId: ID
+    totalMinutes: Int!
+    worklogCount: Int!
+  }
+
+  type WorklogDaySummary {
+    date: String!
+    totalMinutes: Int!
+    worklogCount: Int!
+  }
+
+  type WorklogReport {
+    totalMinutes: Int!
+    worklogCount: Int!
+    byUser: [WorklogUserSummary!]!
+    byTask: [WorklogTaskSummary!]!
+    byDay: [WorklogDaySummary!]!
+  }
+
+  input WorklogFilterInput {
+    taskId: ID
+    userId: ID
+    projectId: ID
+    from: String
+    to: String
+  }
+
+  input CreateWorklogInput {
+    taskId: ID!
+    startedAt: String!
+    endedAt: String
+    durationMinutes: Int
+    note: String
+  }
+
+  input UpdateWorklogInput {
+    id: ID!
+    expectedVersion: Int
+    startedAt: String
+    endedAt: String
+    durationMinutes: Int
+    note: String
+  }
+
+  input StartTimerInput {
+    taskId: ID!
+    note: String
+  }
+
+  input StopTimerInput {
+    note: String
+  }
+
   # —— Linear P1：Triage（分诊） ——
 
   type TriageRuleConditions {
@@ -2802,6 +2894,8 @@ export const typeDefs = /* GraphQL */ `
     triageEnabled: Boolean!
     autoCompleteChildrenOnParentDone: Boolean!
     autoCompleteParentOnAllChildrenDone: Boolean!
+    """项目级轻量 Time Tracking 开关（默认关闭）。"""
+    timeTrackingEnabled: Boolean!
     statusDisplay: [TaskStatusDisplay!]!
     updatedAt: String!
     version: Int!
@@ -2812,6 +2906,7 @@ export const typeDefs = /* GraphQL */ `
     triageEnabled: Boolean
     autoCompleteChildrenOnParentDone: Boolean
     autoCompleteParentOnAllChildrenDone: Boolean
+    timeTrackingEnabled: Boolean
     statusDisplay: [TaskStatusDisplayInput!]
     expectedVersion: Int
   }
@@ -3528,6 +3623,14 @@ export const typeDefs = /* GraphQL */ `
     intakeForms(projectId: ID): [IntakeForm!]!
     """按 id 读取外部 Intake Form（仅 Human 工作区所有者 / 管理员）。"""
     intakeForm(id: ID!): IntakeForm
+    """工时记录列表（按任务 / 用户 / 项目 / 时间范围过滤；可见性按任务过滤；需 TASKS_READ）。"""
+    worklogs(filter: WorklogFilterInput): [Worklog!]!
+    """当前主体进行中的计时器（每用户每工作区最多一个；需 TASKS_READ）。"""
+    activeTimer: ActiveTimer
+    """工时简单报表（总计 + 按用户 / 任务 / 日期聚合；需 TASKS_READ）。"""
+    worklogReport(filter: WorklogFilterInput): WorklogReport!
+    """导出工时 CSV（防公式注入；需 TASKS_READ + 任务可见性过滤）。"""
+    exportWorklogsCsv(filter: WorklogFilterInput): String!
     """知识库文档列表（按可见性与作用域 / 项目过滤）。"""
     documents(projectId: ID, scope: DocumentScope): [Document!]!
     """按 id 读取文档。"""
@@ -3807,6 +3910,18 @@ export const typeDefs = /* GraphQL */ `
     deleteIntakeForm(id: ID!): Boolean!
     """轮换外部 Intake Form token（旧 token 立即失效；仅 Human 工作区所有者 / 管理员）。"""
     rotateIntakeFormToken(id: ID!): IntakeForm!
+    """手工补录工时（项目需开启 timeTrackingEnabled；需 TASKS_WRITE + 任务可见）。"""
+    createWorklog(input: CreateWorklogInput!): Worklog!
+    """编辑工时（仅本人或 Human 工作区 owner/admin；支持 expectedVersion）。"""
+    updateWorklog(input: UpdateWorklogInput!): Worklog!
+    """删除工时（仅本人或 Human 工作区 owner/admin）。"""
+    deleteWorklog(id: ID!): Boolean!
+    """开始计时（每用户每工作区最多一个；项目需开启 timeTrackingEnabled）。"""
+    startTimer(input: StartTimerInput!): ActiveTimer!
+    """停止当前计时并生成 Worklog（无进行中计时器报错）。"""
+    stopTimer(input: StopTimerInput): Worklog!
+    """取消当前进行中的计时（不生成 Worklog）。"""
+    cancelTimer: Boolean!
     """立即运行一次 Automation（仅工作区所有者 / 管理员）。"""
     runAutomation(id: ID!): AgentRunResult!
     """批量更新任务（逐条校验权限与版本；部分失败不阻断其余任务）。"""

@@ -36,6 +36,7 @@ import { enqueue, readTasks, workspaceInfo, writeTasks } from './storage'
 import { evaluateTriageRulesForInput, resolveInitialTriageFields } from './triage'
 import { cleanupTaskRelations } from './taskRelations'
 import { getProjectWorkflowSettings } from './workflowSettings'
+import { deleteWorklogsForTask } from './worklogs'
 
 /**
  * B/S 模式的任务服务：领域规则与纯 TS 的 `src/domain` 保持一致，
@@ -542,4 +543,5 @@ export async function deleteTask(id: TaskId): Promise<void> {
   await deleteTaskEngagement(id)
   await deleteTaskCommentsForTask(id)
   await cleanupTaskRelations(id)
+  await deleteWorklogsForTask(id)
 }

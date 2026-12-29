@@ -1,0 +1,3 @@
+mutation DeleteWorklog($id: ID!) {
+  deleteWorklog(id: $id)
+}

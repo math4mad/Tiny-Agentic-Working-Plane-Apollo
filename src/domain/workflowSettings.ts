@@ -40,6 +40,8 @@ export interface ProjectWorkflowSettings {
   triageEnabled: boolean
   autoCompleteChildrenOnParentDone: boolean
   autoCompleteParentOnAllChildrenDone: boolean
+  /** 项目级轻量 Time Tracking 开关（默认关闭）。 */
+  timeTrackingEnabled: boolean
   statusDisplay: Record<TaskStatus, StatusDisplayConfig>
   updatedAt: string
   version: number
@@ -50,6 +52,7 @@ export interface ProjectWorkflowSettingsPatch {
   triageEnabled?: boolean
   autoCompleteChildrenOnParentDone?: boolean
   autoCompleteParentOnAllChildrenDone?: boolean
+  timeTrackingEnabled?: boolean
   statusDisplay?: Partial<Record<TaskStatus, Partial<StatusDisplayConfig>>>
 }
 
@@ -111,6 +114,7 @@ export function defaultProjectWorkflowSettings(
     triageEnabled: false,
     autoCompleteChildrenOnParentDone: false,
     autoCompleteParentOnAllChildrenDone: false,
+    timeTrackingEnabled: false,
     statusDisplay: normalizeStatusDisplayMap(undefined),
     updatedAt: now,
     version: 1,
@@ -144,6 +148,7 @@ export function normalizeProjectWorkflowSettings(
     triageEnabled: item.triageEnabled === true,
     autoCompleteChildrenOnParentDone: item.autoCompleteChildrenOnParentDone === true,
     autoCompleteParentOnAllChildrenDone: item.autoCompleteParentOnAllChildrenDone === true,
+    timeTrackingEnabled: item.timeTrackingEnabled === true,
     statusDisplay,
     updatedAt:
       typeof item.updatedAt === 'string' && item.updatedAt.length > 0
@@ -188,6 +193,10 @@ export function applyProjectWorkflowSettingsPatch(
       patch.autoCompleteParentOnAllChildrenDone !== undefined
         ? patch.autoCompleteParentOnAllChildrenDone === true
         : current.autoCompleteParentOnAllChildrenDone,
+    timeTrackingEnabled:
+      patch.timeTrackingEnabled !== undefined
+        ? patch.timeTrackingEnabled === true
+        : current.timeTrackingEnabled,
     statusDisplay,
   }
 }

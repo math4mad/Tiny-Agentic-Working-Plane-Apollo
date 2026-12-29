@@ -1,0 +1,15 @@
+mutation CreateWorklog($input: CreateWorklogInput!) {
+  createWorklog(input: $input) {
+    id
+    workspaceId
+    taskId
+    userId
+    startedAt
+    endedAt
+    durationMinutes
+    note
+    createdAt
+    updatedAt
+    version
+  }
+}

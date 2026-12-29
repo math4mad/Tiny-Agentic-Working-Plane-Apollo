@@ -519,6 +519,7 @@ describe('Project config import', () => {
           triageEnabled: false,
           autoCompleteChildrenOnParentDone: false,
           autoCompleteParentOnAllChildrenDone: true,
+          timeTrackingEnabled: true,
           statusDisplay: {
             open: { label: 'Todo', color: '#aaaaaa', order: 3 },
             in_progress: { label: 'WIP', color: '#bbbbbb', order: 2 },
@@ -565,6 +566,7 @@ describe('Project config import', () => {
     expect((await getProjectWorkflowSettings(projectId))).toMatchObject({
       triageEnabled: false,
       autoCompleteParentOnAllChildrenDone: true,
+      timeTrackingEnabled: true,
       statusDisplay: {
         open: { label: 'Todo', color: '#aaaaaa', order: 3 },
       },

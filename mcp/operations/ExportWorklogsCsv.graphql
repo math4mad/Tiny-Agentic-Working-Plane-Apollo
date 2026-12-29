@@ -1,0 +1,3 @@
+query ExportWorklogsCsv($filter: WorklogFilterInput) {
+  exportWorklogsCsv(filter: $filter)
+}

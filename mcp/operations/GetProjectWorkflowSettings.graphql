@@ -4,6 +4,7 @@ query GetProjectWorkflowSettings($projectId: ID!) {
     triageEnabled
     autoCompleteChildrenOnParentDone
     autoCompleteParentOnAllChildrenDone
+    timeTrackingEnabled
     statusDisplay { status category label color order }
     updatedAt
     version

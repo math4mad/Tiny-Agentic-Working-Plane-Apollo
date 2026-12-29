@@ -12,6 +12,7 @@ mutation ClaimTask($id: ID!) {
     claimedAt
     completedAt
     version
+    trackedMinutes
     updatedAt
     team {
       role

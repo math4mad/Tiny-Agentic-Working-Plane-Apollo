@@ -1,0 +1,10 @@
+mutation StartTimer($input: StartTimerInput!) {
+  startTimer(input: $input) {
+    id
+    workspaceId
+    userId
+    taskId
+    startedAt
+    note
+  }
+}

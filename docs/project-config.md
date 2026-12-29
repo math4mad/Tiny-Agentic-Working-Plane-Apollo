@@ -12,7 +12,7 @@
 | `schemaVersion` | 固定 `1`；导入时严格校验，其他版本拒绝 |
 | `kind` | 固定 `workingplane.project-config` |
 | `exportedAt` / `source` | 导出时间与源项目元信息（`projectId` / `projectName`），导入时可忽略 |
-| `project` | 项目元信息：`name` / `description` / `overview` / `estimateSystem(none\|points\|categories\|time)`；`workflow`（`triageEnabled`、`autoCompleteChildrenOnParentDone`、`autoCompleteParentOnAllChildrenDone`、`statusDisplay`：open / in_progress / review / completed 的 `label / color / order`）；`agentGuidance`（项目级 Agent guidance Markdown） |
+| `project` | 项目元信息：`name` / `description` / `overview` / `estimateSystem(none\|points\|categories\|time)`；`workflow`（`triageEnabled`、`autoCompleteChildrenOnParentDone`、`autoCompleteParentOnAllChildrenDone`、`timeTrackingEnabled`、`statusDisplay`：open / in_progress / review / completed 的 `label / color / order`）；`agentGuidance`（项目级 Agent guidance Markdown） |
 | `savedViews` | 项目级 SavedView 定义：`name / description / filters / groupBy / sortBy / sortDirection / layout / visibleFields / isShared / pinned`；导出时仅保留可移植筛选字段（`statuses / priorities / buckets / tag / visibility / due / blocked / query`），**不导出**负责人 / 里程碑 / 周期 / 模块 / 任务类型等本地 id 引用 |
 | `triageRules` | 项目相关 Triage 规则：`name / description / enabled / order / conditions / actions / expertRef`；项目引用导出为 `@project` 哨兵，导入时映射到目标项目；Expert 引用按名称解析为 `expertId` |
 | `automations` | 项目 Automation 定义：`name / description / enabled / trigger / role / expertRef / instructions / capabilities`；**不含 webhook secret**：webhook 触发器仅导出 `{ type: "webhook", requiresSecret: true }`，导入时跳过该 Automation 并给出警告 `webhook_secret_not_included`（保留目标已有 webhook secret，不覆盖 / 不删除） |

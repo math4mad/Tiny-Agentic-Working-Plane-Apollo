@@ -121,6 +121,10 @@ const WORKSPACE_READ_TOOLS = new Set([
   'ListRetroEntries',
   'GetTriageRules',
   'GetProjectWorkflowSettings',
+  'ListWorklogs',
+  'ActiveTimer',
+  'WorklogReport',
+  'ExportWorklogsCsv',
   'ExportProjectConfig',
   'ListDocuments',
   'GetDocument',
@@ -161,6 +165,12 @@ const TASK_WRITE_TOOLS = new Set([
   'MergeDuplicateTasks',
   'CreateMemory',
   'RememberMemory',
+  'CreateWorklog',
+  'UpdateWorklog',
+  'DeleteWorklog',
+  'StartTimer',
+  'StopTimer',
+  'CancelTimer',
 ])
 const ACTIVITY_WRITE_TOOLS = new Set([
   'CreateMemo',

@@ -14,6 +14,7 @@ mutation CreateTask($input: CreateTaskInput!) {
     typeId
     customFields
     estimate
+    trackedMinutes
     dueDate
     tags
     pinned
