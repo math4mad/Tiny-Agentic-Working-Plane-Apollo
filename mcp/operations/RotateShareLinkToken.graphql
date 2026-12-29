@@ -1,0 +1,16 @@
+mutation RotateShareLinkToken($id: ID!) {
+  rotateShareLinkToken(id: $id) {
+    id
+    workspaceId
+    resourceKind
+    resourceId
+    token
+    expiresAt
+    revokedAt
+    createdAt
+    createdBy
+    lastViewedAt
+    viewCount
+    active
+  }
+}

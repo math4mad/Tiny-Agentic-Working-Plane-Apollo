@@ -64,6 +64,8 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `RunDelegatedAgent` | Mutation | 运行任务当前被委派的专家（`input: { taskId, extraInstructions? }`；外部 Agent 由委派 webhook/MCP 认领；需 `TASKS_WRITE + ACTIVITY_WRITE`） |
 | `ListWebhookEndpoints` / `GetWebhookEndpoint` / `ListWebhookDeliveries` | Query | 读取工作区出站 Webhook 端点（secret 脱敏）与投递日志（新→旧、`endpointId/limit/cursor` 分页；仅 Human 工作区 owner/admin） |
 | `CreateWebhookEndpoint` / `UpdateWebhookEndpoint` / `DeleteWebhookEndpoint` / `RotateWebhookSecret` / `TestWebhookEndpoint` / `RedeliverWebhookDelivery` | Mutation | 出站 Webhook 端点管理、轮换 secret（新 secret 仅返回一次）、发送 `webhook.test`、手动重放投递记录（新 delivery id 保留 event_id）；仅 Human 工作区 owner/admin |
+| `ListShareLinks` | Query | 列出工作区只读分享链接（可按 `resourceKind/resourceId` 过滤，含 token / viewCount / active；仅 Human 工作区 owner/admin） |
+| `CreateShareLink` / `RevokeShareLink` / `RotateShareLinkToken` | Mutation | 为 Project / SavedView 创建只读分享链接（可设 `expiresAt`）、撤销（立即 404）、轮换 token（旧 token 立即失效）；仅 Human 工作区 owner/admin |
 | `Inbox` / `InboxUnreadCount` / `TaskSubscriptions` | Query | 当前 Human 用户的 Inbox 通知（全部/未读/高优、snooze 隐藏）、未读数量与订阅任务列表（需 Cookie 登录） |
 | `MarkNotificationRead` / `MarkAllNotificationsRead` / `SnoozeNotification` / `SubscribeTask` / `UnsubscribeTask` | Mutation | 标记已读/未读、全部已读、稍后提醒、订阅/退订任务（需 Cookie 登录） |
 | `ListProposals` | Query | 列出提案（可按 `projectId` 过滤；返回稳定 `uri`） |
@@ -153,6 +155,7 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 - Documents：`ListDocuments`、`GetDocument`、`GetDocumentByShareToken`、`ListDocumentVersions`、`DocumentTemplates`、`CreateDocument`、`UpdateDocument`、`DeleteDocument`、`AddDocumentComment`、`RotateDocumentShareToken`
 - Task comments（Plane P0）：`ListTaskComments`（`ACTIVITY_READ`）、`CreateTaskComment`、`UpdateTaskComment`、`DeleteTaskComment`（`ACTIVITY_WRITE`）；@提及与可见性规则、订阅者通知与 Inbox `mentionsOnly` 过滤（Inbox 仅 Human 会话）详见 `docs/task-comments.md`
 - Outbound webhooks v2（Plane P0-2）：`ListWebhookEndpoints`、`GetWebhookEndpoint`、`ListWebhookDeliveries`（`WORKSPACE_READ`）；`CreateWebhookEndpoint`、`UpdateWebhookEndpoint`、`DeleteWebhookEndpoint`、`RotateWebhookSecret`、`TestWebhookEndpoint`、`RedeliverWebhookDelivery`（`WORKSPACE_WRITE`）；实际 resolver 仅 Human 工作区 owner/admin 可用（Agent Token 返回 `FORBIDDEN`）；事件 / 签名 / 投递日志 / 重试 / 过滤详见 `docs/webhooks.md`
+- Read-only share links（Plane P0-3a）：`ListShareLinks`（`WORKSPACE_READ`）；`CreateShareLink`、`RevokeShareLink`、`RotateShareLinkToken`（`WORKSPACE_WRITE`）；实际 resolver 仅 Human 工作区 owner/admin 可用；公开访问 `GET /share/<token>` 不经过 MCP / GraphQL 鉴权；详见 `docs/share-links.md`
 - RAG（LightRAG）：`RagStatus`、`RagSearch`、`RagSync`（`ragStatus / ragSearch` 需 `TASKS_READ`；`RagSync`/`ragSync` 写操作：Human 需工作区所有者/管理员，Agent Token 需 `WORKSPACE_WRITE`；详见 `docs/rag.md`）
 
 **远程 MCP 端点**（与主服务同源，由 `server/remoteMcp.ts` 提供，无需本地 Apollo MCP Server）：

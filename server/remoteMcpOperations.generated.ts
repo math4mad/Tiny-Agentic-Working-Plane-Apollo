@@ -104,6 +104,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateSavedView($input: CreateSavedViewInput!) {\n  createSavedView(input: $input) {\n    id\n    scope\n    projectId\n    name\n    description\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    isShared\n    pinned\n    version\n  }\n}"
   },
   {
+    "name": "CreateShareLink",
+    "source": "mutation CreateShareLink($input: CreateShareLinkInput!) {\n  createShareLink(input: $input) {\n    id\n    workspaceId\n    resourceKind\n    resourceId\n    token\n    expiresAt\n    revokedAt\n    createdAt\n    createdBy\n    lastViewedAt\n    viewCount\n    active\n  }\n}"
+  },
+  {
     "name": "CreateSubmission",
     "source": "mutation CreateSubmission($input: SubmissionCreateInput!) {\n  createSubmission(input: $input) {\n    id\n    taskId\n    actor {\n      kind\n      name\n      modelId\n    }\n    hash\n    machine\n    note\n    createdAt\n  }\n}"
   },
@@ -384,6 +388,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ListSavedViews($projectId: ID) {\n  savedViews(projectId: $projectId) {\n    id\n    scope\n    projectId\n    name\n    description\n    filters {\n      statuses\n      priorities\n      buckets\n      assigneeId\n      projectId\n      proposalId\n      milestoneId\n      tag\n      visibility\n      due\n      blocked\n      query\n    }\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    visibleFields\n    isShared\n    pinned\n    ownerId\n    createdAt\n    updatedAt\n    version\n  }\n}"
   },
   {
+    "name": "ListShareLinks",
+    "source": "query ListShareLinks($resourceKind: ShareLinkResourceKind, $resourceId: ID) {\n  shareLinks(resourceKind: $resourceKind, resourceId: $resourceId) {\n    id\n    workspaceId\n    resourceKind\n    resourceId\n    token\n    expiresAt\n    revokedAt\n    createdAt\n    createdBy\n    lastViewedAt\n    viewCount\n    active\n  }\n}"
+  },
+  {
     "name": "ListTaskComments",
     "source": "query ListTaskComments($taskId: ID!, $limit: Int, $cursor: String) {\n  taskComments(taskId: $taskId, limit: $limit, cursor: $cursor) {\n    comments {\n      id\n      taskId\n      parentCommentId\n      authorId\n      authorKind\n      authorName\n      body\n      mentions\n      version\n      createdAt\n      updatedAt\n      deletedAt\n    }\n    totalCount\n    nextCursor\n  }\n}"
   },
@@ -476,8 +484,16 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation RetryAgentRun($runId: ID!, $extraInstructions: String) {\n  retryAgentRun(runId: $runId, extraInstructions: $extraInstructions) {\n    runId\n    taskId\n    role\n    model\n    text\n    durationMs\n    inputTokens\n    outputTokens\n    changedFiles\n    previousRunId\n  }\n}"
   },
   {
+    "name": "RevokeShareLink",
+    "source": "mutation RevokeShareLink($id: ID!) {\n  revokeShareLink(id: $id) {\n    id\n    workspaceId\n    resourceKind\n    resourceId\n    token\n    expiresAt\n    revokedAt\n    createdAt\n    createdBy\n    lastViewedAt\n    viewCount\n    active\n  }\n}"
+  },
+  {
     "name": "RotateDocumentShareToken",
     "source": "mutation RotateDocumentShareToken($id: ID!) {\n  rotateDocumentShareToken(id: $id) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
+  },
+  {
+    "name": "RotateShareLinkToken",
+    "source": "mutation RotateShareLinkToken($id: ID!) {\n  rotateShareLinkToken(id: $id) {\n    id\n    workspaceId\n    resourceKind\n    resourceId\n    token\n    expiresAt\n    revokedAt\n    createdAt\n    createdBy\n    lastViewedAt\n    viewCount\n    active\n  }\n}"
   },
   {
     "name": "RotateWebhookSecret",

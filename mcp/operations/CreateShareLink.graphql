@@ -1,0 +1,16 @@
+mutation CreateShareLink($input: CreateShareLinkInput!) {
+  createShareLink(input: $input) {
+    id
+    workspaceId
+    resourceKind
+    resourceId
+    token
+    expiresAt
+    revokedAt
+    createdAt
+    createdBy
+    lastViewedAt
+    viewCount
+    active
+  }
+}

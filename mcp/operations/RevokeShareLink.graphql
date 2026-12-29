@@ -1,0 +1,16 @@
+mutation RevokeShareLink($id: ID!) {
+  revokeShareLink(id: $id) {
+    id
+    workspaceId
+    resourceKind
+    resourceId
+    token
+    expiresAt
+    revokedAt
+    createdAt
+    createdBy
+    lastViewedAt
+    viewCount
+    active
+  }
+}

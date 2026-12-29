@@ -13,6 +13,7 @@ import { MAX_ATTACHMENT_SIZE } from '../src/shared/attachmentApi'
 import { handleAgentMcpRequest } from './agent/mcp'
 import { handleContentRequest } from './content'
 import { handleRemoteMcpRequest } from './remoteMcp'
+import { handleShareRequest } from './share'
 import { tickAutomations } from './automations'
 import { tickWebhookRetries } from './webhooks'
 import { getModelConfigSummary, initModelConfig } from './agent/modelConfig'
@@ -407,6 +408,11 @@ async function handleHttpRequest(req: IncomingMessage, res: ServerResponse): Pro
   }
   if (url.pathname === '/content' || url.pathname.startsWith('/content/')) {
     await handleContentRequest(req, res, url)
+    return
+  }
+  const shareMatch = /^\/share\/([^/]+)$/.exec(url.pathname)
+  if (shareMatch !== null) {
+    await handleShareRequest(req, res, url, shareMatch[1])
     return
   }
   const automationWebhookMatch = /^\/automations\/([^/]+)\/webhook$/.exec(url.pathname)

@@ -1,0 +1,16 @@
+query ListShareLinks($resourceKind: ShareLinkResourceKind, $resourceId: ID) {
+  shareLinks(resourceKind: $resourceKind, resourceId: $resourceId) {
+    id
+    workspaceId
+    resourceKind
+    resourceId
+    token
+    expiresAt
+    revokedAt
+    createdAt
+    createdBy
+    lastViewedAt
+    viewCount
+    active
+  }
+}

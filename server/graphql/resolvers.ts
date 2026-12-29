@@ -349,6 +349,13 @@ import {
   toWebhookEndpointView,
 } from '../../src/domain/webhook'
 import {
+  createShareLink,
+  listShareLinks,
+  revokeShareLink,
+  rotateShareLinkToken,
+} from '../shareLinks'
+import { toShareLinkView } from '../../src/domain/shareLink'
+import {
   acceptTriageTask,
   createTriageRule,
   declineTriageTask,
@@ -2459,6 +2466,22 @@ export const resolvers = {
       await requireWorkspaceManager(context)
       const endpoint = await getWebhookEndpoint(args.id)
       return endpoint === null ? null : toWebhookEndpointView(endpoint)
+    },
+    shareLinks: async (
+      _parent: unknown,
+      args: { resourceKind?: string | null; resourceId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      try {
+        const links = await listShareLinks({
+          resourceKind: args.resourceKind ?? null,
+          resourceId: args.resourceId ?? null,
+        })
+        return links.map((link) => toShareLinkView(link))
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
     webhookDeliveries: async (
       _parent: unknown,
@@ -5404,6 +5427,86 @@ export const resolvers = {
         detail: `source=${args.id}; endpoint=${delivery.endpointId}; event=${delivery.event}; status=${delivery.status}`,
       })
       return toWebhookDeliveryView(delivery)
+    },
+    // —— Plane P0-3a：只读分享链接 ——
+    createShareLink: async (
+      _parent: unknown,
+      args: {
+        input: {
+          resourceKind: string
+          resourceId: string
+          expiresAt?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      let link
+      try {
+        link = await createShareLink(
+          {
+            resourceKind: args.input.resourceKind,
+            resourceId: args.input.resourceId,
+            expiresAt: args.input.expiresAt ?? null,
+          },
+          account.id,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'share_link.created',
+        targetType: 'share_link',
+        targetId: link.id,
+        workspaceId: context.workspaceId,
+        detail: `resourceKind=${link.resourceKind}; resourceId=${link.resourceId}; expiresAt=${link.expiresAt ?? '-'}`,
+      })
+      return toShareLinkView(link)
+    },
+    revokeShareLink: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let link
+      try {
+        link = await revokeShareLink(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'share_link.revoked',
+        targetType: 'share_link',
+        targetId: link.id,
+        workspaceId: context.workspaceId,
+        detail: `resourceKind=${link.resourceKind}; resourceId=${link.resourceId}`,
+      })
+      return toShareLinkView(link)
+    },
+    rotateShareLinkToken: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let link
+      try {
+        link = await rotateShareLinkToken(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'share_link.rotated',
+        targetType: 'share_link',
+        targetId: link.id,
+        workspaceId: context.workspaceId,
+        detail: `resourceKind=${link.resourceKind}; resourceId=${link.resourceId}`,
+      })
+      return toShareLinkView(link)
     },
     runAutomation: async (
       _parent: unknown,

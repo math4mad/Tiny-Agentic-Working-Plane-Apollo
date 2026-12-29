@@ -2194,6 +2194,37 @@ export const typeDefs = /* GraphQL */ `
     enabled: Boolean
   }
 
+  # —— Plane P0-3a：只读分享链接（Project / SavedView） ——
+
+  enum ShareLinkResourceKind {
+    project
+    saved_view
+  }
+
+  """只读分享链接（管理端可见 token；公开端点 /share/<token> 不经过 GraphQL 鉴权）。"""
+  type ShareLink {
+    id: ID!
+    workspaceId: ID!
+    resourceKind: ShareLinkResourceKind!
+    resourceId: ID!
+    """高熵随机 token；轮换后旧 token 立即失效。"""
+    token: String!
+    expiresAt: String
+    revokedAt: String
+    createdAt: String!
+    createdBy: ID!
+    lastViewedAt: String
+    viewCount: Int!
+    """派生字段：未撤销且未过期。"""
+    active: Boolean!
+  }
+
+  input CreateShareLinkInput {
+    resourceKind: ShareLinkResourceKind!
+    resourceId: ID!
+    expiresAt: String
+  }
+
   input UpdateWebhookEndpointInput {
     id: ID!
     expectedVersion: Int
@@ -3020,6 +3051,8 @@ export const typeDefs = /* GraphQL */ `
     webhookEndpoint(id: ID!): WebhookEndpoint
     """Webhook 投递日志（新 → 旧，游标分页；仅 Human 工作区所有者 / 管理员）。"""
     webhookDeliveries(endpointId: ID, limit: Int, cursor: String): WebhookDeliveryPage!
+    """只读分享链接列表（可按资源类型 / 资源 id 过滤；仅 Human 工作区所有者 / 管理员）。"""
+    shareLinks(resourceKind: ShareLinkResourceKind, resourceId: ID): [ShareLink!]!
     """知识库文档列表（按可见性与作用域 / 项目过滤）。"""
     documents(projectId: ID, scope: DocumentScope): [Document!]!
     """按 id 读取文档。"""
@@ -3241,6 +3274,12 @@ export const typeDefs = /* GraphQL */ `
     testWebhookEndpoint(id: ID!): WebhookTestResult!
     """手动重放一条 Webhook 投递记录（创建新记录并立即尝试；端点禁用 / 不存在时拒绝；仅 Human 工作区所有者 / 管理员）。"""
     redeliverWebhookDelivery(id: ID!): WebhookDelivery!
+    """创建只读分享链接（Project 或 SavedView；仅 Human 工作区所有者 / 管理员）。"""
+    createShareLink(input: CreateShareLinkInput!): ShareLink!
+    """撤销只读分享链接（仅 Human 工作区所有者 / 管理员；撤销后公开端点立即返回 404）。"""
+    revokeShareLink(id: ID!): ShareLink!
+    """轮换只读分享链接 token（旧 token 立即失效；已撤销链接拒绝；仅 Human 工作区所有者 / 管理员）。"""
+    rotateShareLinkToken(id: ID!): ShareLink!
     """立即运行一次 Automation（仅工作区所有者 / 管理员）。"""
     runAutomation(id: ID!): AgentRunResult!
     """批量更新任务（逐条校验权限与版本；部分失败不阻断其余任务）。"""

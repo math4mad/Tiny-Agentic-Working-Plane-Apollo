@@ -117,6 +117,7 @@ const WORKSPACE_READ_TOOLS = new Set([
   'ListWebhookEndpoints',
   'GetWebhookEndpoint',
   'ListWebhookDeliveries',
+  'ListShareLinks',
 ])
 const TASK_WRITE_TOOLS = new Set([
   'CreateTask',
@@ -193,6 +194,9 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'RotateWebhookSecret',
   'TestWebhookEndpoint',
   'RedeliverWebhookDelivery',
+  'CreateShareLink',
+  'RevokeShareLink',
+  'RotateShareLinkToken',
   'CreateDocument',
   'UpdateDocument',
   'DeleteDocument',
