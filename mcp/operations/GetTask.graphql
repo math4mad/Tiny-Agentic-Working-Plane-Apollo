@@ -10,6 +10,7 @@ query GetTask($id: ID!) {
     proposalId
     parentId
     cycleId
+    moduleIds
     reviewStatus
     reviewedBy {
       kind

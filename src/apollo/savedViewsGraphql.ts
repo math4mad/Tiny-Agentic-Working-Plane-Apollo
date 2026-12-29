@@ -10,6 +10,8 @@ const TASK_VIEW_FILTER_FIELDS = gql`
     projectId
     proposalId
     milestoneId
+    cycleId
+    moduleId
     tag
     visibility
     due

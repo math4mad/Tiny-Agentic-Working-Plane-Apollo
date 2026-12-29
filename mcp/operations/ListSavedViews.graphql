@@ -13,6 +13,8 @@ query ListSavedViews($projectId: ID) {
       projectId
       proposalId
       milestoneId
+      cycleId
+      moduleId
       tag
       visibility
       due

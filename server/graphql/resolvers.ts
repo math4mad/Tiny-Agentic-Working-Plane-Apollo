@@ -214,6 +214,17 @@ import {
 } from '../cycles'
 import type { Cycle } from '../../src/domain/cycle'
 import {
+  assertModulesForTask,
+  createModule,
+  deleteModule,
+  getModule,
+  listModuleTasks,
+  listModules,
+  moduleProgress,
+  updateModule,
+} from '../modules'
+import type { Module } from '../../src/domain/module'
+import {
   proposalUri,
   type Proposal,
   type ProposalPatch,
@@ -1523,6 +1534,12 @@ export const resolvers = {
       return cycleProgress(tasks)
     },
   },
+  Module: {
+    progress: async (module: Module, _args: unknown, context: GraphQLContext) => {
+      const tasks = (await listModuleTasks(module.id)).filter((task) => canViewTask(task, context))
+      return moduleProgress(tasks)
+    },
+  },
   ResearchReport: {
     // 旧 Research 报告 / Research 附件共用同一稳定 URI 形式。
     uri: (report: { id: string }, _args: unknown, context: GraphQLContext) =>
@@ -1867,6 +1884,22 @@ export const resolvers = {
       if (cycle === null) return null
       await requireVisibleProject(cycle.projectId, context)
       return cycle
+    },
+    projectModules: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await requireVisibleProject(args.projectId, context)
+      return listModules(args.projectId)
+    },
+    module: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      const module = await getModule(args.id)
+      if (module === null) return null
+      await requireVisibleProject(module.projectId, context)
+      return module
     },
     projectUpdates: async (
       _parent: unknown,
@@ -2800,6 +2833,13 @@ export const resolvers = {
           throw toGraphQLError(cause, 'BAD_USER_INPUT')
         }
       }
+      if (Array.isArray(args.input.moduleIds) && args.input.moduleIds.length > 0) {
+        try {
+          await assertModulesForTask(args.input.moduleIds, args.input.projectId ?? null)
+        } catch (cause) {
+          throw toGraphQLError(cause, 'BAD_USER_INPUT')
+        }
+      }
       const { delegate: rawDelegate, ...draftInput } = args.input
       const delegate = await resolveTaskDelegateInput(context, rawDelegate)
       let matchedRuleIds: string[] = []
@@ -2930,6 +2970,26 @@ export const resolvers = {
         nextProjectId !== previous.projectId
       ) {
         patch.cycleId = null
+      }
+      if (patch.moduleIds !== undefined) {
+        const normalized =
+          patch.moduleIds === null
+            ? []
+            : [...new Set(patch.moduleIds.map((id) => id.trim()).filter((id) => id.length > 0))]
+        patch.moduleIds = normalized
+        if (normalized.length > 0) {
+          try {
+            await assertModulesForTask(normalized, nextProjectId)
+          } catch (cause) {
+            throw toGraphQLError(cause, 'BAD_USER_INPUT')
+          }
+        }
+      } else if (
+        patch.projectId !== undefined &&
+        (previous.moduleIds ?? []).length > 0 &&
+        nextProjectId !== previous.projectId
+      ) {
+        patch.moduleIds = []
       }
       let task: Task
       try {
@@ -4596,6 +4656,103 @@ export const resolvers = {
           detail: `projectId=${cycle.projectId}; migratedTo=${args.migrateToCycleId ?? '-'}`,
         })
         return cycle
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    // —— Plane P1-1b：项目交付模块（Module） ——
+    createModule: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          title: string
+          description?: string | null
+          leadId?: string | null
+          memberIds?: string[] | null
+          status?: string | null
+          startDate?: string | null
+          targetDate?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        await requireVisibleProject(args.input.projectId, context)
+        const module = await createModule(args.input)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'module.created',
+          targetType: 'module',
+          targetId: module.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${module.projectId}; title=${module.title}; status=${module.status}`,
+        })
+        return module
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    updateModule: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          title?: string | null
+          description?: string | null
+          leadId?: string | null
+          memberIds?: string[] | null
+          status?: string | null
+          startDate?: string | null
+          targetDate?: string | null
+          expectedVersion?: number | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      const { id, expectedVersion, ...patch } = args.input
+      try {
+        const existing = await getModule(id)
+        if (existing === null) throw new Error('模块不存在或已被删除')
+        await requireVisibleProject(existing.projectId, context)
+        const module = await updateModule(id, patch, {
+          expectedVersion: expectedVersion ?? undefined,
+        })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'module.updated',
+          targetType: 'module',
+          targetId: module.id,
+          workspaceId: context.workspaceId,
+          detail: `version=${module.version}; status=${module.status}`,
+        })
+        return module
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    deleteModule: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      try {
+        const existing = await getModule(args.id)
+        if (existing === null) throw new Error('模块不存在或已被删除')
+        await requireVisibleProject(existing.projectId, context)
+        await deleteModule(args.id)
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'module.deleted',
+          targetType: 'module',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${existing.projectId}`,
+        })
+        return true
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }

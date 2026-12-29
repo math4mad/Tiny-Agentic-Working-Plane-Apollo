@@ -1,0 +1,3 @@
+mutation DeleteModule($id: ID!) {
+  deleteModule(id: $id)
+}

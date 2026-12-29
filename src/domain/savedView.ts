@@ -28,6 +28,8 @@ export const SAVED_VIEW_GROUP_BYS = [
   'project',
   'proposal',
   'milestone',
+  'cycle',
+  'module',
 ] as const
 export type SavedViewGroupBy = (typeof SAVED_VIEW_GROUP_BYS)[number]
 
@@ -62,6 +64,10 @@ export interface TaskViewFilters {
   proposalId?: string
   /** 里程碑 id；特殊值 `none` 表示无里程碑。 */
   milestoneId?: string
+  /** 周期（Cycle）id；特殊值 `none` 表示未加入周期。 */
+  cycleId?: string
+  /** 交付模块（Module）id；特殊值 `none` 表示未加入任何模块。 */
+  moduleId?: string
   /** 标签（忽略大小写、任一命中）。 */
   tag?: string
   visibility?: 'workspace' | 'private'
@@ -182,6 +188,10 @@ export function normalizeTaskViewFilters(raw: unknown): TaskViewFilters {
   if (proposalId !== undefined) filters.proposalId = proposalId
   const milestoneId = normalizeString(input.milestoneId, MAX_ID_LENGTH)
   if (milestoneId !== undefined) filters.milestoneId = milestoneId
+  const cycleId = normalizeString(input.cycleId, MAX_ID_LENGTH)
+  if (cycleId !== undefined) filters.cycleId = cycleId
+  const moduleId = normalizeString(input.moduleId, MAX_ID_LENGTH)
+  if (moduleId !== undefined) filters.moduleId = moduleId
   const tag = normalizeString(input.tag, MAX_TAG_LENGTH)
   if (tag !== undefined) filters.tag = tag
   if (input.visibility === 'workspace' || input.visibility === 'private') {
@@ -249,6 +259,20 @@ export function filterTasks(
       if (filters.milestoneId === 'none') {
         if (milestoneId !== null) return false
       } else if (milestoneId !== filters.milestoneId) return false
+    }
+    if (filters.cycleId !== undefined) {
+      const cycleId = task.cycleId ?? null
+      if (filters.cycleId === 'none') {
+        if (cycleId !== null) return false
+      } else if (cycleId !== filters.cycleId) return false
+    }
+    if (filters.moduleId !== undefined) {
+      const moduleIds = task.moduleIds ?? []
+      if (filters.moduleId === 'none') {
+        if (moduleIds.length > 0) return false
+      } else if (!moduleIds.includes(filters.moduleId)) {
+        return false
+      }
     }
     if (
       filters.tag !== undefined &&
@@ -335,31 +359,36 @@ export function groupTasksForView(
 ): TaskViewGroup[] {
   if (groupBy === 'none') return [{ key: 'all', tasks: [...tasks] }]
   const buckets = new Map<string, Task[]>()
-  const keyFor = (task: Task): string => {
+  const keysFor = (task: Task): string[] => {
     switch (groupBy) {
       case 'status':
-        return task.status
+        return [task.status]
       case 'priority':
-        return task.priority
+        return [task.priority]
       case 'bucket':
-        return task.bucket
+        return [task.bucket]
       case 'assignee':
-        return task.assigneeId ?? 'unassigned'
+        return [task.assigneeId ?? 'unassigned']
       case 'project':
-        return task.projectId ?? 'none'
+        return [task.projectId ?? 'none']
       case 'proposal':
-        return task.proposalId ?? 'none'
+        return [task.proposalId ?? 'none']
       case 'milestone':
-        return task.milestoneId ?? 'none'
+        return [task.milestoneId ?? 'none']
+      case 'cycle':
+        return [task.cycleId ?? 'none']
+      case 'module':
+        return task.moduleIds.length > 0 ? [...task.moduleIds] : ['none']
       default:
-        return 'all'
+        return ['all']
     }
   }
   for (const task of tasks) {
-    const key = keyFor(task)
-    const existing = buckets.get(key)
-    if (existing) existing.push(task)
-    else buckets.set(key, [task])
+    for (const key of keysFor(task)) {
+      const existing = buckets.get(key)
+      if (existing) existing.push(task)
+      else buckets.set(key, [task])
+    }
   }
   const orderedKeys = (): string[] => {
     if (groupBy === 'status') {
@@ -501,6 +530,8 @@ export function suggestedSavedViewName(state: TaskViewQueryState): string {
   if (normalized.filters.assigneeId !== undefined) parts.push(`@${normalized.filters.assigneeId}`)
   if (normalized.filters.tag !== undefined) parts.push(`#${normalized.filters.tag}`)
   if (normalized.filters.milestoneId !== undefined) parts.push('milestone')
+  if (normalized.filters.cycleId !== undefined) parts.push('cycle')
+  if (normalized.filters.moduleId !== undefined) parts.push('module')
   if (normalized.filters.query !== undefined) parts.push(`"${normalized.filters.query}"`)
   return parts.length > 0 ? parts.join(' ') : '自定义视图'
 }

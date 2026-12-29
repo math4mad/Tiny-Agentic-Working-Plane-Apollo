@@ -139,6 +139,8 @@ export const typeDefs = /* GraphQL */ `
     milestoneId: ID
     """所属周期（Cycle）id（同项目，最多一个）；未加入周期为 null。"""
     cycleId: ID
+    """所属交付模块（Module）id 列表（同项目，可多个）；未加入模块为空数组。"""
+    moduleIds: [ID!]!
     """被委派的 Agent / 专家（与 Human 负责人 assigneeId 分离）；未委派为 null。"""
     delegate: TaskDelegate
     """独立验收/审查状态：待验收 / 通过 / 需修改（与任务 status 分离）。"""
@@ -302,6 +304,8 @@ export const typeDefs = /* GraphQL */ `
     milestoneId: ID
     """所属周期（Cycle）id（可选；同项目、最多一个）。"""
     cycleId: ID
+    """所属交付模块（Module）id 列表（可选；同项目、可多个）。"""
+    moduleIds: [ID!]
     """被委派的 Agent / 专家（可选；与 Human 负责人分离）。"""
     delegate: TaskDelegateInput
     dueDate: String
@@ -333,6 +337,8 @@ export const typeDefs = /* GraphQL */ `
     milestoneId: ID
     """所属周期（Cycle）id；传 null 可解除周期归属。"""
     cycleId: ID
+    """所属交付模块（Module）id 列表；传 [] 可解除全部模块归属。"""
+    moduleIds: [ID!]
     """被委派的 Agent / 专家；传 null 可取消委派。"""
     delegate: TaskDelegateInput
     dueDate: String
@@ -1881,6 +1887,8 @@ export const typeDefs = /* GraphQL */ `
     project
     proposal
     milestone
+    cycle
+    module
   }
 
   enum SavedViewSortBy {
@@ -1918,6 +1926,8 @@ export const typeDefs = /* GraphQL */ `
     projectId: String
     proposalId: String
     milestoneId: String
+    cycleId: String
+    moduleId: String
     tag: String
     visibility: TaskVisibility
     due: TaskViewDueFilter
@@ -1933,6 +1943,8 @@ export const typeDefs = /* GraphQL */ `
     projectId: String
     proposalId: String
     milestoneId: String
+    cycleId: String
+    moduleId: String
     tag: String
     visibility: TaskVisibility
     due: TaskViewDueFilter
@@ -2092,6 +2104,65 @@ export const typeDefs = /* GraphQL */ `
     endDate: String
     leadId: ID
     status: CycleStatus
+    expectedVersion: Int
+  }
+
+  # —— Plane P1-1b：项目交付模块（Module） ——
+
+  enum ModuleStatus {
+    planned
+    in_progress
+    paused
+    completed
+  }
+
+  """模块进度（由任务实时派生，不存冗余计数）。"""
+  type ModuleProgress {
+    total: Int!
+    todo: Int!
+    inProgress: Int!
+    review: Int!
+    done: Int!
+    percent: Int!
+  }
+
+  """项目级交付模块（Module）；任务可属于多个 Module 且必须同项目。"""
+  type Module {
+    id: ID!
+    projectId: ID!
+    title: String!
+    description: String!
+    leadId: ID
+    memberIds: [ID!]!
+    status: ModuleStatus!
+    startDate: String
+    targetDate: String
+    version: Int!
+    createdAt: String!
+    updatedAt: String!
+    progress: ModuleProgress!
+  }
+
+  input CreateModuleInput {
+    projectId: ID!
+    title: String!
+    description: String
+    leadId: ID
+    memberIds: [ID!]
+    status: ModuleStatus
+    startDate: String
+    targetDate: String
+  }
+
+  input UpdateModuleInput {
+    id: ID!
+    title: String
+    description: String
+    leadId: ID
+    memberIds: [ID!]
+    status: ModuleStatus
+    startDate: String
+    targetDate: String
     expectedVersion: Int
   }
 
@@ -3070,6 +3141,10 @@ export const typeDefs = /* GraphQL */ `
     projectCycles(projectId: ID!): [Cycle!]!
     """按 id 读取周期（含实时进度；遵守项目可见性）。"""
     cycle(id: ID!): Cycle
+    """项目交付模块（Module）列表（含实时进度；遵守项目可见性）。"""
+    projectModules(projectId: ID!): [Module!]!
+    """按 id 读取交付模块（含实时进度；遵守项目可见性）。"""
+    module(id: ID!): Module
     """项目的健康更新列表（新 → 旧）。"""
     projectUpdates(projectId: ID!): [ProjectUpdate!]!
     """任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表；遵守任务可见性）。"""
@@ -3289,6 +3364,12 @@ export const typeDefs = /* GraphQL */ `
     deleteCycle(id: ID!): Boolean!
     """完成项目周期（可选 migrateToCycleId 将未完成任务迁移到同项目另一个未完成周期；需 WORKSPACE_WRITE）。"""
     completeCycle(id: ID!, migrateToCycleId: ID, expectedVersion: Int): Cycle!
+    """新建项目交付模块（Module；需 WORKSPACE_WRITE）。"""
+    createModule(input: CreateModuleInput!): Module!
+    """更新项目交付模块（支持 expectedVersion 乐观锁；需 WORKSPACE_WRITE）。"""
+    updateModule(input: UpdateModuleInput!): Module!
+    """删除项目交付模块并从任务 moduleIds 中移除（需 WORKSPACE_WRITE）。"""
+    deleteModule(id: ID!): Boolean!
     """新建项目健康更新（health + Markdown 正文；需 WORKSPACE_WRITE）。"""
     createProjectUpdate(input: CreateProjectUpdateInput!): ProjectUpdate!
     """更新项目健康更新（支持 expectedVersion；需 WORKSPACE_WRITE）。"""

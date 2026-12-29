@@ -11,8 +11,8 @@ import {
 } from '../../src/domain/savedView'
 
 const tasks: Task[] = [
-  { ...makeTask('t1', { title: 'Alpha bug', priority: 'high', tags: ['Bug'], dueDate: '2026-01-01', milestoneId: 'm1' }), status: 'open', assigneeId: 'u1' },
-  { ...makeTask('t2', { title: 'Beta feature', priority: 'low', tags: ['Feature'], dueDate: '2026-01-10' }), status: 'in_progress', assigneeId: null, proposalId: 'p1' },
+  { ...makeTask('t1', { title: 'Alpha bug', priority: 'high', tags: ['Bug'], dueDate: '2026-01-01', milestoneId: 'm1', cycleId: 'c1', moduleIds: ['mod1', 'mod2'] }), status: 'open', assigneeId: 'u1' },
+  { ...makeTask('t2', { title: 'Beta feature', priority: 'low', tags: ['Feature'], dueDate: '2026-01-10', cycleId: 'c2', moduleIds: ['mod1'] }), status: 'in_progress', assigneeId: null, proposalId: 'p1' },
   { ...makeTask('t3', { title: 'Gamma docs', priority: 'medium', tags: ['Docs'] }), status: 'completed', assigneeId: 'u2' },
 ]
 
@@ -33,7 +33,7 @@ describe('savedView domain helpers', () => {
     })
   })
 
-  it('filters by status, priority, assignee, tag, proposal, milestone, due and query', () => {
+  it('filters by status, priority, assignee, tag, proposal, milestone, cycle, module, due and query', () => {
     const opts = { today: '2026-01-05' }
     expect(filterTasks(tasks, { statuses: ['open'] }, opts).map((t) => t.id)).toEqual(['t1'])
     expect(filterTasks(tasks, { priorities: ['low'] }, opts).map((t) => t.id)).toEqual(['t2'])
@@ -42,6 +42,11 @@ describe('savedView domain helpers', () => {
     expect(filterTasks(tasks, { proposalId: 'p1' }, opts).map((t) => t.id)).toEqual(['t2'])
     expect(filterTasks(tasks, { milestoneId: 'm1' }, opts).map((t) => t.id)).toEqual(['t1'])
     expect(filterTasks(tasks, { milestoneId: 'none' }, opts).map((t) => t.id)).toEqual(['t2', 't3'])
+    expect(filterTasks(tasks, { cycleId: 'c1' }, opts).map((t) => t.id)).toEqual(['t1'])
+    expect(filterTasks(tasks, { cycleId: 'none' }, opts).map((t) => t.id)).toEqual(['t3'])
+    expect(filterTasks(tasks, { moduleId: 'mod1' }, opts).map((t) => t.id)).toEqual(['t1', 't2'])
+    expect(filterTasks(tasks, { moduleId: 'mod2' }, opts).map((t) => t.id)).toEqual(['t1'])
+    expect(filterTasks(tasks, { moduleId: 'none' }, opts).map((t) => t.id)).toEqual(['t3'])
     expect(filterTasks(tasks, { due: 'overdue' }, opts).map((t) => t.id)).toEqual(['t1'])
     expect(filterTasks(tasks, { due: 'week' }, opts).map((t) => t.id)).toEqual(['t2'])
     expect(filterTasks(tasks, { due: 'none' }, opts).map((t) => t.id)).toEqual(['t3'])
@@ -66,6 +71,13 @@ describe('savedView domain helpers', () => {
     expect(grouped[0].tasks.map((t) => t.id)).toEqual(['t1'])
     expect(groupTasksForView(tasks, 'none')).toEqual([{ key: 'all', tasks }])
     expect(groupTasksForView(tasks, 'assignee').map((g) => g.key)).toContain('unassigned')
+    const byCycle = groupTasksForView(tasks, 'cycle')
+    expect(byCycle.map((g) => g.key)).toContain('c1')
+    expect(byCycle.find((g) => g.key === 'none')?.tasks.map((t) => t.id)).toEqual(['t3'])
+    const byModule = groupTasksForView(tasks, 'module')
+    expect(byModule.find((g) => g.key === 'mod1')?.tasks.map((t) => t.id)).toEqual(['t1', 't2'])
+    expect(byModule.find((g) => g.key === 'mod2')?.tasks.map((t) => t.id)).toEqual(['t1'])
+    expect(byModule.find((g) => g.key === 'none')?.tasks.map((t) => t.id)).toEqual(['t3'])
   })
 
   it('round-trips view state through URL search params', () => {

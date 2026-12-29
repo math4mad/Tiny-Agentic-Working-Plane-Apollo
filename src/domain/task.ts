@@ -160,6 +160,8 @@ export interface Task {
   milestoneId: string | null
   /** 所属周期（Cycle）id（同项目，最多一个）；不属于任何周期为 null。 */
   cycleId: string | null
+  /** 所属交付模块（Module）id 列表（同项目，可多个）；未加入模块为空数组。 */
+  moduleIds: string[]
   /** 被委派的 Agent / 专家；与 Human 负责人 assigneeId 分离。 */
   delegate: TaskDelegate | null
   /** 独立验收/审查状态（与任务生命周期 status 分离）。 */
@@ -229,6 +231,8 @@ export interface TaskDraft {
   milestoneId?: string | null
   /** 所属周期（Cycle）id（可选；同项目、最多一个）。 */
   cycleId?: string | null
+  /** 所属交付模块（Module）id 列表（可选；同项目、可多个）。 */
+  moduleIds?: string[]
   /** 被委派的 Agent / 专家（可选）。 */
   delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
@@ -262,6 +266,8 @@ export interface TaskPatch {
   milestoneId?: string | null
   /** 变更所属周期；传 null 可解除关联。 */
   cycleId?: string | null
+  /** 变更所属模块列表；传 [] 可解除全部模块关联。 */
+  moduleIds?: string[]
   /** 变更委派；传 null 可取消委派。 */
   delegate?: TaskDelegate | null
   dueDate?: IsoDate | null
@@ -277,6 +283,19 @@ export interface TaskPatch {
   triageReason?: string | null
   duplicateOf?: TaskId | null
   triageSnoozedUntil?: string | null
+}
+
+/** 归一化模块 id 列表：去除首尾空白、去重、丢弃空值。 */
+export function normalizeTaskModuleIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return [
+    ...new Set(
+      raw
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0),
+    ),
+  ]
 }
 
 /** 归一化委派对象；缺失或非法返回 null。 */
@@ -328,6 +347,7 @@ export function makeTask(id: TaskId, draft: TaskDraft, now: Date = new Date()): 
         : null,
     cycleId:
       typeof draft.cycleId === 'string' && draft.cycleId.length > 0 ? draft.cycleId : null,
+    moduleIds: normalizeTaskModuleIds(draft.moduleIds),
     delegate: normalizeTaskDelegate(draft.delegate),
     reviewStatus: 'pending',
     reviewedBy: null,
@@ -407,6 +427,9 @@ export function applyTaskPatch(task: Task, patch: TaskPatch, now: Date = new Dat
   if (patch.cycleId !== undefined) {
     next.cycleId =
       typeof patch.cycleId === 'string' && patch.cycleId.length > 0 ? patch.cycleId : null
+  }
+  if (patch.moduleIds !== undefined) {
+    next.moduleIds = normalizeTaskModuleIds(patch.moduleIds)
   }
   if (patch.delegate !== undefined) {
     next.delegate = normalizeTaskDelegate(patch.delegate)
@@ -544,6 +567,7 @@ export function normalizeTask(task: Task): Task {
         : null,
     cycleId:
       typeof task.cycleId === 'string' && task.cycleId.length > 0 ? task.cycleId : null,
+    moduleIds: normalizeTaskModuleIds(task.moduleIds),
     delegate: normalizeTaskDelegate(task.delegate),
     reviewStatus: isReviewStatus(task.reviewStatus) ? task.reviewStatus : 'pending',
     reviewedBy: normalizeReviewActor(task.reviewedBy),

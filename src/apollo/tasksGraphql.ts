@@ -13,6 +13,8 @@ const TASK_FIELDS = gql`
     proposalId
     parentId
     milestoneId
+    cycleId
+    moduleIds
     delegate {
       kind
       id

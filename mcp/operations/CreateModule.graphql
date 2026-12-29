@@ -1,0 +1,24 @@
+mutation CreateModule($input: CreateModuleInput!) {
+  createModule(input: $input) {
+    id
+    projectId
+    title
+    description
+    leadId
+    memberIds
+    status
+    startDate
+    targetDate
+    version
+    createdAt
+    updatedAt
+    progress {
+      total
+      todo
+      inProgress
+      review
+      done
+      percent
+    }
+  }
+}

@@ -135,6 +135,8 @@ export function ProjectListPanel({
     if (viewState.groupBy === 'project') return key === 'none' ? tText('无项目') : key
     if (viewState.groupBy === 'proposal') return key === 'none' ? tText('无提案') : key
     if (viewState.groupBy === 'milestone') return key === 'none' ? tText('无里程碑') : key
+    if (viewState.groupBy === 'cycle') return key === 'none' ? tText('无周期') : key
+    if (viewState.groupBy === 'module') return key === 'none' ? tText('无模块') : key
     return key
   }
 

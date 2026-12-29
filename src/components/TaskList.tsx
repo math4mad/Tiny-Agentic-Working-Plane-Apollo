@@ -112,6 +112,8 @@ export function TaskList({
     if (groupBy === 'project') return key === 'none' ? tText('无项目') : key
     if (groupBy === 'proposal') return key === 'none' ? tText('无提案') : key
     if (groupBy === 'milestone') return key === 'none' ? tText('无里程碑') : key
+    if (groupBy === 'cycle') return key === 'none' ? tText('无周期') : key
+    if (groupBy === 'module') return key === 'none' ? tText('无模块') : key
     return key
   }
   const groups =

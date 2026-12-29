@@ -20,6 +20,7 @@ import {
   Lightbulb,
   List,
   MessageSquare,
+  Package,
   Paperclip,
   ScrollText,
   SquareKanban,
@@ -78,6 +79,12 @@ export const PROJECT_TAB_DEFS: ReadonlyArray<ProjectTabDef> = [
     label: '提案',
     hint: '把复杂任务聚合成总卡片，实时聚合进度',
     icon: Layers,
+  },
+  {
+    id: 'modules',
+    label: '模块',
+    hint: '按交付范围与时间边界组织任务，查看模块实时进度',
+    icon: Package,
   },
   {
     id: 'attachments',

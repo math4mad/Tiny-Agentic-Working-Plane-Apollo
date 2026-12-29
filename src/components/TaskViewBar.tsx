@@ -52,6 +52,8 @@ const GROUP_OPTIONS: Array<{ value: SavedViewGroupBy; label: string }> = [
   { value: 'project', label: '项目' },
   { value: 'proposal', label: '提案' },
   { value: 'milestone', label: '里程碑' },
+  { value: 'cycle', label: '周期' },
+  { value: 'module', label: '模块' },
   { value: 'bucket', label: '归属' },
   { value: 'none', label: '不分组' },
 ]
@@ -79,6 +81,10 @@ export interface TaskViewBarProps {
   tags?: string[]
   /** 可选里程碑列表（用于筛选下拉）。 */
   milestones?: Array<{ id: string; title: string }>
+  /** 可选周期列表（用于筛选下拉）。 */
+  cycles?: Array<{ id: string; title: string }>
+  /** 可选模块列表（用于筛选下拉）。 */
+  modules?: Array<{ id: string; title: string }>
   className?: string
 }
 
@@ -99,6 +105,8 @@ export function TaskViewBar({
   projectId,
   tags = [],
   milestones = [],
+  cycles = [],
+  modules = [],
   className,
 }: TaskViewBarProps) {
   const { tText } = useT()
@@ -212,6 +220,8 @@ export function TaskViewBar({
   const tagValue = state.filters.tag ?? ''
   const dueValue = state.filters.due ?? ''
   const milestoneValue = state.filters.milestoneId ?? ''
+  const cycleValue = state.filters.cycleId ?? ''
+  const moduleValue = state.filters.moduleId ?? ''
   const queryValue = state.filters.query ?? ''
 
   return (
@@ -412,6 +422,38 @@ export function TaskViewBar({
               {milestones.map((milestone) => (
                 <option key={milestone.id} value={milestone.id}>
                   {milestone.title}
+                </option>
+              ))}
+            </select>
+          )}
+          {cycles.length > 0 && (
+            <select
+              className={SELECT_CLASS}
+              value={cycleValue}
+              onChange={(event) => updateFilters({ cycleId: event.target.value || undefined })}
+              aria-label={tText('周期')}
+            >
+              <option value="">{tText('全部周期')}</option>
+              <option value="none">{tText('无周期')}</option>
+              {cycles.map((cycle) => (
+                <option key={cycle.id} value={cycle.id}>
+                  {cycle.title}
+                </option>
+              ))}
+            </select>
+          )}
+          {modules.length > 0 && (
+            <select
+              className={SELECT_CLASS}
+              value={moduleValue}
+              onChange={(event) => updateFilters({ moduleId: event.target.value || undefined })}
+              aria-label={tText('模块')}
+            >
+              <option value="">{tText('全部模块')}</option>
+              <option value="none">{tText('无模块')}</option>
+              {modules.map((module) => (
+                <option key={module.id} value={module.id}>
+                  {module.title}
                 </option>
               ))}
             </select>

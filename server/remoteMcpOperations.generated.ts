@@ -84,6 +84,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateMilestone($input: CreateMilestoneInput!) {\n  createMilestone(input: $input) {\n    id\n    projectId\n    title\n    description\n    targetDate\n    order\n    version\n  }\n}"
   },
   {
+    "name": "CreateModule",
+    "source": "mutation CreateModule($input: CreateModuleInput!) {\n  createModule(input: $input) {\n    id\n    projectId\n    title\n    description\n    leadId\n    memberIds\n    status\n    startDate\n    targetDate\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
+  },
+  {
     "name": "CreateProject",
     "source": "mutation CreateProject($input: CreateProjectInput!) {\n  createProject(input: $input) {\n    id\n    name\n    areaId\n    description\n    createdAt\n  }\n}"
   },
@@ -121,7 +125,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "CreateTask",
-    "source": "mutation CreateTask($input: CreateTaskInput!) {\n  createTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    dueDate\n    tags\n    pinned\n    createdAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+    "source": "mutation CreateTask($input: CreateTaskInput!) {\n  createTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    dueDate\n    tags\n    pinned\n    createdAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
     "name": "CreateTaskComment",
@@ -178,6 +182,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteMilestone",
     "source": "mutation DeleteMilestone($id: ID!) {\n  deleteMilestone(id: $id)\n}"
+  },
+  {
+    "name": "DeleteModule",
+    "source": "mutation DeleteModule($id: ID!) {\n  deleteModule(id: $id)\n}"
   },
   {
     "name": "DeleteProjectUpdate",
@@ -280,6 +288,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetMemory($id: ID!) {\n  memory(id: $id) {\n    id\n    scope\n    expertId\n    kind\n    content\n    enabled\n    alwaysInject\n    provenance {\n      sourceType\n      sourceActor {\n        kind\n        name\n        modelId\n      }\n      sourceTaskId\n      sourceRunId\n      sourceActivityId\n      sourceUri\n    }\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n  }\n}"
   },
   {
+    "name": "GetModule",
+    "source": "query GetModule($id: ID!) {\n  module(id: $id) {\n    id\n    projectId\n    title\n    description\n    leadId\n    memberIds\n    status\n    startDate\n    targetDate\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
+  },
+  {
     "name": "GetProjectWorkflowSettings",
     "source": "query GetProjectWorkflowSettings($projectId: ID!) {\n  projectWorkflowSettings(projectId: $projectId) {\n    projectId\n    triageEnabled\n    autoCompleteChildrenOnParentDone\n    autoCompleteParentOnAllChildrenDone\n    statusDisplay { status category label color order }\n    updatedAt\n    version\n  }\n}"
   },
@@ -293,7 +305,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "GetTask",
-    "source": "query GetTask($id: ID!) {\n  task(id: $id) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+    "source": "query GetTask($id: ID!) {\n  task(id: $id) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
     "name": "GetTaskAcceptances",
@@ -401,7 +413,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "ListSavedViews",
-    "source": "query ListSavedViews($projectId: ID) {\n  savedViews(projectId: $projectId) {\n    id\n    scope\n    projectId\n    name\n    description\n    filters {\n      statuses\n      priorities\n      buckets\n      assigneeId\n      projectId\n      proposalId\n      milestoneId\n      tag\n      visibility\n      due\n      blocked\n      query\n    }\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    visibleFields\n    isShared\n    pinned\n    ownerId\n    createdAt\n    updatedAt\n    version\n  }\n}"
+    "source": "query ListSavedViews($projectId: ID) {\n  savedViews(projectId: $projectId) {\n    id\n    scope\n    projectId\n    name\n    description\n    filters {\n      statuses\n      priorities\n      buckets\n      assigneeId\n      projectId\n      proposalId\n      milestoneId\n      cycleId\n      moduleId\n      tag\n      visibility\n      due\n      blocked\n      query\n    }\n    groupBy\n    sortBy\n    sortDirection\n    layout\n    visibleFields\n    isShared\n    pinned\n    ownerId\n    createdAt\n    updatedAt\n    version\n  }\n}"
   },
   {
     "name": "ListShareLinks",
@@ -413,7 +425,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "ListTasks",
-    "source": "query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {\n  tasks(status: $status, bucket: $bucket, view: $view) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+    "source": "query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {\n  tasks(status: $status, bucket: $bucket, view: $view) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
     "name": "ListTriageQueue",
@@ -462,6 +474,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ProjectMilestones",
     "source": "query ProjectMilestones($projectId: ID!) {\n  projectMilestones(projectId: $projectId) {\n    id\n    projectId\n    title\n    description\n    targetDate\n    order\n    createdAt\n    updatedAt\n    version\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
+  },
+  {
+    "name": "ProjectModules",
+    "source": "query ProjectModules($projectId: ID!) {\n  projectModules(projectId: $projectId) {\n    id\n    projectId\n    title\n    description\n    leadId\n    memberIds\n    status\n    startDate\n    targetDate\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
   },
   {
     "name": "RagSearch",
@@ -616,6 +632,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation UpdateMilestone($input: UpdateMilestoneInput!) {\n  updateMilestone(input: $input) {\n    id\n    projectId\n    title\n    description\n    targetDate\n    order\n    version\n  }\n}"
   },
   {
+    "name": "UpdateModule",
+    "source": "mutation UpdateModule($input: UpdateModuleInput!) {\n  updateModule(input: $input) {\n    id\n    projectId\n    title\n    description\n    leadId\n    memberIds\n    status\n    startDate\n    targetDate\n    version\n    createdAt\n    updatedAt\n    progress {\n      total\n      todo\n      inProgress\n      review\n      done\n      percent\n    }\n  }\n}"
+  },
+  {
     "name": "UpdateProjectOverview",
     "source": "mutation UpdateProjectOverview($projectId: ID!, $overview: String!) {\n  updateProjectOverview(projectId: $projectId, overview: $overview) {\n    id\n    name\n    areaId\n    description\n    overview\n    createdAt\n  }\n}"
   },
@@ -645,7 +665,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "UpdateTask",
-    "source": "mutation UpdateTask($input: UpdateTaskInput!) {\n  updateTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    dueDate\n    tags\n    pinned\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
+    "source": "mutation UpdateTask($input: UpdateTaskInput!) {\n  updateTask(input: $input) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    dueDate\n    tags\n    pinned\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
     "name": "UpdateTaskComment",

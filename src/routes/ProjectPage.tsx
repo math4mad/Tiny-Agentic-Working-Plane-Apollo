@@ -60,6 +60,9 @@ const RunsPanel = lazy(() =>
 const ProposalsPanel = lazy(() =>
   import('@/components/project/ProposalsPanel').then((module) => ({ default: module.ProposalsPanel })),
 )
+const ModulesPanel = lazy(() =>
+  import('@/components/project/ModulesPanel').then((module) => ({ default: module.ModulesPanel })),
+)
 const TimelinePanel = lazy(() =>
   import('@/components/project/ProjectPanels').then((module) => ({ default: module.TimelinePanel })),
 )
@@ -100,6 +103,8 @@ import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
 import { fetchProposals } from '@/api/proposals'
 import { fetchProjectMilestones } from '@/api/milestones'
+import { fetchProjectModules } from '@/api/modules'
+import { fetchProjectCycles } from '@/api/cycles'
 import { recordTaskClick } from '@/api/taskEngagement'
 import { isProjectTabId, type ProjectTabId } from '@/domain/projectTabs'
 import { groupIntoStacks, stackRootOf, type CardStack as CardStackData } from '@/domain/cardStack'
@@ -110,6 +115,8 @@ import {
   type TaskViewQueryState,
 } from '@/domain/savedView'
 import type { Milestone } from '@/domain/milestone'
+import type { Module } from '@/domain/module'
+import type { Cycle } from '@/domain/cycle'
 import {
   groupBoardTasks,
   proposalProgress,
@@ -157,6 +164,8 @@ export function ProjectPage() {
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [proposalsLoaded, setProposalsLoaded] = useState(false)
   const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [modules, setModules] = useState<Module[]>([])
+  const [cycles, setCycles] = useState<Cycle[]>([])
   const { tabs: visibleTabs, addTab, removeTab, moveTab, reorderTabs } = useProjectTabs(projectId)
   const viewState = useMemo(
     () =>
@@ -174,6 +183,25 @@ export function ProjectPage() {
     }),
     [search.f, search.g, search.s, search.layout],
   )
+
+  const refreshModules = useCallback((): void => {
+    void fetchProjectModules(projectId)
+      .then((items) => setModules(items))
+      .catch(() => undefined)
+  }, [projectId])
+
+  useEffect(() => {
+    let alive = true
+    refreshModules()
+    void fetchProjectCycles(projectId)
+      .then((items) => {
+        if (alive) setCycles(items)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [projectId, refreshModules])
 
   useEffect(() => {
     let alive = true
@@ -556,6 +584,8 @@ export function ProjectPage() {
               projectId={projectId}
               tags={[...new Set(projectTasks.flatMap((task) => task.tags))].sort((a, b) => a.localeCompare(b))}
               milestones={milestones.map((milestone) => ({ id: milestone.id, title: milestone.title }))}
+              cycles={cycles.map((cycle) => ({ id: cycle.id, title: cycle.title }))}
+              modules={modules.map((module) => ({ id: module.id, title: module.title }))}
             />
           </div>
         )}
@@ -641,6 +671,13 @@ export function ProjectPage() {
               <CalendarPanel projectId={projectId} onOpen={openTask} />
             ) : tab === 'forms' ? (
               <FormsPanel projectId={projectId} onOpenTask={openTask} />
+            ) : tab === 'modules' ? (
+              <ModulesPanel
+                projectId={projectId}
+                tasks={projectTasks}
+                onOpenTask={openTask}
+                onChanged={refreshModules}
+              />
             ) : tab === 'proposals' ? (
               <ProposalsPanel
                 projectId={projectId}
@@ -810,6 +847,7 @@ export function ProjectPage() {
         tab === 'calendar' ||
         tab === 'forms' ||
         tab === 'proposals' ||
+        tab === 'modules' ||
         tab === 'list' ||
         tab === 'review' ||
         tab === 'archive' ||

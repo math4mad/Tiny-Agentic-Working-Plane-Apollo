@@ -10,6 +10,7 @@ query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {
     proposalId
     parentId
     cycleId
+    moduleIds
     reviewStatus
     reviewedBy {
       kind
