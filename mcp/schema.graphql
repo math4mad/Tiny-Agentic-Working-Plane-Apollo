@@ -2767,6 +2767,76 @@ input UpdateWebhookEndpointInput {
   enabled: Boolean
 }
 
+enum IntakeFieldType {
+  text
+  textarea
+  email
+  select
+  checkbox
+  number
+}
+
+type IntakeFormField {
+  key: String!
+  label: String!
+  type: IntakeFieldType!
+  required: Boolean!
+  placeholder: String
+  options: [String!]!
+  maxLength: Int!
+}
+
+input IntakeFormFieldInput {
+  key: String!
+  label: String!
+  type: IntakeFieldType
+  required: Boolean
+  placeholder: String
+  options: [String!]
+  maxLength: Int
+}
+
+"""外部 Intake Form（包含管理端 token；公开端点 /intake/<token> 不经过 GraphQL 鉴权）。"""
+type IntakeForm {
+  id: ID!
+  workspaceId: ID!
+  projectId: ID!
+
+  """高熵随机 token；轮换后旧 token 立即失效。"""
+  token: String!
+  title: String!
+  description: String!
+  fields: [IntakeFormField!]!
+  enabled: Boolean!
+  turnstileRequired: Boolean!
+  createdAt: String!
+  createdBy: ID!
+  updatedAt: String!
+  version: Int!
+  submitCount: Int!
+  lastSubmittedAt: String
+}
+
+input CreateIntakeFormInput {
+  projectId: ID!
+  title: String!
+  description: String
+  fields: [IntakeFormFieldInput!]
+  enabled: Boolean
+  turnstileRequired: Boolean
+}
+
+input UpdateIntakeFormInput {
+  id: ID!
+  expectedVersion: Int
+  projectId: ID
+  title: String
+  description: String
+  fields: [IntakeFormFieldInput!]
+  enabled: Boolean
+  turnstileRequired: Boolean
+}
+
 type TriageRuleConditions {
   origins: [TaskOrigin!]
   priorities: [TaskPriority!]
@@ -3710,6 +3780,12 @@ type Query {
   """只读分享链接列表（可按资源类型 / 资源 id 过滤；仅 Human 工作区所有者 / 管理员）。"""
   shareLinks(resourceKind: ShareLinkResourceKind, resourceId: ID): [ShareLink!]!
 
+  """外部 Intake Form 列表（可按项目过滤；仅 Human 工作区所有者 / 管理员；含 token）。"""
+  intakeForms(projectId: ID): [IntakeForm!]!
+
+  """按 id 读取外部 Intake Form（仅 Human 工作区所有者 / 管理员）。"""
+  intakeForm(id: ID!): IntakeForm
+
   """知识库文档列表（按可见性与作用域 / 项目过滤）。"""
   documents(projectId: ID, scope: DocumentScope): [Document!]!
 
@@ -4127,6 +4203,18 @@ type Mutation {
 
   """轮换只读分享链接 token（旧 token 立即失效；已撤销链接拒绝；仅 Human 工作区所有者 / 管理员）。"""
   rotateShareLinkToken(id: ID!): ShareLink!
+
+  """创建外部 Intake Form（仅 Human 工作区所有者 / 管理员）。"""
+  createIntakeForm(input: CreateIntakeFormInput!): IntakeForm!
+
+  """更新外部 Intake Form（仅 Human 工作区所有者 / 管理员；支持 expectedVersion）。"""
+  updateIntakeForm(input: UpdateIntakeFormInput!): IntakeForm!
+
+  """删除外部 Intake Form（旧 token 立即失效；仅 Human 工作区所有者 / 管理员）。"""
+  deleteIntakeForm(id: ID!): Boolean!
+
+  """轮换外部 Intake Form token（旧 token 立即失效；仅 Human 工作区所有者 / 管理员）。"""
+  rotateIntakeFormToken(id: ID!): IntakeForm!
 
   """立即运行一次 Automation（仅工作区所有者 / 管理员）。"""
   runAutomation(id: ID!): AgentRunResult!

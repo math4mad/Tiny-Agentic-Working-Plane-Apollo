@@ -14,6 +14,7 @@ import { handleAgentMcpRequest } from './agent/mcp'
 import { handleContentRequest } from './content'
 import { handleRemoteMcpRequest } from './remoteMcp'
 import { handleShareRequest } from './share'
+import { handleIntakeRequest } from './intake'
 import { tickAutomations } from './automations'
 import { tickWebhookRetries } from './webhooks'
 import { getModelConfigSummary, initModelConfig } from './agent/modelConfig'
@@ -413,6 +414,11 @@ async function handleHttpRequest(req: IncomingMessage, res: ServerResponse): Pro
   const shareMatch = /^\/share\/([^/]+)$/.exec(url.pathname)
   if (shareMatch !== null) {
     await handleShareRequest(req, res, url, shareMatch[1])
+    return
+  }
+  const intakeMatch = /^\/intake\/([^/]+)(?:\/submit)?$/.exec(url.pathname)
+  if (intakeMatch !== null) {
+    await handleIntakeRequest(req, res, url, intakeMatch[1])
     return
   }
   const automationWebhookMatch = /^\/automations\/([^/]+)\/webhook$/.exec(url.pathname)

@@ -1,0 +1,27 @@
+mutation UpdateIntakeForm($input: UpdateIntakeFormInput!) {
+  updateIntakeForm(input: $input) {
+    id
+    workspaceId
+    projectId
+    token
+    title
+    description
+    fields {
+      key
+      label
+      type
+      required
+      placeholder
+      options
+      maxLength
+    }
+    enabled
+    turnstileRequired
+    createdAt
+    createdBy
+    updatedAt
+    version
+    submitCount
+    lastSubmittedAt
+  }
+}

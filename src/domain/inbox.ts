@@ -18,6 +18,7 @@ export const NOTIFICATION_KINDS = [
   'agent_run_completed',
   'agent_run_failed',
   'agent_budget_alert',
+  'intake_form_submitted',
 ] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 
@@ -128,6 +129,7 @@ export function defaultPriorityForKind(kind: NotificationKind): NotificationPrio
       return 'high'
     case 'task_completed':
     case 'agent_run_completed':
+    case 'intake_form_submitted':
       return 'normal'
     case 'task_claimed':
     case 'task_status_changed':

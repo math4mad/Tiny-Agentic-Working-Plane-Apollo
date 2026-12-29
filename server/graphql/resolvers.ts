@@ -412,6 +412,14 @@ import {
 } from '../shareLinks'
 import { toShareLinkView } from '../../src/domain/shareLink'
 import {
+  createIntakeForm,
+  deleteIntakeForm,
+  getIntakeForm,
+  listIntakeForms,
+  rotateIntakeFormToken,
+  updateIntakeForm,
+} from '../intakeForms'
+import {
   acceptTriageTask,
   createTriageRule,
   declineTriageTask,
@@ -2809,6 +2817,26 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    intakeForms: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      try {
+        return await listIntakeForms({ projectId: args.projectId ?? null })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    intakeForm: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      await requireWorkspaceManager(context)
+      return getIntakeForm(args.id)
     },
     webhookDeliveries: async (
       _parent: unknown,
@@ -6671,6 +6699,127 @@ export const resolvers = {
         detail: `resourceKind=${link.resourceKind}; resourceId=${link.resourceId}`,
       })
       return toShareLinkView(link)
+    },
+    // —— Plane P1-5a：外部 Intake Form 管理 ——
+    createIntakeForm: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          title: string
+          description?: string | null
+          fields?: unknown
+          enabled?: boolean | null
+          turnstileRequired?: boolean | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { account, audit } = await requireWorkspaceManagerAudit(context)
+      let form
+      try {
+        form = await createIntakeForm(
+          {
+            projectId: args.input.projectId,
+            title: args.input.title,
+            description: args.input.description ?? null,
+            fields: args.input.fields,
+            enabled: args.input.enabled ?? null,
+            turnstileRequired: args.input.turnstileRequired ?? null,
+          },
+          account.id,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'intake_form.created',
+        targetType: 'intake_form',
+        targetId: form.id,
+        workspaceId: context.workspaceId,
+        detail: `projectId=${form.projectId}; enabled=${form.enabled}; fields=${form.fields.length}`,
+      })
+      return form
+    },
+    updateIntakeForm: async (
+      _parent: unknown,
+      args: {
+        input: {
+          id: string
+          expectedVersion?: number | null
+          projectId?: string | null
+          title?: string | null
+          description?: string | null
+          fields?: unknown
+          enabled?: boolean | null
+          turnstileRequired?: boolean | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const { id, ...patch } = args.input
+      let form
+      try {
+        form = await updateIntakeForm(id, patch)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'intake_form.updated',
+        targetType: 'intake_form',
+        targetId: form.id,
+        workspaceId: context.workspaceId,
+        detail: `projectId=${form.projectId}; enabled=${form.enabled}; fields=${form.fields.length}; version=${form.version}`,
+      })
+      return form
+    },
+    deleteIntakeForm: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const existing = await getIntakeForm(args.id)
+      let deleted
+      try {
+        deleted = await deleteIntakeForm(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'intake_form.deleted',
+        targetType: 'intake_form',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+        detail: existing ? `projectId=${existing.projectId}` : null,
+      })
+      return deleted
+    },
+    rotateIntakeFormToken: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      let form
+      try {
+        form = await rotateIntakeFormToken(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: audit,
+        action: 'intake_form.token_rotated',
+        targetType: 'intake_form',
+        targetId: form.id,
+        workspaceId: context.workspaceId,
+        detail: `projectId=${form.projectId}; version=${form.version}`,
+      })
+      return form
     },
     runAutomation: async (
       _parent: unknown,

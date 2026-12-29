@@ -1,0 +1,3 @@
+mutation DeleteIntakeForm($id: ID!) {
+  deleteIntakeForm(id: $id)
+}

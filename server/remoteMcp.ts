@@ -47,6 +47,12 @@ const HUMAN_ONLY_TOOLS = new Set<string>([
   'SetUserDisabled',
   'UpdateAgentTokenBudget',
   'ImportProjectConfig',
+  'ListIntakeForms',
+  'GetIntakeForm',
+  'CreateIntakeForm',
+  'UpdateIntakeForm',
+  'DeleteIntakeForm',
+  'RotateIntakeFormToken',
 ])
 
 const WRITE_SCOPES: readonly AgentScope[] = ['TASKS_WRITE', 'ACTIVITY_WRITE', 'WORKSPACE_WRITE']
@@ -132,6 +138,8 @@ const WORKSPACE_READ_TOOLS = new Set([
   'GetWebhookEndpoint',
   'ListWebhookDeliveries',
   'ListShareLinks',
+  'ListIntakeForms',
+  'GetIntakeForm',
 ])
 const TASK_WRITE_TOOLS = new Set([
   'CreateTask',
@@ -232,6 +240,10 @@ const WORKSPACE_WRITE_TOOLS = new Set([
   'CreateShareLink',
   'RevokeShareLink',
   'RotateShareLinkToken',
+  'CreateIntakeForm',
+  'UpdateIntakeForm',
+  'DeleteIntakeForm',
+  'RotateIntakeFormToken',
   'CreateDocument',
   'UpdateDocument',
   'DeleteDocument',

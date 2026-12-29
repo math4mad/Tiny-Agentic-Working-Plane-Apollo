@@ -72,6 +72,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateExpert($input: CreateExpertInput!) {\n  createExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
   },
   {
+    "name": "CreateIntakeForm",
+    "source": "mutation CreateIntakeForm($input: CreateIntakeFormInput!) {\n  createIntakeForm(input: $input) {\n    id\n    workspaceId\n    projectId\n    token\n    title\n    description\n    fields {\n      key\n      label\n      type\n      required\n      placeholder\n      options\n      maxLength\n    }\n    enabled\n    turnstileRequired\n    createdAt\n    createdBy\n    updatedAt\n    version\n    submitCount\n    lastSubmittedAt\n  }\n}"
+  },
+  {
     "name": "CreateMcpConnector",
     "source": "mutation CreateMcpConnector($input: CreateMcpConnectorInput!) {\n  createMcpConnector(input: $input) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    credentialPolicy\n    credentialEnvVar\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
   },
@@ -186,6 +190,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "DeleteExpert",
     "source": "mutation DeleteExpert($id: ID!) {\n  deleteExpert(id: $id)\n}"
+  },
+  {
+    "name": "DeleteIntakeForm",
+    "source": "mutation DeleteIntakeForm($id: ID!) {\n  deleteIntakeForm(id: $id)\n}"
   },
   {
     "name": "DeleteMcpConnector",
@@ -312,6 +320,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetInsights($filter: TaskViewFiltersInput) {\n  insights(filter: $filter) {\n    total\n    open\n    inProgress\n    review\n    completed\n    pending\n    blocked\n    overdue\n    completionRate\n    avgLeadTimeHours\n    avgCycleTimeHours\n    avgReviewWaitHours\n    byStatus { status count }\n    byPriority { priority count }\n    byDelegate { key label kind count completed inProgress }\n    byAssignee { key count completed }\n  }\n}"
   },
   {
+    "name": "GetIntakeForm",
+    "source": "query GetIntakeForm($id: ID!) {\n  intakeForm(id: $id) {\n    id\n    workspaceId\n    projectId\n    token\n    title\n    description\n    fields {\n      key\n      label\n      type\n      required\n      placeholder\n      options\n      maxLength\n    }\n    enabled\n    turnstileRequired\n    createdAt\n    createdBy\n    updatedAt\n    version\n    submitCount\n    lastSubmittedAt\n  }\n}"
+  },
+  {
     "name": "GetMcpConnector",
     "source": "query GetMcpConnector($id: ID!) {\n  mcpConnector(id: $id) {\n    id\n    name\n    url\n    description\n    enabled\n    allowedTools\n    readOnly\n    approvalPolicy\n    allowedRoles\n    credentialPolicy\n    credentialEnvVar\n    createdAt\n    updatedAt\n    version\n    createdBy\n  }\n}"
   },
@@ -426,6 +438,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ListExperts",
     "source": "query ListExperts {\n  experts {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+  },
+  {
+    "name": "ListIntakeForms",
+    "source": "query ListIntakeForms($projectId: ID) {\n  intakeForms(projectId: $projectId) {\n    id\n    workspaceId\n    projectId\n    token\n    title\n    description\n    fields {\n      key\n      label\n      type\n      required\n      placeholder\n      options\n      maxLength\n    }\n    enabled\n    turnstileRequired\n    createdAt\n    createdBy\n    updatedAt\n    version\n    submitCount\n    lastSubmittedAt\n  }\n}"
   },
   {
     "name": "ListMcpConnectors",
@@ -592,6 +608,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation RotateDocumentShareToken($id: ID!) {\n  rotateDocumentShareToken(id: $id) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
   },
   {
+    "name": "RotateIntakeFormToken",
+    "source": "mutation RotateIntakeFormToken($id: ID!) {\n  rotateIntakeFormToken(id: $id) {\n    id\n    workspaceId\n    projectId\n    token\n    title\n    description\n    fields {\n      key\n      label\n      type\n      required\n      placeholder\n      options\n      maxLength\n    }\n    enabled\n    turnstileRequired\n    createdAt\n    createdBy\n    updatedAt\n    version\n    submitCount\n    lastSubmittedAt\n  }\n}"
+  },
+  {
     "name": "RotateShareLinkToken",
     "source": "mutation RotateShareLinkToken($id: ID!) {\n  rotateShareLinkToken(id: $id) {\n    id\n    workspaceId\n    resourceKind\n    resourceId\n    token\n    expiresAt\n    revokedAt\n    createdAt\n    createdBy\n    lastViewedAt\n    viewCount\n    active\n  }\n}"
   },
@@ -694,6 +714,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateExpert",
     "source": "mutation UpdateExpert($input: UpdateExpertInput!) {\n  updateExpert(input: $input) {\n    id\n    name\n    avatar\n    description\n    job\n    baseRole\n    model\n    effort\n    tools\n    approvalPolicy\n    skills\n    skillIds\n    monthlyTokenBudget\n    monthlyCostBudgetUsd\n    defaultProjectId\n    defaultWorkdir\n    permissions {\n      editRoles\n      useRoles\n    }\n    canCallExpertIds\n    enabled\n    templateId\n    createdBy\n    createdAt\n    updatedAt\n    version\n    canEdit\n    canUse\n  }\n}"
+  },
+  {
+    "name": "UpdateIntakeForm",
+    "source": "mutation UpdateIntakeForm($input: UpdateIntakeFormInput!) {\n  updateIntakeForm(input: $input) {\n    id\n    workspaceId\n    projectId\n    token\n    title\n    description\n    fields {\n      key\n      label\n      type\n      required\n      placeholder\n      options\n      maxLength\n    }\n    enabled\n    turnstileRequired\n    createdAt\n    createdBy\n    updatedAt\n    version\n    submitCount\n    lastSubmittedAt\n  }\n}"
   },
   {
     "name": "UpdateMcpConnector",
