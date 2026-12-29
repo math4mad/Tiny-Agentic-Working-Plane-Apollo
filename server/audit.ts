@@ -11,6 +11,11 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { readTextOrNull } from './storage'
 import type { PublicUser } from './auth'
+import {
+  matchesAuditFilter,
+  resolveAuditFilter,
+  type AuditFilter,
+} from '../src/domain/auditLog'
 
 const AUDIT_FILE = join(homedir(), '.agentworking-plane', 'audit-log.jsonl')
 
@@ -35,6 +40,8 @@ export interface AuditEvent {
   targetType: string
   targetId: string
   workspaceId: string | null
+  /** 所属项目（可空；便于按项目维度过滤与导出）。 */
+  projectId: string | null
   detail: string | null
   /** 可选结构化元数据（仅落库供内部判定使用，不直接暴露到 GraphQL）。 */
   metadata?: Record<string, unknown> | null
@@ -47,15 +54,14 @@ export interface AppendAuditInput {
   targetType: string
   targetId: string
   workspaceId?: string | null
+  projectId?: string | null
   detail?: string | null
   metadata?: Record<string, unknown> | null
 }
 
 /** 审计日志查询条件。 */
-export interface AuditQuery {
-  action?: string | null
+export interface AuditQuery extends AuditFilter {
   workspaceId?: string | null
-  targetId?: string | null
   limit?: number | null
   offset?: number | null
 }
@@ -107,6 +113,15 @@ function isAuditEvent(value: unknown): value is AuditEvent {
 
 /** 追加一条审计事件（串行写入 JSONL 文件）。 */
 export async function appendAuditEvent(input: AppendAuditInput): Promise<AuditEvent> {
+  const metadataProjectId =
+    input.metadata && typeof input.metadata.projectId === 'string' && input.metadata.projectId.trim().length > 0
+      ? input.metadata.projectId.trim()
+      : null
+  const projectId =
+    typeof input.projectId === 'string' && input.projectId.trim().length > 0
+      ? input.projectId.trim()
+      : metadataProjectId ??
+        (input.targetType === 'project' ? clip(input.targetId, 160) : null)
   const event: AuditEvent = {
     id: randomUUID(),
     at: new Date().toISOString(),
@@ -117,6 +132,7 @@ export async function appendAuditEvent(input: AppendAuditInput): Promise<AuditEv
     targetType: clip(input.targetType, 80) ?? 'unknown',
     targetId: clip(input.targetId, 160) ?? 'unknown',
     workspaceId: input.workspaceId ?? null,
+    projectId,
     detail: clip(input.detail ?? null, 2000),
     metadata: input.metadata ?? null,
   }
@@ -137,7 +153,15 @@ async function readAllAuditEvents(): Promise<AuditEvent[]> {
     if (trimmed.length === 0) continue
     try {
       const parsed = JSON.parse(trimmed) as unknown
-      if (isAuditEvent(parsed)) events.push(parsed)
+      if (isAuditEvent(parsed)) {
+        events.push({
+          ...parsed,
+          projectId:
+            typeof (parsed as Partial<AuditEvent>).projectId === 'string'
+              ? ((parsed as Partial<AuditEvent>).projectId as string)
+              : null,
+        })
+      }
     } catch {
       // 跳过损坏行
     }
@@ -145,33 +169,32 @@ async function readAllAuditEvents(): Promise<AuditEvent[]> {
   return events
 }
 
+async function queryFilteredAuditEvents(
+  query: AuditQuery = {},
+): Promise<Array<{ event: AuditEvent; index: number }>> {
+  const events = await readAllAuditEvents()
+  const resolved = resolveAuditFilter(query)
+  const workspaceId =
+    typeof query.workspaceId === 'string' && query.workspaceId.trim().length > 0
+      ? query.workspaceId.trim()
+      : null
+  const filtered = events
+    .map((event, index) => ({ event, index }))
+    .filter(({ event }) => {
+      if (workspaceId !== null && event.workspaceId !== workspaceId) return false
+      return matchesAuditFilter(event, resolved)
+    })
+  // 时间倒序；同一毫秒内写入的事件按追加顺序倒序（后写入者在前）。
+  return [...filtered].sort(
+    (a, b) => b.event.at.localeCompare(a.event.at) || b.index - a.index,
+  )
+}
+
 /** 分页查询审计事件（按时间倒序，最新在前）。 */
 export async function listAuditEvents(
   query: AuditQuery = {},
 ): Promise<{ events: AuditEvent[]; total: number }> {
-  const events = await readAllAuditEvents()
-  const filtered = events
-    .map((event, index) => ({ event, index }))
-    .filter(({ event }) => {
-      if (query.action !== undefined && query.action !== null && query.action.length > 0) {
-        if (event.action !== query.action) return false
-      }
-      if (
-        query.workspaceId !== undefined &&
-        query.workspaceId !== null &&
-        query.workspaceId.length > 0
-      ) {
-        if (event.workspaceId !== query.workspaceId) return false
-      }
-      if (query.targetId !== undefined && query.targetId !== null && query.targetId.length > 0) {
-        if (event.targetId !== query.targetId) return false
-      }
-      return true
-    })
-  // 时间倒序；同一毫秒内写入的事件按追加顺序倒序（后写入者在前）。
-  const sorted = [...filtered].sort(
-    (a, b) => b.event.at.localeCompare(a.event.at) || b.index - a.index,
-  )
+  const sorted = await queryFilteredAuditEvents(query)
   const total = sorted.length
   const rawLimit = query.limit ?? 50
   const limit = Math.min(Math.max(Math.trunc(rawLimit), 1), 200)
@@ -180,4 +203,10 @@ export async function listAuditEvents(
     events: sorted.slice(offset, offset + limit).map((entry) => entry.event),
     total,
   }
+}
+
+/** 导出审计事件（全量匹配，最大 10000 条，按时间倒序）。 */
+export async function exportAuditEvents(query: AuditQuery = {}): Promise<AuditEvent[]> {
+  const sorted = await queryFilteredAuditEvents({ ...query, limit: null, offset: null })
+  return sorted.slice(0, 10_000).map((entry) => entry.event)
 }

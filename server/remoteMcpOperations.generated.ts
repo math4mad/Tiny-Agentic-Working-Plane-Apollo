@@ -284,6 +284,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query DocumentTemplates {\n  documentTemplates { id name description title body }\n}"
   },
   {
+    "name": "ExportAuditLog",
+    "source": "query ExportAuditLog($format: AuditExportFormat!, $filter: AuditFilterInput) {\n  exportAuditLog(format: $format, filter: $filter)\n}"
+  },
+  {
     "name": "ExportProjectConfig",
     "source": "query ExportProjectConfig($projectId: ID!) {\n  exportProjectConfig(projectId: $projectId) {\n    projectId\n    schemaVersion\n    config\n    yaml\n    json\n  }\n}"
   },
@@ -846,5 +850,9 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "WorklogReport",
     "source": "query WorklogReport($filter: WorklogFilterInput) {\n  worklogReport(filter: $filter) {\n    totalMinutes\n    worklogCount\n    byUser {\n      userId\n      userName\n      totalMinutes\n      worklogCount\n    }\n    byTask {\n      taskId\n      taskTitle\n      projectId\n      totalMinutes\n      worklogCount\n    }\n    byDay {\n      date\n      totalMinutes\n      worklogCount\n    }\n  }\n}"
+  },
+  {
+    "name": "WorkspaceAuditLog",
+    "source": "query WorkspaceAuditLog(\n  $action: String\n  $projectId: ID\n  $actor: String\n  $targetType: String\n  $targetId: String\n  $from: String\n  $to: String\n  $limit: Int\n  $offset: Int\n) {\n  workspaceAuditLog(\n    action: $action\n    projectId: $projectId\n    actor: $actor\n    targetType: $targetType\n    targetId: $targetId\n    from: $from\n    to: $to\n    limit: $limit\n    offset: $offset\n  ) {\n    total\n    events {\n      id\n      at\n      actorId\n      actorName\n      actorKind\n      action\n      targetType\n      targetId\n      workspaceId\n      projectId\n      detail\n    }\n  }\n}"
   }
 ]

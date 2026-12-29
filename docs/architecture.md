@@ -103,6 +103,7 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 
 ### SavedView / Milestone / ProjectUpdate / Inbox
 
+- **审计日志过滤与导出（Plane P1-6b）**：`server/audit.ts` 的 `AuditEvent.projectId`（可空）与筛选（projectId / action / actor / target / 时间范围），`src/domain/auditLog.ts` 负责过滤匹配、脱敏与 CSV/JSON 格式化；`exportAuditLog` 仅 Human owner/admin；读取 / 导出写入 `audit_log.read / exported`，详见 [audit-log.md](./audit-log.md)。
 - **项目级角色与访客权限（Plane P1-6a）**：`src/domain/projectAccess.ts` 定义角色与能力矩阵，`server/projectMembers.ts` 存储 `<dataDir>/project-members.json` 并在 context 构建时生成 `ProjectAccessSnapshot` 注入 `GraphQLContext.projectAccess`；`canViewTask`、任务/评论/评审/验收、Document / SavedView / References / Stage / Research 与 Projects 列表按集中权限过滤，详见 [project-roles.md](./project-roles.md)。
 - **轻量 Time Tracking / Worklog（Plane P1-5b）**：`src/domain/worklog.ts` 负责时间/筛选/报表/CSV 纯函数，`server/worklogs.ts` 持久化 `<dataDir>/worklogs.json`（Worklog + ActiveTimer）与 CRUD/Timer；`Task.trackedMinutes` 由 resolver 实时派生；项目开关 `timeTrackingEnabled` 默认关闭，详见 [time-tracking.md](./time-tracking.md)。
 - **外部 Intake Form（Plane P1-5a）**：`server/intakeForms.ts` 存储管理（`<dataDir>/intake-forms.json`），`src/domain/intakeForm.ts` 负责字段与提交校验，`server/intake.ts` 提供公开 `GET/POST /intake/<token>`（HTML / JSON、限流 / 体积限制 / 蜜罐 / 可选 Turnstile）；提交创建 `origin=form` 任务并复用 Triage 规则与队列，Inbox 新增 `intake_form_submitted`，详见 [intake-forms.md](./intake-forms.md)。

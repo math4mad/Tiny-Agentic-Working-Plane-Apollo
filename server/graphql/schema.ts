@@ -1561,7 +1561,27 @@ export const typeDefs = /* GraphQL */ `
     targetType: String!
     targetId: String!
     workspaceId: String
+    """所属项目（可空；按项目维度过滤 / 导出）。"""
+    projectId: ID
     detail: String
+  }
+
+  enum AuditExportFormat {
+    csv
+    json
+  }
+
+  input AuditFilterInput {
+    projectId: ID
+    action: String
+    """Actor id 或名称（忽略大小写包含匹配）。"""
+    actor: String
+    targetType: String
+    targetId: String
+    """起始时间：YYYY-MM-DD（UTC 日界）或 ISO 时间。"""
+    from: String
+    """结束时间：YYYY-MM-DD（UTC 日界，含当天）或 ISO 时间。"""
+    to: String
   }
 
   type InstanceAuditLog {
@@ -3555,15 +3575,17 @@ export const typeDefs = /* GraphQL */ `
     """实例 Agent Fleet（跨工作区 Token 元数据；仅实例所有者 / 管理员）。"""
     instanceAgentTokens: [InstanceAgentToken!]!
     """实例审计日志（仅实例所有者 / 管理员；按时间倒序分页）。"""
-    instanceAuditLog(action: String, workspaceId: ID, targetId: String, limit: Int, offset: Int): InstanceAuditLog!
+    instanceAuditLog(action: String, workspaceId: ID, projectId: ID, actor: String, targetType: String, targetId: String, from: String, to: String, limit: Int, offset: Int): InstanceAuditLog!
     """实例设置（仅实例所有者 / 管理员）。"""
     instanceSettings: InstanceSettings!
     """当前工作区 Agent 策略（工作区所有者 / 管理员或实例管理员）。"""
     workspaceAgentPolicy: WorkspaceAgentPolicy!
     """当前工作区 Agent 运行统计与最近运行（工作区所有者 / 管理员或实例管理员）。"""
     workspaceAgentStats(days: Int): WorkspaceAgentStats!
-    """当前工作区审计日志（工作区所有者 / 管理员或实例管理员）。"""
-    workspaceAuditLog(action: String, limit: Int, offset: Int): InstanceAuditLog!
+    """当前工作区审计日志（工作区所有者 / 管理员或实例管理员；支持 action / projectId / actor / targetType / targetId / 时间范围；读取本身写审计）。"""
+    workspaceAuditLog(action: String, projectId: ID, actor: String, targetType: String, targetId: String, from: String, to: String, limit: Int, offset: Int): InstanceAuditLog!
+    """导出审计日志（csv / json；仅工作区所有者 / 管理员；敏感字段脱敏；导出本身写审计）。"""
+    exportAuditLog(format: AuditExportFormat!, filter: AuditFilterInput): String!
     """模型调用用量汇总与分维度统计（需 TASKS_READ；遵守工作区与 private 任务可见性）。"""
     usageSummary(filter: UsageFilterInput): UsageSummary!
     """按指定维度聚合模型调用用量（需 TASKS_READ）。"""

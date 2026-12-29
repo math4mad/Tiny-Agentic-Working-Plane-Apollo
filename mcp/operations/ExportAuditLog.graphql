@@ -1,0 +1,3 @@
+query ExportAuditLog($format: AuditExportFormat!, $filter: AuditFilterInput) {
+  exportAuditLog(format: $format, filter: $filter)
+}

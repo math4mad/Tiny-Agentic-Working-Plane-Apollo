@@ -27,7 +27,8 @@ import {
   revokeAgentToken,
   updateAgentTokenBudget,
 } from '../agents'
-import { appendAuditEvent, auditActorFromUser, listAuditEvents } from '../audit'
+import { appendAuditEvent, auditActorFromUser, exportAuditEvents, listAuditEvents } from '../audit'
+import { formatAuditCsv, formatAuditJson, redactAuditEvent } from '../../src/domain/auditLog'
 import { resolvePublicUrl } from '../publicUrl'
 import type { GraphQLContext } from '../context'
 import {
@@ -2671,20 +2672,48 @@ export const resolvers = {
       args: {
         action?: string | null
         workspaceId?: string | null
+        projectId?: string | null
+        actor?: string | null
+        targetType?: string | null
         targetId?: string | null
+        from?: string | null
+        to?: string | null
         limit?: number | null
         offset?: number | null
       },
       context: GraphQLContext,
     ) => {
-      requireInstanceAdmin(context)
-      return getInstanceAuditLog({
-        action: args.action ?? null,
-        workspaceId: args.workspaceId ?? null,
-        targetId: args.targetId ?? null,
-        limit: args.limit ?? null,
-        offset: args.offset ?? null,
+      const account = requireInstanceAdmin(context)
+      let result
+      try {
+        result = await getInstanceAuditLog({
+          action: args.action ?? null,
+          workspaceId: args.workspaceId ?? null,
+          projectId: args.projectId ?? null,
+          actor: args.actor ?? null,
+          targetType: args.targetType ?? null,
+          targetId: args.targetId ?? null,
+          from: args.from ?? null,
+          to: args.to ?? null,
+          limit: args.limit ?? null,
+          offset: args.offset ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'audit_log.read',
+        targetType: 'audit_log',
+        targetId: 'instance',
+        workspaceId: args.workspaceId ?? context.workspaceId,
+        projectId: args.projectId ?? null,
+        detail: `scope=instance; action=${args.action ?? '-'}; workspaceId=${args.workspaceId ?? '-'}; projectId=${args.projectId ?? '-'}; actor=${args.actor ?? '-'}; targetType=${args.targetType ?? '-'}; targetId=${args.targetId ?? '-'}; from=${args.from ?? '-'}; to=${args.to ?? '-'}; limit=${args.limit ?? 50}; offset=${args.offset ?? 0}`,
       })
+      return {
+        total: result.total,
+        events: result.events.map((event) => redactAuditEvent(event)),
+      }
     },
     instanceSettings: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requireInstanceAdmin(context)
@@ -2710,16 +2739,93 @@ export const resolvers = {
     },
     workspaceAuditLog: async (
       _parent: unknown,
-      args: { action?: string | null; limit?: number | null; offset?: number | null },
+      args: {
+        action?: string | null
+        projectId?: string | null
+        actor?: string | null
+        targetType?: string | null
+        targetId?: string | null
+        from?: string | null
+        to?: string | null
+        limit?: number | null
+        offset?: number | null
+      },
       context: GraphQLContext,
     ) => {
-      await requireWorkspaceAdminView(context)
-      return listAuditEvents({
-        action: args.action ?? null,
+      const account = await requireWorkspaceAdminView(context)
+      let result
+      try {
+        result = await listAuditEvents({
+          action: args.action ?? null,
+          workspaceId: context.workspaceId,
+          projectId: args.projectId ?? null,
+          actor: args.actor ?? null,
+          targetType: args.targetType ?? null,
+          targetId: args.targetId ?? null,
+          from: args.from ?? null,
+          to: args.to ?? null,
+          limit: args.limit ?? null,
+          offset: args.offset ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorFromUser(account),
+        action: 'audit_log.read',
+        targetType: 'audit_log',
+        targetId: context.workspaceId,
         workspaceId: context.workspaceId,
-        limit: args.limit ?? null,
-        offset: args.offset ?? null,
+        detail: `scope=workspace; action=${args.action ?? '-'}; projectId=${args.projectId ?? '-'}; actor=${args.actor ?? '-'}; targetType=${args.targetType ?? '-'}; targetId=${args.targetId ?? '-'}; from=${args.from ?? '-'}; to=${args.to ?? '-'}; limit=${args.limit ?? 50}; offset=${args.offset ?? 0}`,
       })
+      return {
+        total: result.total,
+        events: result.events.map((event) => redactAuditEvent(event)),
+      }
+    },
+    exportAuditLog: async (
+      _parent: unknown,
+      args: {
+        format: 'csv' | 'json'
+        filter?: {
+          projectId?: string | null
+          action?: string | null
+          actor?: string | null
+          targetType?: string | null
+          targetId?: string | null
+          from?: string | null
+          to?: string | null
+        } | null
+      },
+      context: GraphQLContext,
+    ) => {
+      const { audit } = await requireWorkspaceManagerAudit(context)
+      const filter = args.filter ?? {}
+      let events
+      try {
+        events = await exportAuditEvents({
+          workspaceId: context.workspaceId,
+          projectId: filter.projectId ?? null,
+          action: filter.action ?? null,
+          actor: filter.actor ?? null,
+          targetType: filter.targetType ?? null,
+          targetId: filter.targetId ?? null,
+          from: filter.from ?? null,
+          to: filter.to ?? null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      const content = args.format === 'csv' ? formatAuditCsv(events) : formatAuditJson(events)
+      await appendAuditEvent({
+        actor: audit,
+        action: 'audit_log.exported',
+        targetType: 'audit_log',
+        targetId: context.workspaceId,
+        workspaceId: context.workspaceId,
+        detail: `format=${args.format}; count=${events.length}; action=${filter.action ?? '-'}; projectId=${filter.projectId ?? '-'}; actor=${filter.actor ?? '-'}; targetType=${filter.targetType ?? '-'}; targetId=${filter.targetId ?? '-'}; from=${filter.from ?? '-'}; to=${filter.to ?? '-'}`,
+      })
+      return content
     },
     // —— 模型调用用量账本（Usage Ledger） ——
     usageSummary: async (

@@ -1,0 +1,38 @@
+query WorkspaceAuditLog(
+  $action: String
+  $projectId: ID
+  $actor: String
+  $targetType: String
+  $targetId: String
+  $from: String
+  $to: String
+  $limit: Int
+  $offset: Int
+) {
+  workspaceAuditLog(
+    action: $action
+    projectId: $projectId
+    actor: $actor
+    targetType: $targetType
+    targetId: $targetId
+    from: $from
+    to: $to
+    limit: $limit
+    offset: $offset
+  ) {
+    total
+    events {
+      id
+      at
+      actorId
+      actorName
+      actorKind
+      action
+      targetType
+      targetId
+      workspaceId
+      projectId
+      detail
+    }
+  }
+}
