@@ -119,6 +119,7 @@ export function TaskDetail({
   const { t, tText } = useT()
   const [title, setTitle] = useState(task.title)
   const [copied, setCopied] = useState<'uri' | 'markdown' | 'context' | 'prompt' | null>(null)
+  const [copyNotice, setCopyNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [notes, setNotes] = useState(task.notes)
   const [error, setError] = useState<string | null>(null)
   const [claimBusy, setClaimBusy] = useState(false)
@@ -262,9 +263,28 @@ export function TaskDetail({
   /** 复制 URI / Markdown 链接 / 任务上下文（Markdown），短暂显示完成态。 */
   const copy = (kind: 'uri' | 'markdown' | 'context' | 'prompt'): void => {
     const markCopied = (ok: boolean): void => {
-      if (!ok) return
+      if (!ok) {
+        setCopied(null)
+        setCopyNotice({ ok: false, text: t('复制失败，请重试') })
+        window.setTimeout(() => setCopyNotice(null), 2500)
+        return
+      }
       setCopied(kind)
-      window.setTimeout(() => setCopied(null), 1500)
+      setCopyNotice({
+        ok: true,
+        text:
+          kind === 'prompt'
+            ? t('已复制为 Agent prompt')
+            : kind === 'context'
+              ? t('已复制上下文')
+              : kind === 'uri'
+                ? t('已复制链接')
+                : t('已复制为链接'),
+      })
+      window.setTimeout(() => {
+        setCopied(null)
+        setCopyNotice(null)
+      }, 2500)
     }
     if (kind === 'context') {
       const fallback = [
@@ -282,7 +302,7 @@ export function TaskDetail({
       void fetchTaskAgentPrompt(task.id)
         .then((prompt) => copyToClipboard(prompt))
         .then(markCopied)
-        .catch(() => undefined)
+        .catch(() => markCopied(false))
       return
     }
     const text = kind === 'uri' ? taskUri(workspaceId, task.id) : taskMarkdownLink(task, workspaceId)
@@ -294,7 +314,19 @@ export function TaskDetail({
     'flex h-8 min-w-0 flex-1 items-center justify-end gap-1 rounded-md px-1 text-[12.5px] text-foreground/90 transition-colors hover:bg-accent/60 hover:text-foreground'
 
   return (
-    <aside className="flex w-105 shrink-0 flex-col border-l border-border bg-card">
+    <aside className="relative flex w-105 shrink-0 flex-col border-l border-border bg-card">
+      {copyNotice !== null && (
+        <div
+          role="status"
+          className={`pointer-events-none absolute top-12 right-3 z-50 rounded-md border px-2.5 py-1.5 text-[11.5px] shadow-md ${
+            copyNotice.ok
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              : 'border-destructive/30 bg-destructive/10 text-destructive'
+          }`}
+        >
+          {copyNotice.text}
+        </div>
+      )}
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-border/70 pr-2 pl-4">
         <span className="text-[11px] font-medium tracking-[0.12em] text-muted-foreground/80 uppercase">
           {t('任务详情')}
