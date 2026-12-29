@@ -1,0 +1,9 @@
+query DocumentExport($documentId: ID!, $format: DocumentExportFormat) {
+  documentExport(documentId: $documentId, format: $format) {
+    documentId
+    format
+    filename
+    contentType
+    content
+  }
+}

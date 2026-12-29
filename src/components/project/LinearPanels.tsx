@@ -23,6 +23,8 @@ import {
   deleteTriageRule,
   fetchAutomationRuns,
   fetchAutomations,
+  exportDocument,
+  fetchDocumentDiff,
   fetchDocumentTemplates,
   fetchDocuments,
   fetchDocumentVersions,
@@ -31,6 +33,7 @@ import {
   fetchTriageQueue,
   fetchTriageRules,
   fetchWorkflowSettings,
+  restoreDocumentVersion,
   rotateDocumentShareToken,
   runAutomationNow,
   triageAction,
@@ -39,6 +42,7 @@ import {
   updateWorkflowSettings,
   type Automation,
   type AutomationRunItem,
+  type DocumentDiff,
   type DocumentItem,
   type DocumentTemplate,
   type DocumentVersion,
@@ -691,6 +695,7 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [showVersions, setShowVersions] = useState(false)
+  const [diff, setDiff] = useState<DocumentDiff | null>(null)
   /** 文档正文视图：编辑原文 / Markdown 渲染 / 编辑+渲染分屏。 */
   const [viewMode, setViewMode] = useState<DocumentViewMode>(readDocumentViewMode)
 
@@ -723,6 +728,7 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
     setTagsText(doc.tags.join(', '))
     setShowVersions(false)
     setVersions([])
+    setDiff(null)
   }
 
   const create = async (): Promise<void> => {
@@ -740,6 +746,25 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
       selectDoc(doc)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('创建失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const downloadExport = async (format: 'markdown' | 'html'): Promise<void> => {
+    if (selected === null) return
+    setBusy(true)
+    try {
+      const exported = await exportDocument(selected.id, format)
+      const blob = new Blob([exported.content], { type: exported.contentType })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = exported.filename
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('导出失败'))
     } finally {
       setBusy(false)
     }
@@ -829,6 +854,12 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
                   }}
                 >
                   {t('版本历史')}
+                </Button>
+                <Button size="xs" variant="outline" disabled={busy} onClick={() => void downloadExport('markdown')}>
+                  {t('导出 Markdown')}
+                </Button>
+                <Button size="xs" variant="outline" disabled={busy} onClick={() => void downloadExport('html')}>
+                  {t('导出 HTML')}
                 </Button>
                 <Button
                   size="xs"
@@ -942,9 +973,68 @@ export function DocumentsPanel({ projectId }: { projectId: string }) {
                         <span className="text-muted-foreground">{new Date(version.updatedAt).toLocaleString()}</span>
                         <span className="text-muted-foreground">{version.updatedBy}</span>
                         <span className="truncate">{version.title}</span>
+                        {version.version !== selected.version && (
+                          <>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={() =>
+                                void fetchDocumentDiff(selected.id, version.version, selected.version)
+                                  .then(setDiff)
+                                  .catch((cause) => setError(String(cause)))
+                              }
+                            >
+                              {t('对比当前')}
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={() =>
+                                void restoreDocumentVersion(selected.id, version.version, selected.version)
+                                  .then((doc) => {
+                                    setSelected(doc)
+                                    setTitle(doc.title)
+                                    setBody(doc.body)
+                                    setDiff(null)
+                                    return load()
+                                  })
+                                  .catch((cause) => setError(String(cause)))
+                              }
+                            >
+                              {t('恢复')}
+                            </Button>
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>
+                  {diff !== null && (
+                    <div className="mt-2 rounded-md border border-border/60 bg-background p-2">
+                      <p className="mb-1 font-mono text-[11px]">
+                        v{diff.fromVersion} → v{diff.toVersion} · +{diff.additions} / -{diff.deletions}
+                        <button type="button" className="ml-2 text-muted-foreground underline" onClick={() => setDiff(null)}>
+                          {t('关闭')}
+                        </button>
+                      </p>
+                      <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed">
+                        {diff.lines.map((line, index) => (
+                          <div
+                            key={index}
+                            className={
+                              line.type === 'added'
+                                ? 'bg-emerald-500/10 text-emerald-700'
+                                : line.type === 'removed'
+                                  ? 'bg-destructive/10 text-destructive'
+                                  : 'text-muted-foreground'
+                            }
+                          >
+                            {line.type === 'added' ? '+ ' : line.type === 'removed' ? '- ' : '  '}
+                            {line.text}
+                          </div>
+                        ))}
+                      </pre>
+                    </div>
+                  )}
                 </div>
               )}
               <div className="rounded-lg border border-border/60 p-3">

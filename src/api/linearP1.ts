@@ -150,6 +150,31 @@ export interface DocumentVersion {
   updatedAt: string
 }
 
+export interface DocumentDiffLine {
+  type: 'equal' | 'added' | 'removed'
+  oldLine: number | null
+  newLine: number | null
+  text: string
+}
+
+export interface DocumentDiff {
+  documentId: string
+  fromVersion: number
+  toVersion: number
+  additions: number
+  deletions: number
+  unchanged: number
+  lines: DocumentDiffLine[]
+}
+
+export interface DocumentExport {
+  documentId: string
+  format: 'markdown' | 'html'
+  filename: string
+  contentType: string
+  content: string
+}
+
 export interface DocumentTemplate {
   id: string
   name: string
@@ -710,6 +735,68 @@ export async function fetchDocumentVersions(documentId: string): Promise<Documen
     '加载版本历史失败',
   )
   return data.documentVersions
+}
+
+export async function fetchDocumentDiff(
+  documentId: string,
+  fromVersion: number,
+  toVersion: number,
+): Promise<DocumentDiff> {
+  const data = await query<
+    { documentDiff: DocumentDiff },
+    { documentId: string; fromVersion: number; toVersion: number }
+  >(
+    gql`
+      query DocumentDiff($documentId: ID!, $fromVersion: Int!, $toVersion: Int!) {
+        documentDiff(documentId: $documentId, fromVersion: $fromVersion, toVersion: $toVersion) {
+          documentId fromVersion toVersion additions deletions unchanged
+          lines { type oldLine newLine text }
+        }
+      }
+    `,
+    { documentId, fromVersion, toVersion },
+    '对比文档版本失败',
+  )
+  return data.documentDiff
+}
+
+export async function restoreDocumentVersion(
+  documentId: string,
+  version: number,
+  expectedVersion?: number,
+): Promise<DocumentItem> {
+  const data = await mutate<
+    { restoreDocumentVersion: DocumentItem },
+    { documentId: string; version: number; expectedVersion?: number }
+  >(
+    gql`${DOCUMENT_FIELDS} mutation RestoreDocumentVersion($documentId: ID!, $version: Int!, $expectedVersion: Int) {
+      restoreDocumentVersion(documentId: $documentId, version: $version, expectedVersion: $expectedVersion) { ...DocumentFields }
+    }`,
+    { documentId, version, ...(expectedVersion !== undefined ? { expectedVersion } : {}) },
+    '恢复文档版本失败',
+  )
+  return data.restoreDocumentVersion
+}
+
+export async function exportDocument(
+  documentId: string,
+  format: 'markdown' | 'html',
+): Promise<DocumentExport> {
+  const data = await query<
+    { documentExport: DocumentExport },
+    { documentId: string; format: 'markdown' | 'html' }
+  >(
+    gql`
+      query DocumentExport($documentId: ID!, $format: DocumentExportFormat!) {
+        documentExport(documentId: $documentId, format: $format) {
+          documentId format filename contentType content
+        }
+      }
+    `,
+    { documentId, format },
+    '导出文档失败',
+  )
+  return data.documentExport
 }
 
 const GUIDANCE_FIELDS = gql`

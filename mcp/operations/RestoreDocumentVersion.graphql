@@ -1,0 +1,12 @@
+mutation RestoreDocumentVersion($documentId: ID!, $version: Int!, $expectedVersion: Int) {
+  restoreDocumentVersion(documentId: $documentId, version: $version, expectedVersion: $expectedVersion) {
+    id
+    scope
+    projectId
+    title
+    body
+    tags
+    version
+    updatedAt
+  }
+}

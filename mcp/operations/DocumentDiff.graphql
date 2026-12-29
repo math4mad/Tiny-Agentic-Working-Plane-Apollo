@@ -1,0 +1,11 @@
+query DocumentDiff($documentId: ID!, $fromVersion: Int!, $toVersion: Int!) {
+  documentDiff(documentId: $documentId, fromVersion: $fromVersion, toVersion: $toVersion) {
+    documentId
+    fromVersion
+    toVersion
+    additions
+    deletions
+    unchanged
+    lines { type oldLine newLine text }
+  }
+}

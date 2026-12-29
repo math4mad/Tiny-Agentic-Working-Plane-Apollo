@@ -23,6 +23,7 @@ import {
   type DocumentPatch,
   type DocumentVersion,
 } from '../src/domain/document'
+import { diffDocumentBodies, type DocumentDiffResult } from '../src/domain/documentDiff'
 import { enqueue, getDataDir, readJsonOrNull, writeTextAtomic } from './storage'
 import { getWorkspaceOrg } from './workspaceOrg'
 
@@ -114,6 +115,53 @@ export async function getDocumentByShareToken(token: string): Promise<Document |
   if (normalized.length === 0) return null
   const index = await readIndex()
   return index.documents.find((doc) => doc.shareToken === normalized) ?? null
+}
+
+/** 读取某文档指定版本快照。 */
+export async function getDocumentVersion(
+  documentId: string,
+  version: number,
+): Promise<DocumentVersion | null> {
+  const index = await readIndex()
+  return (
+    index.versions.find(
+      (item) => item.documentId === documentId && item.version === version,
+    ) ?? null
+  )
+}
+
+/** 对比两个版本快照（行级 diff；版本不存在报错）。 */
+export async function diffDocumentVersions(
+  documentId: string,
+  fromVersion: number,
+  toVersion: number,
+): Promise<DocumentDiffResult & { fromVersion: DocumentVersion; toVersion: DocumentVersion }> {
+  const [from, to] = await Promise.all([
+    getDocumentVersion(documentId, fromVersion),
+    getDocumentVersion(documentId, toVersion),
+  ])
+  if (from === null) throw new Error(`文档版本 v${fromVersion} 不存在（可能已超出保留上限）`)
+  if (to === null) throw new Error(`文档版本 v${toVersion} 不存在（可能已超出保留上限）`)
+  const diff = diffDocumentBodies(from.body, to.body)
+  return { ...diff, fromVersion: from, toVersion: to }
+}
+
+/** 恢复到指定历史版本：以该版本内容创建新版本（不删除历史）。 */
+export async function restoreDocumentVersion(
+  documentId: string,
+  version: number,
+  actorId: string,
+  expectedVersion?: number | null,
+): Promise<Document> {
+  const snapshot = await getDocumentVersion(documentId, version)
+  if (snapshot === null) {
+    throw new Error(`文档版本 v${version} 不存在（可能已超出保留上限）`)
+  }
+  return updateDocument(
+    documentId,
+    { title: snapshot.title, body: snapshot.body, expectedVersion: expectedVersion ?? null },
+    actorId,
+  )
 }
 
 /** 读取某文档的版本历史（新 → 旧）。 */

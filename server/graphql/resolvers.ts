@@ -29,6 +29,10 @@ import {
 } from '../agents'
 import { appendAuditEvent, auditActorFromUser, exportAuditEvents, listAuditEvents } from '../audit'
 import { formatAuditCsv, formatAuditJson, redactAuditEvent } from '../../src/domain/auditLog'
+import {
+  renderDocumentExportHtml,
+  renderDocumentExportMarkdown,
+} from '../../src/domain/documentDiff'
 import { resolvePublicUrl } from '../publicUrl'
 import type { GraphQLContext } from '../context'
 import {
@@ -453,10 +457,12 @@ import {
   addDocumentComment,
   createDocument,
   deleteDocument,
+  diffDocumentVersions,
   getDocument,
   getDocumentByShareToken,
   listDocuments,
   listDocumentVersions,
+  restoreDocumentVersion,
   rotateDocumentShareToken,
   updateDocument,
 } from '../documents'
@@ -3293,6 +3299,102 @@ export const resolvers = {
         throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
       }
       return listDocumentVersions(args.documentId)
+    },
+    documentDiff: async (
+      _parent: unknown,
+      args: { documentId: string; fromVersion: number; toVersion: number },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
+      const doc = await getDocument(args.documentId)
+      if (doc === null || !canViewDocument(doc, documentAccessFromContext(context))) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      if (
+        doc.projectId === null
+          ? context.projectAccess?.hasGuestMembership
+          : !hasProjectCapabilityNow(context, doc.projectId, 'view_project')
+      ) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      try {
+        const diff = await diffDocumentVersions(args.documentId, args.fromVersion, args.toVersion)
+        return {
+          documentId: args.documentId,
+          fromVersion: diff.fromVersion.version,
+          toVersion: diff.toVersion.version,
+          additions: diff.additions,
+          deletions: diff.deletions,
+          unchanged: diff.unchanged,
+          lines: diff.lines,
+        }
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    documentExport: async (
+      _parent: unknown,
+      args: { documentId: string; format?: 'markdown' | 'html' | null },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
+      const doc = await getDocument(args.documentId)
+      if (doc === null || !canViewDocument(doc, documentAccessFromContext(context))) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      if (
+        doc.projectId === null
+          ? context.projectAccess?.hasGuestMembership
+          : !hasProjectCapabilityNow(context, doc.projectId, 'view_project')
+      ) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      const format = args.format === 'html' ? 'html' : 'markdown'
+      let content: string
+      try {
+        content =
+          format === 'html'
+            ? renderDocumentExportHtml({
+                title: doc.title,
+                body: doc.body,
+                version: doc.version,
+                updatedAt: doc.updatedAt,
+              })
+            : renderDocumentExportMarkdown({
+                title: doc.title,
+                body: doc.body,
+                tags: doc.tags,
+                version: doc.version,
+                updatedAt: doc.updatedAt,
+              })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      const safeName =
+        doc.title
+          .trim()
+          .replace(/[\\/:*?"<>|\s]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 80) || 'document'
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'document.exported',
+        targetType: 'document',
+        targetId: doc.id,
+        workspaceId: context.workspaceId,
+        projectId: doc.projectId,
+        detail: `format=${format}; version=${doc.version}`,
+      })
+      return {
+        documentId: doc.id,
+        format,
+        filename: `${safeName}-v${doc.version}.${format === 'html' ? 'html' : 'md'}`,
+        contentType:
+          format === 'html' ? 'text/html; charset=utf-8' : 'text/markdown; charset=utf-8',
+        content,
+      }
     },
     documentTemplates: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
@@ -7880,6 +7982,47 @@ export const resolvers = {
         targetType: 'document',
         targetId: doc.id,
         workspaceId: context.workspaceId,
+      })
+      return doc
+    },
+    restoreDocumentVersion: async (
+      _parent: unknown,
+      args: { documentId: string; version: number; expectedVersion?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'WORKSPACE_WRITE')
+      await ensureProjectAccess(context)
+      const existing = await getDocument(args.documentId)
+      if (existing === null || !canViewDocument(existing, documentAccessFromContext(context))) {
+        throw new GraphQLError('文档不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      await requireProjectCapability(context, existing.projectId, 'write_project_content')
+      let doc
+      try {
+        doc = await restoreDocumentVersion(
+          args.documentId,
+          args.version,
+          principal.id,
+          args.expectedVersion ?? null,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await refreshLinksIndexSafe()
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'document.version_restored',
+        targetType: 'document',
+        targetId: doc.id,
+        workspaceId: context.workspaceId,
+        projectId: doc.projectId,
+        detail: `restoredFrom=v${args.version}; newVersion=v${doc.version}`,
+      })
+      emitWebhookEventSafe({
+        event: 'document.updated',
+        projectId: doc.projectId,
+        previousAttributes: diffWebhookAttributes(existing, doc),
+        data: { document: doc, actor: webhookActorFromContext(context) },
       })
       return doc
     },

@@ -3324,6 +3324,37 @@ export const typeDefs = /* GraphQL */ `
     updatedAt: String!
   }
 
+  """文档版本 diff 单行（oldLine/newLine 为对应版本行号，null 表示新增/删除侧无行号）。"""
+  type DocumentDiffLine {
+    type: String!
+    oldLine: Int
+    newLine: Int
+    text: String!
+  }
+
+  type DocumentDiff {
+    documentId: ID!
+    fromVersion: Int!
+    toVersion: Int!
+    additions: Int!
+    deletions: Int!
+    unchanged: Int!
+    lines: [DocumentDiffLine!]!
+  }
+
+  enum DocumentExportFormat {
+    markdown
+    html
+  }
+
+  type DocumentExport {
+    documentId: ID!
+    format: DocumentExportFormat!
+    filename: String!
+    contentType: String!
+    content: String!
+  }
+
   type DocumentTemplate {
     id: ID!
     name: String!
@@ -3688,6 +3719,10 @@ export const typeDefs = /* GraphQL */ `
     documentByShareToken(token: String!): Document
     """文档版本历史（新 → 旧）。"""
     documentVersions(documentId: ID!): [DocumentVersion!]!
+    """对比两个文档版本（行级 diff；需 WORKSPACE_READ + 文档可见）。"""
+    documentDiff(documentId: ID!, fromVersion: Int!, toVersion: Int!): DocumentDiff!
+    """导出文档为 Markdown / 安全 HTML（需 WORKSPACE_READ + 文档可见；写审计 document.exported）。"""
+    documentExport(documentId: ID!, format: DocumentExportFormat = markdown): DocumentExport!
     """内置文档模板。"""
     documentTemplates: [DocumentTemplate!]!
     """RAG 知识检索状态与索引构成（LightRAG 健康检查 + 工作区共享知识源索引统计；需 TASKS_READ）。"""
@@ -3997,6 +4032,8 @@ export const typeDefs = /* GraphQL */ `
     addDocumentComment(documentId: ID!, body: String!): Document!
     """轮换文档分享 token（旧分享链接立即失效）。"""
     rotateDocumentShareToken(id: ID!): Document!
+    """恢复到指定历史版本（以该版本内容创建新版本，不删除历史；需写权限与 expectedVersion 乐观锁）。"""
+    restoreDocumentVersion(documentId: ID!, version: Int!, expectedVersion: Int): Document!
     """同步工作区共享知识源到 LightRAG 索引（增量；force=true 时重建；仅工作区所有者/管理员或 WORKSPACE_WRITE Agent Token）。"""
     ragSync(force: Boolean = false): RagSyncResult!
   }

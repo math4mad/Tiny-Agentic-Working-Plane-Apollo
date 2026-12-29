@@ -280,6 +280,14 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation DeleteWorklog($id: ID!) {\n  deleteWorklog(id: $id)\n}"
   },
   {
+    "name": "DocumentDiff",
+    "source": "query DocumentDiff($documentId: ID!, $fromVersion: Int!, $toVersion: Int!) {\n  documentDiff(documentId: $documentId, fromVersion: $fromVersion, toVersion: $toVersion) {\n    documentId\n    fromVersion\n    toVersion\n    additions\n    deletions\n    unchanged\n    lines { type oldLine newLine text }\n  }\n}"
+  },
+  {
+    "name": "DocumentExport",
+    "source": "query DocumentExport($documentId: ID!, $format: DocumentExportFormat) {\n  documentExport(documentId: $documentId, format: $format) {\n    documentId\n    format\n    filename\n    contentType\n    content\n  }\n}"
+  },
+  {
     "name": "DocumentTemplates",
     "source": "query DocumentTemplates {\n  documentTemplates { id name description title body }\n}"
   },
@@ -630,6 +638,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ResolveEntity",
     "source": "query ResolveEntity($uri: String!) {\n  resolveEntity(uri: $uri) {\n    uri\n    kind\n    id\n    title\n    summary\n    exists\n    dangling\n    webPath\n  }\n}"
+  },
+  {
+    "name": "RestoreDocumentVersion",
+    "source": "mutation RestoreDocumentVersion($documentId: ID!, $version: Int!, $expectedVersion: Int) {\n  restoreDocumentVersion(documentId: $documentId, version: $version, expectedVersion: $expectedVersion) {\n    id\n    scope\n    projectId\n    title\n    body\n    tags\n    version\n    updatedAt\n  }\n}"
   },
   {
     "name": "RetryAgentRun",
