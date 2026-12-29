@@ -1,0 +1,6 @@
+mutation AcceptMeetingSuggestions($input: AcceptMeetingSuggestionsInput!) {
+  acceptMeetingSuggestions(input: $input) {
+    createdTaskIds
+    capture { id title version createdTaskIds acceptedSuggestionIds }
+  }
+}

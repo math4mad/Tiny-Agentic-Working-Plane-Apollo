@@ -1,0 +1,6 @@
+mutation ExtractMeetingCapture($input: ExtractMeetingCaptureInput!) {
+  extractMeetingCapture(input: $input) {
+    id projectId title transcript createdBy createdAt updatedAt version createdTaskIds acceptedSuggestionIds
+    suggestions { id title notes priority assigneeHint sourceLine }
+  }
+}

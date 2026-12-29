@@ -486,6 +486,7 @@ import { createGoal, deleteGoal, getGoal, listGoals, updateGoal } from '../goals
 import { canViewDashboard, createDashboard, deleteDashboard, getDashboard, getDashboardData, listDashboards, updateDashboard } from '../dashboards'
 import { getPortfolioTimeline, getProjectTimeline } from '../timeline'
 import { createRecord, createRecordTable, deleteRecord, deleteRecordTable, getRecordTable, importRecordsCsv, listRecordTables, listRecords, updateRecord, updateRecordTable } from '../recordTables'
+import { acceptMeetingSuggestions, createMeetingCapture, getMeetingCapture, listMeetingCaptures } from '../meetingCaptures'
 import { createProofingAnnotation, decideTaskApproval, deleteProofingAnnotation, getApproval, getProofingAnnotation, listAttachmentAnnotations, listTaskApprovals, requestTaskApproval, updateProofingAnnotation } from '../approvals'
 import { computeGoalProgress as computeGoalProgressPure, keyResultPercent } from '../../src/domain/goal'
 import { getPortfolioReport } from '../portfolio'
@@ -3447,6 +3448,29 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    meetingCaptures: async (
+      _parent: unknown,
+      args: { projectId?: string | null },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
+      if (args.projectId !== undefined && args.projectId !== null && args.projectId.length > 0) {
+        await requireVisibleProject(args.projectId, context)
+        return listMeetingCaptures(args.projectId)
+      }
+      const captures = await listMeetingCaptures()
+      return captures.filter((capture) =>
+        hasProjectCapabilityNow(context, capture.projectId, 'view_project'),
+      )
+    },
+    meetingCapture: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      const capture = await getMeetingCapture(args.id)
+      if (capture === null) return null
+      await requireVisibleProject(capture.projectId, context)
+      return capture
     },
     recordTables: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       requirePrincipal(context, 'WORKSPACE_READ')
@@ -6508,6 +6532,58 @@ export const resolvers = {
         targetId: args.projectId,
         workspaceId: context.workspaceId,
         detail: `conflictPolicy=${result.conflictPolicy}; dryRun=${result.dryRun}; valid=${result.valid}; created=${result.created}; updated=${result.updated}; skipped=${result.skipped}; errors=${result.errors.length}`,
+      })
+      return result
+    },
+    extractMeetingCapture: async (
+      _parent: unknown,
+      args: { input: { projectId: string; title?: string | null; transcript: string } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      await requireProjectCapability(context, args.input.projectId, 'write_task')
+      let capture
+      try {
+        capture = await createMeetingCapture(args.input, principal.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'meeting.capture_created',
+        targetType: 'meeting_capture',
+        targetId: capture.id,
+        workspaceId: context.workspaceId,
+        detail: `projectId=${capture.projectId}; suggestions=${capture.suggestions.length}`,
+      })
+      return capture
+    },
+    acceptMeetingSuggestions: async (
+      _parent: unknown,
+      args: { input: { captureId: string; suggestionIds?: string[] | null } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const capture = await getMeetingCapture(args.input.captureId)
+      if (capture === null) throw new GraphQLError('会议捕获不存在或已被删除', { extensions: { code: 'NOT_FOUND' } })
+      await requireProjectCapability(context, capture.projectId, 'write_task')
+      let result
+      try {
+        result = await acceptMeetingSuggestions(
+          args.input.captureId,
+          args.input.suggestionIds ?? null,
+          principal.kind === 'human' ? principal.id : null,
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'meeting.tasks_created',
+        targetType: 'meeting_capture',
+        targetId: capture.id,
+        workspaceId: context.workspaceId,
+        detail: `projectId=${capture.projectId}; created=${result.createdTaskIds.length}`,
       })
       return result
     },

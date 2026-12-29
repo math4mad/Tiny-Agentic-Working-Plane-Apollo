@@ -8,6 +8,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation AbandonProjectBranch($id: ID!) {\n  abandonProjectBranch(id: $id) {\n    id\n    name\n    kind\n    parentProjectId\n    branch { status updatedAt }\n  }\n}"
   },
   {
+    "name": "AcceptMeetingSuggestions",
+    "source": "mutation AcceptMeetingSuggestions($input: AcceptMeetingSuggestionsInput!) {\n  acceptMeetingSuggestions(input: $input) {\n    createdTaskIds\n    capture { id title version createdTaskIds acceptedSuggestionIds }\n  }\n}"
+  },
+  {
     "name": "AcceptTriageTask",
     "source": "mutation AcceptTriageTask($id: ID!) {\n  acceptTriageTask(id: $id) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    trackedMinutes\n    updatedAt\n    version\n  }\n}"
   },
@@ -376,6 +380,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ExportWorklogsCsv($filter: WorklogFilterInput) {\n  exportWorklogsCsv(filter: $filter)\n}"
   },
   {
+    "name": "ExtractMeetingCapture",
+    "source": "mutation ExtractMeetingCapture($input: ExtractMeetingCaptureInput!) {\n  extractMeetingCapture(input: $input) {\n    id projectId title transcript createdBy createdAt updatedAt version createdTaskIds acceptedSuggestionIds\n    suggestions { id title notes priority assigneeHint sourceLine }\n  }\n}"
+  },
+  {
     "name": "GetActivity",
     "source": "query GetActivity($taskId: ID!) {\n  activity(taskId: $taskId) {\n    memos {\n      id\n      taskId\n      title\n      summary\n      actor {\n        kind\n        name\n        modelId\n      }\n      createdAt\n      updatedAt\n    }\n    submissions {\n      id\n      taskId\n      actor {\n        kind\n        name\n        modelId\n      }\n      hash\n      machine\n      note\n      createdAt\n    }\n    reviews {\n      id\n      taskId\n      actor {\n        kind\n        name\n        modelId\n      }\n      rating\n      kind\n      summary\n      createdAt\n    }\n  }\n}"
   },
@@ -698,6 +706,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "MarkTriageDuplicate",
     "source": "mutation MarkTriageDuplicate($id: ID!, $primaryTaskId: ID!) {\n  markTriageDuplicate(id: $id, primaryTaskId: $primaryTaskId) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    trackedMinutes\n    updatedAt\n    version\n  }\n}"
+  },
+  {
+    "name": "MeetingCaptures",
+    "source": "query MeetingCaptures($projectId: ID) {\n  meetingCaptures(projectId: $projectId) {\n    id projectId title transcript createdBy createdAt updatedAt version createdTaskIds acceptedSuggestionIds\n    suggestions { id title notes priority assigneeHint sourceLine }\n  }\n}"
   },
   {
     "name": "MergeBranchProjectConfig",

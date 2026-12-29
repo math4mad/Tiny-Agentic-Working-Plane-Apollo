@@ -1,0 +1,6 @@
+query MeetingCaptures($projectId: ID) {
+  meetingCaptures(projectId: $projectId) {
+    id projectId title transcript createdBy createdAt updatedAt version createdTaskIds acceptedSuggestionIds
+    suggestions { id title notes priority assigneeHint sourceLine }
+  }
+}

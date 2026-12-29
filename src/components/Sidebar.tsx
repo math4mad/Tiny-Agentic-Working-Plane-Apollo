@@ -17,6 +17,7 @@ import {
   Gauge,
   Inbox,
   Layers,
+  Mic,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -408,6 +409,19 @@ export function Sidebar() {
         >
           <Database className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
           {!collapsed && <span className="truncate">{tText('Tables / Records')}</span>}
+        </Link>
+        <Link
+          to="/meetings"
+          title={collapsed ? tText('AI Meetings') : undefined}
+          aria-label={collapsed ? tText('AI Meetings') : undefined}
+          className={cn(
+            'relative flex items-center rounded-[7px] text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
+            collapsed ? 'h-9 w-full justify-center px-0' : 'h-8 gap-2.5 px-2.5 text-[13.5px]',
+            pathname === '/meetings' && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+          )}
+        >
+          <Mic className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
+          {!collapsed && <span className="truncate">{tText('AI Meetings')}</span>}
         </Link>
 
         <div

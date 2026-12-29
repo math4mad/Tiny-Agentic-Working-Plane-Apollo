@@ -2926,6 +2926,47 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Asana 吸纳 P1-15：AI Meetings / 外部捕获入口 ——
+
+  type MeetingSuggestion {
+    id: ID!
+    title: String!
+    notes: String!
+    priority: String!
+    assigneeHint: String
+    sourceLine: String!
+  }
+
+  type MeetingCapture {
+    id: ID!
+    projectId: ID!
+    title: String!
+    transcript: String!
+    suggestions: [MeetingSuggestion!]!
+    acceptedSuggestionIds: [ID!]!
+    createdTaskIds: [ID!]!
+    createdBy: ID!
+    createdAt: String!
+    updatedAt: String!
+    version: Int!
+  }
+
+  input ExtractMeetingCaptureInput {
+    projectId: ID!
+    title: String
+    transcript: String!
+  }
+
+  input AcceptMeetingSuggestionsInput {
+    captureId: ID!
+    suggestionIds: [ID!]
+  }
+
+  type AcceptMeetingSuggestionsResult {
+    capture: MeetingCapture!
+    createdTaskIds: [ID!]!
+  }
+
   # —— Asana 吸纳 P1-13：Tables / Records 轻量结构化记录 ——
 
   type RecordFieldDef {
@@ -4753,6 +4794,10 @@ export const typeDefs = /* GraphQL */ `
     recordTable(id: ID!): RecordTable
     """某张 Record 表的全部记录（新 → 旧）。"""
     records(tableId: ID!): [RecordRow!]!
+    """会议捕获记录列表（可按项目过滤）。"""
+    meetingCaptures(projectId: ID): [MeetingCapture!]!
+    """按 id 读取会议捕获。"""
+    meetingCapture(id: ID!): MeetingCapture
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""
@@ -5108,6 +5153,10 @@ export const typeDefs = /* GraphQL */ `
     deleteRecord(id: ID!): Boolean!
     """从 CSV 导入记录（首行表头匹配字段名/id；审计 record.imported）。"""
     importRecordsCsv(tableId: ID!, csv: String!): RecordImportResult!
+    """从会议记录提取建议任务（确定性解析；不直接创建任务；审计 meeting.capture_created）。"""
+    extractMeetingCapture(input: ExtractMeetingCaptureInput!): MeetingCapture!
+    """确认会议建议任务并创建（幂等；审计 meeting.tasks_created）。"""
+    acceptMeetingSuggestions(input: AcceptMeetingSuggestionsInput!): AcceptMeetingSuggestionsResult!
     """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
     runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
     """标记单条 Inbox 通知已读 / 未读（仅当前用户自己的通知）。"""

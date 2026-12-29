@@ -210,6 +210,8 @@ const TASK_WRITE_TOOLS = new Set([
   'ClaimTask',
   'ReleaseTask',
   'RescheduleTimelineTask',
+  'ExtractMeetingCapture',
+  'AcceptMeetingSuggestions',
   'DeleteTask',
   'SubmitTaskForReview',
   'CreateSavedView',

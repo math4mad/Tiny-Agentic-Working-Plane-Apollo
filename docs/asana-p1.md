@@ -59,3 +59,11 @@
   - 全部复用 runAgent 的 Expert/预算/审批/审计链路；AI 步骤应用结果写审计 `automation.ai_step_applied / ai_step_failed`；Agent 触发事件防循环沿用现有规则。
 - **GraphQL / MCP**：Automation 类型/Input 增加 `aiStep`；`CreateAutomation / UpdateAutomation` 支持配置；MCP 自动化操作选择集同步补齐 aiStep。
 - **测试**：`tests/server/asanaAiSteps.test.ts` 2 项通过（normalize 校验；comment/field/assignee 三种输出与审计）；`pnpm typecheck` 通过。
+
+## P1-15 AI Meetings / 外部捕获入口
+
+- **领域提取**：`src/domain/meetingCapture.ts` 的 `extractMeetingSuggestions` 确定性解析会议记录/转写：识别 checkbox / TODO / action / 待办 / 下一步 / 请 / 需要 / 负责 / 安排等行动项，剥离列表与 TODO 前缀、解析 `@user` / `负责人:` 为 assigneeHint，按紧急词/可选词推断 high/medium/low，去重并限制最多 20 条。
+- **服务与存储**：`server/meetingCaptures.ts`（`meeting-captures.json`）：`createMeetingCapture` 保存转写与建议；`acceptMeetingSuggestions(captureId, suggestionIds?)` 仅对所选未创建建议调用 `createTask`（origin=import、tag meeting、项目范围），记录 acceptedSuggestionIds / createdTaskIds，重复确认幂等返回空 createdTaskIds。
+- **GraphQL / MCP**：Query `meetingCaptures(projectId?)` / `meetingCapture(id)`；Mutation `extractMeetingCapture(input)`、`acceptMeetingSuggestions(input)`（TASKS_WRITE + write_task；审计 `meeting.capture_created / meeting.tasks_created`）。MCP `MeetingCaptures / ExtractMeetingCapture / AcceptMeetingSuggestions`。
+- **前端**：Sidebar「AI Meetings」→ `/meetings`（`src/routes/MeetingsPage.tsx`）：选择项目、粘贴会议记录、提取建议 → 勾选建议 → 确认创建任务（已接受建议禁用并标记）。
+- **测试**：`tests/server/asanaMeetings.test.ts` 2 项通过（action item 提取/优先级/负责人识别；GraphQL 提取、确认创建、幂等与审计）；`pnpm typecheck` 通过。
