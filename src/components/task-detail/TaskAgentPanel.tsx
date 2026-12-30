@@ -8,13 +8,16 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Bot, Clock3, ExternalLink, Play, RefreshCw, Sparkles } from 'lucide-react'
+import { Bot, Clock3, ExternalLink, Layers, Play, RefreshCw, Sparkles } from 'lucide-react'
 import {
   fetchTaskAgentSession,
   runDelegatedAgent,
   submitAgentInput,
   type TaskAgentSessionData,
 } from '@/api/agentRuntime'
+import { fetchTaskDecisionEvidence } from '@/api/keyDecision'
+import { DecisionEvidenceCard } from '@/components/DecisionEvidenceCard'
+import type { KeyDecisionEvidence } from '@/domain/keyDecision'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
 import type { Expert } from '@/domain/expert'
@@ -57,6 +60,8 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
   const { tText } = useT()
   const navigate = useNavigate()
   const [session, setSession] = useState<TaskAgentSessionData | null>(null)
+  const [decisions, setDecisions] = useState<KeyDecisionEvidence[]>([])
+  const [showAllDecisions, setShowAllDecisions] = useState(false)
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [instructions, setInstructions] = useState('')
@@ -68,7 +73,12 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
   const refresh = useCallback(async (): Promise<void> => {
     setLoading(true)
     try {
-      setSession(await fetchTaskAgentSession(task.id))
+      const [nextSession, nextDecisions] = await Promise.all([
+        fetchTaskAgentSession(task.id),
+        fetchTaskDecisionEvidence(task.id).catch(() => [] as KeyDecisionEvidence[]),
+      ])
+      setSession(nextSession)
+      setDecisions(nextDecisions)
       setError(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tText('加载 Agent 会话失败'))
@@ -316,6 +326,39 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
 
       {runMessage !== null && <p className="mt-1.5 text-[10.5px] text-emerald-600 dark:text-emerald-400">{runMessage}</p>}
       {error !== null && <p className="mt-1.5 text-[10.5px] text-destructive">{error}</p>}
+
+      {decisions.length > 0 && (
+        <div className="mt-2.5 border-t border-border/60 pt-2">
+          <p className="mb-1 flex items-center justify-between gap-1 text-[10.5px] font-medium text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <Layers className="size-3" />
+              {tText('关键决策证据')}（{decisions.length}）
+            </span>
+            <span className="font-normal text-[9.5px] text-muted-foreground/70">
+              {tText('存在性 / 支持性锚点 + 不确定性')}
+            </span>
+          </p>
+          <div className="flex flex-col gap-1.5">
+            {[...decisions]
+              .sort((a, b) => Number(b.surfaced) - Number(a.surfaced))
+              .slice(0, showAllDecisions ? decisions.length : 5)
+              .map((decision) => (
+                <DecisionEvidenceCard key={decision.id} decision={decision} compact />
+              ))}
+          </div>
+          {decisions.length > 5 && (
+            <button
+              type="button"
+              className="mt-1.5 text-[10px] text-primary hover:underline"
+              onClick={() => setShowAllDecisions((value) => !value)}
+            >
+              {showAllDecisions
+                ? tText('收起折叠决策')
+                : tText('查看全部 {{count}} 条（含已折叠）', { count: decisions.length })}
+            </button>
+          )}
+        </div>
+      )}
 
       {session !== null && session.events.length > 0 && (
         <div className="mt-2.5 border-t border-border/60 pt-2">

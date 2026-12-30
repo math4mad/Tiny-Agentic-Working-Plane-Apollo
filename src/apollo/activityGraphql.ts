@@ -47,6 +47,7 @@ const ACCEPTANCE_FIELDS = gql`
     comment
     evidence
     commit
+    decisionIds
     reviewer {
       ...ActorFields
     }

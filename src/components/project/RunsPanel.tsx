@@ -27,6 +27,8 @@ import {
   type AgentRunFilterInput,
   type AgentRunListData,
 } from '@/api/agentRuntime'
+import { fetchRunDecisionEvidence } from '@/api/keyDecision'
+import { DecisionEvidenceCard } from '@/components/DecisionEvidenceCard'
 import { Button } from '@/components/ui/button'
 import type {
   AgentRunFailureCategory,
@@ -35,6 +37,7 @@ import type {
   AgentRunTrace,
 } from '@/domain/agentChat'
 import { formatDuration, formatTokens } from '@/domain/agentChat'
+import type { KeyDecisionEvidence } from '@/domain/keyDecision'
 import type { Task } from '@/domain/task'
 import { useT, type MessageKey } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -193,6 +196,7 @@ export function RunsPanel({ projectId, tasks }: RunsPanelProps) {
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [detail, setDetail] = useState<AgentRunRecord | null>(null)
   const [trace, setTrace] = useState<AgentRunTrace | null>(null)
+  const [decisions, setDecisions] = useState<KeyDecisionEvidence[]>([])
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
@@ -295,16 +299,22 @@ export function RunsPanel({ projectId, tasks }: RunsPanelProps) {
     if (selectedRunId === null) {
       setDetail(null)
       setTrace(null)
+      setDecisions([])
       return
     }
     let cancelled = false
     setDetailLoading(true)
     setActionError(null)
-    void Promise.all([fetchAgentRun(selectedRunId), fetchAgentRunTrace(selectedRunId, TRACE_LIMIT)])
-      .then(([run, traceData]) => {
+    void Promise.all([
+      fetchAgentRun(selectedRunId),
+      fetchAgentRunTrace(selectedRunId, TRACE_LIMIT),
+      fetchRunDecisionEvidence(selectedRunId).catch(() => [] as KeyDecisionEvidence[]),
+    ])
+      .then(([run, traceData, decisionData]) => {
         if (cancelled) return
         setDetail(run)
         setTrace(traceData)
+        setDecisions(decisionData)
         setDetailError(null)
       })
       .catch((cause: unknown) => {
@@ -723,6 +733,30 @@ export function RunsPanel({ projectId, tasks }: RunsPanelProps) {
                   </li>
                 ))}
               </ol>
+            </section>
+
+            <section>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[12px] font-semibold">{tText('关键决策证据')}</h3>
+                {decisions.length > 0 && (
+                  <span className="text-[10px] text-muted-foreground">
+                    {tText('共 {{total}} 条', { total: decisions.length })}
+                  </span>
+                )}
+              </div>
+              {decisions.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border px-3 py-3 text-[11px] text-muted-foreground">
+                  {tText('该运行尚未生成关键决策证据（旧运行或尚未完成提取）。')}
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {[...decisions]
+                    .sort((a, b) => Number(b.surfaced) - Number(a.surfaced))
+                    .map((decision) => (
+                      <DecisionEvidenceCard key={decision.id} decision={decision} compact />
+                    ))}
+                </div>
+              )}
             </section>
 
             <section>

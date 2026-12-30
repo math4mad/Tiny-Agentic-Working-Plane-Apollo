@@ -213,6 +213,7 @@ export async function submitTaskAcceptance(input: {
   comment?: string
   evidence?: string
   commit?: string | null
+  decisionIds?: string[]
 }): Promise<Task> {
   try {
     const result = await apolloClient.mutate<TaskMutationData, { input: typeof input }>({
