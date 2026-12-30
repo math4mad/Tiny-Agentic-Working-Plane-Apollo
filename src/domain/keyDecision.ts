@@ -516,7 +516,9 @@ export function resolveEvidenceRefs(
     // 允许 file:path#L1-L20 这类带行号 / 片段的引用匹配基础锚点 file:path。
     const anchor =
       byRef.get(raw.ref) ??
-      (raw.ref.includes('#') ? byRef.get(raw.ref.split('#')[0] ?? '') : undefined)
+      (raw.ref.startsWith('file:') && raw.ref.includes('#')
+        ? byRef.get(raw.ref.split('#')[0] ?? '')
+        : undefined)
     if (anchor === undefined) {
       droppedRefs.push(raw.ref)
       continue
@@ -602,6 +604,17 @@ export function applyAnchorsAndSurfacing(
   }
   if (evidence.length === 0) {
     issues.push('no_resolved_evidence')
+    if (isFactualDecisionKind(kind) && base.verification.status !== 'failed') {
+      return {
+        decision: {
+          ...base,
+          verification: { ...base.verification, status: 'pending' },
+          surfaced: false,
+        },
+        issues,
+        downgraded,
+      }
+    }
     return { decision: { ...base, surfaced: false }, issues, downgraded }
   }
 

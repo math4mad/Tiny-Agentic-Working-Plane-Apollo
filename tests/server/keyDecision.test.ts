@@ -30,6 +30,16 @@ import {
 import { buildRunAnchors, collectRunAnchors } from '../../server/decisionAnchors'
 import type { AgentRunRecord } from '../../server/agent/runs'
 import type { DurableAgentRunEvent } from '../../server/agent/eventStore'
+import {
+  appendDurableAgentRunEvent,
+  listDurableRunEvents,
+} from '../../server/agent/eventStore'
+import {
+  buildDecisionLedgerPrompt,
+  extractKeyDecisionsForRun,
+  parseDecisionLedgerOutput,
+  shouldAutoExtractKeyDecisions,
+} from '../../server/agent/keyDecisionExtraction'
 import { typeDefs } from '../../server/graphql/schema'
 import { resolvers } from '../../server/graphql/resolvers'
 import type { GraphQLContext } from '../../server/context'
@@ -618,5 +628,217 @@ describe('KDEC anchor pure function', () => {
     })
     expect(byRef.get('run:r-x#seq:2')).toMatchObject({ strength: 'existence' })
     expect(byRef.get('run:r-x#seq:3')).toMatchObject({ strength: 'existence' })
+  })
+})
+
+
+describe('KDEC extraction (post-processing default B)', () => {
+  it('persists exitCode/contentHash on durable events and marks support anchor', async () => {
+    const task = await createTask({ title: 'Event fields', projectId }, 'u1')
+    writeRunFiles(task.id, 'run-fields')
+    await appendDurableAgentRunEvent({
+      seq: 5,
+      runId: 'run-fields',
+      taskId: task.id,
+      workspaceId,
+      type: 'tool_finished',
+      activityType: 'action',
+      message: null,
+      role: 'coding',
+      model: 'test-model',
+      at: '2026-12-30T00:00:30.000Z',
+      delta: null,
+      error: null,
+      inputTokens: null,
+      outputTokens: null,
+      durationMs: 12,
+      exitCode: 0,
+      contentHash: 'sha256:abc',
+      stepIndex: 1,
+      toolName: 'run_command',
+      lifecycleState: null,
+      reason: null,
+      resyncRequired: false,
+      durable: true,
+    })
+    const replay = await listDurableRunEvents('run-fields', 4)
+    const event = replay.events.find((item) => item.seq === 5)
+    expect(event?.exitCode).toBe(0)
+    expect(event?.contentHash).toBe('sha256:abc')
+    const anchors = await collectRunAnchors('run-fields')
+    expect(anchors.find((item) => item.ref === 'run:run-fields#seq:5')).toMatchObject({
+      kind: 'command',
+      strength: 'support',
+      verifiedBy: 'tool_verified',
+      contentHash: 'sha256:abc',
+    })
+  })
+
+  it('builds prompt without CoT and parses fenced / object outputs', () => {
+    const task = { id: 't1', title: '标题', notes: 'notes' }
+    const record = {
+      runId: 'r1',
+      taskId: 't1',
+      projectId: null,
+      workspaceId,
+      role: 'coding',
+      actorName: 'coding-agent',
+      model: 'test-model',
+      status: 'completed' as const,
+      lifecycleState: 'completed' as const,
+      transitions: [],
+      startedAt: '2026-12-30T00:00:00.000Z',
+      endedAt: '2026-12-30T00:01:00.000Z',
+      durationMs: 60000,
+      inputTokens: null,
+      outputTokens: null,
+      totalTokens: null,
+      traceId: null,
+      spanId: null,
+      resourceId: '',
+      threadId: '',
+      changedFiles: ['src/router.tsx'],
+      error: null,
+      failureCategory: null,
+      errorSummary: null,
+      memoId: null,
+      submissionId: null,
+      reviewId: null,
+      previousRunId: null,
+      orphanedAt: null,
+    } satisfies AgentRunRecord
+    const prompt = buildDecisionLedgerPrompt({
+      task,
+      record,
+      anchors: [
+        {
+          ref: 'file:src/router.tsx',
+          kind: 'file_change',
+          label: 'router.tsx',
+          strength: 'existence',
+          verifiedBy: 'tool_verified',
+        },
+      ],
+      memoBody: null,
+      reviewBody: null,
+      submissionNote: null,
+    })
+    expect(prompt).toContain('file:src/router.tsx')
+    expect(prompt).toContain('不要输出完整思考过程')
+    expect(prompt).toContain('decision 类必须至少有 1 条被否决的 alternatives')
+    expect(parseDecisionLedgerOutput('```json\n[{"title":"a"}]\n```')).toEqual([{ title: 'a' }])
+    expect(parseDecisionLedgerOutput('{"decisions":[{"title":"b"}]}')).toEqual([{ title: 'b' }])
+    expect(parseDecisionLedgerOutput('{"title":"c"}')).toEqual([{ title: 'c' }])
+    expect(() => parseDecisionLedgerOutput('not json')).toThrow('不是合法 JSON')
+    expect(() => parseDecisionLedgerOutput('')).toThrow('为空')
+  })
+
+  it('respects auto extraction switch and environment defaults', () => {
+    expect(shouldAutoExtractKeyDecisions({ NODE_ENV: 'production' })).toBe(true)
+    expect(shouldAutoExtractKeyDecisions({ NODE_ENV: 'production', WORKING_PLANE_KDEC_EXTRACTION: 'off' })).toBe(false)
+    expect(shouldAutoExtractKeyDecisions({ NODE_ENV: 'test' })).toBe(false)
+    expect(shouldAutoExtractKeyDecisions({ VITEST: 'true' })).toBe(false)
+    expect(shouldAutoExtractKeyDecisions({ NODE_ENV: 'production', WORKING_PLANE_KDEC_EXTRACTION: 'on' })).toBe(true)
+  })
+
+  it('extracts with injected generator, validates anchors / alternatives and is idempotent', async () => {
+    const task = await createTask({ title: 'Extract target', projectId }, 'u1')
+    writeRunFiles(task.id, 'run-extract')
+    let seenPrompt = ''
+    const result = await extractKeyDecisionsForRun('run-extract', {
+      force: true,
+      generator: async ({ prompt }) => {
+        seenPrompt = prompt
+        return JSON.stringify([
+          {
+            kind: 'decision',
+            title: '复用现有路由协议',
+            claim: '选择 ?tab=runs&run=<runId>，不新增独立路由',
+            alternatives: [{ option: '新增独立 /runs 路由', rejectedReason: '现有路由协议已支持' }],
+            evidence: [{ kind: 'file_change', ref: 'file:src/router.tsx', label: 'router' }],
+            uncertainty: { source: 'ambiguity', level: 'medium', remediable: true, action: 'answer' },
+            impact: { reversibility: 'easy', blastRadius: 'medium', touches: ['router.tsx'] },
+            verification: { question: '深链是否生效？', status: 'pending' },
+          },
+          {
+            kind: 'decision',
+            title: '缺少备选的决策',
+            claim: '将被降级为 assumption',
+            alternatives: [],
+            evidence: [{ kind: 'file_change', ref: 'file:src/router.tsx' }],
+            uncertainty: { source: 'unknown', level: 'low', remediable: true, action: 'answer' },
+            impact: { reversibility: 'easy', blastRadius: 'low', touches: [] },
+            verification: { question: '?', status: 'pending' },
+          },
+          {
+            kind: 'verification',
+            title: '伪造引用',
+            claim: '引用了不存在的证据',
+            alternatives: [],
+            evidence: [{ kind: 'command', ref: 'run:run-extract#seq:999' }],
+            verification: { question: '?', status: 'passed' },
+          },
+        ])
+      },
+    })
+    expect(seenPrompt).toContain('file:src/router.tsx')
+    expect(result.status).toBe('extracted')
+    expect(result.taskId).toBe(task.id)
+    expect(result.created).toHaveLength(3)
+    const first = result.created[0]
+    expect(first).toMatchObject({
+      kind: 'decision',
+      surfaced: true,
+      surfacedReason: 'tradeoff_decision',
+      actorName: 'coding-agent',
+      modelId: 'test-model',
+      provenance: {
+        assertedBy: 'model',
+        generator: 'decision-ledger-v1',
+        promptVersion: 'kdec-v1',
+      },
+    })
+    expect(first.uncertainty.action).toBe('escalate')
+    expect(first.evidence[0]).toMatchObject({
+      ref: 'file:src/router.tsx',
+      strength: 'existence',
+      verifiedBy: 'tool_verified',
+    })
+    expect(result.created[1]).toMatchObject({
+      kind: 'assumption',
+      surfaced: false,
+    })
+    expect(result.created[2]).toMatchObject({
+      kind: 'verification',
+      surfaced: false,
+      verification: { status: 'pending' },
+    })
+    expect(result.created[2].evidence).toEqual([])
+
+    const again = await extractKeyDecisionsForRun('run-extract', { force: true })
+    expect(again.status).toBe('skipped')
+    expect(again.reason).toBe('already_extracted')
+    expect(again.created).toHaveLength(3)
+  })
+
+  it('returns failed result instead of throwing when generator output invalid or throws', async () => {
+    const task = await createTask({ title: 'Extract fail', projectId }, 'u1')
+    writeRunFiles(task.id, 'run-fail')
+    const bad = await extractKeyDecisionsForRun('run-fail', {
+      force: true,
+      generator: async () => 'not json at all',
+    })
+    expect(bad.status).toBe('failed')
+    expect(bad.issues.length).toBeGreaterThan(0)
+    expect(bad.reason).toBe('extraction_error')
+
+    const thrown = await extractKeyDecisionsForRun('run-fail-2', {
+      force: true,
+      generator: async () => {
+        throw new Error('model down')
+      },
+    })
+    expect(thrown.status).toBe('skipped')
+    expect(thrown.reason).toBe('run_not_found')
   })
 })

@@ -54,6 +54,10 @@ export interface AgentRunEventPayload {
   inputTokens: number | null
   outputTokens: number | null
   durationMs: number | null
+  /** run_command 退出码（仅 tool_finished 成功解析时保留）；用于 support 锚点分类。 */
+  exitCode: number | null
+  /** write_file 等内容哈希（仅记录摘要，不保存正文）；用于证据过期检测。 */
+  contentHash: string | null
   seq: number
   durable: boolean
   resyncRequired: boolean
@@ -78,6 +82,8 @@ export interface AgentRunEventInput {
   inputTokens?: number | null
   outputTokens?: number | null
   durationMs?: number | null
+  exitCode?: number | null
+  contentHash?: string | null
   stepIndex?: number | null
   toolName?: string | null
   lifecycleState?: string | null
@@ -123,6 +129,8 @@ export async function emitAgentRunEvent(input: AgentRunEventInput): Promise<Agen
     inputTokens: input.inputTokens ?? null,
     outputTokens: input.outputTokens ?? null,
     durationMs: input.durationMs ?? null,
+    exitCode: input.exitCode ?? null,
+    contentHash: input.contentHash ?? null,
     seq,
     durable,
     resyncRequired: false,
@@ -150,6 +158,8 @@ export async function emitAgentRunEvent(input: AgentRunEventInput): Promise<Agen
         inputTokens: payload.inputTokens,
         outputTokens: payload.outputTokens,
         durationMs: payload.durationMs,
+        exitCode: payload.exitCode,
+        contentHash: payload.contentHash,
         stepIndex: payload.stepIndex,
         toolName: payload.toolName,
         lifecycleState: payload.lifecycleState,
@@ -220,6 +230,8 @@ export function buildAgentRunResyncPayload(args: {
     inputTokens: null,
     outputTokens: null,
     durationMs: null,
+    exitCode: null,
+    contentHash: null,
     seq: args.seq ?? 0,
     durable: false,
     resyncRequired: true,

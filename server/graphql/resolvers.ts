@@ -743,6 +743,8 @@ function durableEventToAgentRunEvent(event: DurableAgentRunEvent) {
     inputTokens: event.inputTokens,
     outputTokens: event.outputTokens,
     durationMs: event.durationMs,
+    exitCode: event.exitCode ?? null,
+    contentHash: event.contentHash ?? null,
     seq: event.seq,
     durable: true,
     resyncRequired: false,

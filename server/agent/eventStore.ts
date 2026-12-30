@@ -36,6 +36,8 @@ export interface DurableAgentRunEvent {
   inputTokens: number | null
   outputTokens: number | null
   durationMs: number | null
+  exitCode?: number | null
+  contentHash?: string | null
   stepIndex: number | null
   toolName: string | null
   lifecycleState: string | null
@@ -129,6 +131,11 @@ function normalizeDurableEvent(raw: unknown): DurableAgentRunEvent | null {
     inputTokens: numOrNull(item.inputTokens),
     outputTokens: numOrNull(item.outputTokens),
     durationMs: numOrNull(item.durationMs),
+    exitCode:
+      typeof item.exitCode === 'number' && Number.isFinite(item.exitCode)
+        ? Math.trunc(item.exitCode)
+        : null,
+    contentHash: typeof item.contentHash === 'string' && item.contentHash.length > 0 ? item.contentHash : null,
     stepIndex: numOrNull(item.stepIndex),
     toolName: strOrNull(item.toolName),
     lifecycleState: strOrNull(item.lifecycleState),

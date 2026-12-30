@@ -58,6 +58,7 @@ import {
   type AgentRunStatus,
 } from './runs'
 import { resolveModelRuntimeConfig } from './modelConfig'
+import { extractKeyDecisionsForRun, shouldAutoExtractKeyDecisions } from './keyDecisionExtraction'
 import {
   getWorkspaceAgentPolicy,
   resolveEffectiveAgentConfig,
@@ -164,6 +165,26 @@ interface ToolEventEmitInput {
   durationMs?: number
   error?: string | null
   reason?: string | null
+  exitCode?: number | null
+  contentHash?: string | null
+}
+
+/** 从 run_command 工具返回文本中解析退出码（如 `退出码：0；...`）。 */
+function parseCommandExitCode(result: unknown): number | null {
+  if (typeof result !== 'string') return null
+  const match = /退出码：(-?\d+)/.exec(result)
+  if (match === null) return null
+  const parsed = Number.parseInt(match[1], 10)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+/** write_file 的内容哈希（不保存正文，只用于证据锚点摘要）。 */
+function hashToolInputContent(toolName: string, input: unknown): string | null {
+  if (toolName !== 'write_file') return null
+  if (typeof input !== 'object' || input === null) return null
+  const content = (input as { content?: unknown }).content
+  if (typeof content !== 'string') return null
+  return createHash('sha256').update(content).digest('hex')
 }
 
 /**
@@ -208,7 +229,15 @@ function instrumentToolsWithEvents<T extends Record<string, unknown>>(
         await emit({ type: 'tool_started', toolName: name })
         try {
           const result = await execute(input, context)
-          await emit({ type: 'tool_finished', toolName: name, durationMs: Date.now() - startedAt })
+          const exitCode = name === 'run_command' ? parseCommandExitCode(result) : null
+          const contentHash = hashToolInputContent(name, input)
+          await emit({
+            type: 'tool_finished',
+            toolName: name,
+            durationMs: Date.now() - startedAt,
+            exitCode,
+            contentHash,
+          })
           return result
         } catch (cause) {
           const message =
@@ -510,6 +539,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
           model: role.model,
           toolName: event.toolName,
           durationMs: event.durationMs ?? null,
+          exitCode: event.exitCode ?? null,
+          contentHash: event.contentHash ?? null,
           error: event.error ?? null,
           reason: event.reason ?? null,
         })
@@ -704,6 +735,15 @@ export async function runAgent(input: RunAgentInput): Promise<AgentRunResult> {
       outputTokens,
       durationMs,
     })
+    // KDEC-2：默认后处理提取关键决策证据（不阻断运行；测试环境与显式 off 时跳过）。
+    if (task !== null && shouldAutoExtractKeyDecisions()) {
+      void extractKeyDecisionsForRun(runId).catch((cause) => {
+        console.warn(
+          `[kdec] 关键决策证据提取失败（run ${runId.slice(0, 8)}）:`,
+          cause instanceof Error ? cause.message : String(cause),
+        )
+      })
+    }
     await notifyAgentBudgetAlertsSafe({
       expert,
       agentId: input.initiatedByAgentId ?? null,

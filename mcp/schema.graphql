@@ -2093,6 +2093,12 @@ type AgentRunEvent {
   """step_finished 等事件的步骤序号。"""
   stepIndex: Int
 
+  """run_command 退出码（仅 tool_finished 成功解析时）；供 KDEC support 锚点分类。"""
+  exitCode: Int
+
+  """write_file 内容哈希等摘要（仅摘要，不保存正文）；用于证据过期检测。"""
+  contentHash: String
+
   """工具相关事件的工具名。"""
   toolName: String
 

@@ -122,6 +122,8 @@ export interface AgentRunEvent {
   inputTokens: number | null
   outputTokens: number | null
   durationMs: number | null
+  exitCode?: number | null
+  contentHash?: string | null
   seq: number
   durable: boolean
   resyncRequired: boolean
