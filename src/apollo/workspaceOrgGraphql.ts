@@ -35,6 +35,13 @@ const PROJECT_FIELDS = gql`
       previousMergeId
       lastRollbackId
     }
+    opencodeUsage {
+      monthlyRemainingPercent
+      monthlyUsedPercent
+      monthlyStatus
+      monthlyResetsAt
+      updatedAt
+    }
     createdAt
   }
 `

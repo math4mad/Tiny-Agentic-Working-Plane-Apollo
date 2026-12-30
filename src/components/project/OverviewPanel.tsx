@@ -21,6 +21,7 @@ import { USERS_QUERY } from '@/apollo/authGraphql'
 import { MarkdownEditor } from '@/components/MarkdownEditor'
 import { ProjectMilestonesSection, ProjectUpdatesSection } from '@/components/project/ProjectPlanningSections'
 import { ProjectFieldsSection } from '@/components/project/ProjectFieldsSection'
+import { OpenCodeUsageChip } from '@/components/project/OpenCodeUsageChip'
 import { MarkdownView } from '@/components/MarkdownView'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -346,6 +347,11 @@ export function OverviewPanel({ project, onSwitchTab, onOpenTask }: OverviewPane
   return (
     <section className="mt-2 min-h-0 flex-1 overflow-y-auto px-5 pb-5">
       <div className="mx-auto flex w-full max-w-[72rem] flex-col gap-3">
+        {project.opencodeUsage !== undefined && project.opencodeUsage !== null && (
+          <div className="flex items-center gap-2">
+            <OpenCodeUsageChip usage={project.opencodeUsage} detailed />
+          </div>
+        )}
         {/* 顶部 KPI 卡片 */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {kpis.map((kpi) => {

@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -66,6 +66,16 @@ import {
  * - WebSocket `/graphql`：graphql-ws 处理 GraphQL Subscriptions，复用同一 schema 与 Cookie 会话；
  * - `PORT` 默认 4000，`WORKING_PLANE_ROOT` 默认当前工作目录（数据写入 `<root>/.agentworkingplane/`）。
  */
+
+// 本机服务端环境变量：仓库根目录 `.env`（已被 gitignore；不覆盖进程已设置变量）。
+const envFilePath = resolve(process.cwd(), '.env')
+if (existsSync(envFilePath)) {
+  try {
+    process.loadEnvFile(envFilePath)
+  } catch (cause) {
+    console.warn('[env] 读取 .env 失败:', cause instanceof Error ? cause.message : String(cause))
+  }
+}
 
 const port = Number(process.env.PORT ?? 4000)
 const HOST = process.env.HOST?.trim() || '127.0.0.1'

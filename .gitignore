@@ -3,6 +3,10 @@ dist
 docs/api
 site/dist
 *.local
+# 本机服务端环境变量（含 API Key，不要提交到仓库）
+.env
+.env.*
+!.env.example
 # 本机模型 API Key 配置（不要提交到仓库）
 model-config.txt
 model-config.local.txt

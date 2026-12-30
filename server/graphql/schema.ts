@@ -1247,9 +1247,20 @@ export const typeDefs = /* GraphQL */ `
     parentProjectId: ID
     """分支元信息；main 项目为 null。"""
     branch: ProjectBranchMeta
+    """OpenCode Go 月度剩余用量快照（Recurring Task 同步；未同步时为 null）。"""
+    opencodeUsage: ProjectOpenCodeUsage
     createdAt: String!
     """稳定 URI：workingplane://workspace/<workspaceId>/project/<id>。"""
     uri: String!
+  }
+
+  """OpenCode Go 月度剩余用量（项目标题头部 chips 展示）。"""
+  type ProjectOpenCodeUsage {
+    monthlyRemainingPercent: Int!
+    monthlyUsedPercent: Int!
+    monthlyStatus: String!
+    monthlyResetsAt: String!
+    updatedAt: String!
   }
 
   input CreateProjectInput {
@@ -3430,11 +3441,15 @@ export const typeDefs = /* GraphQL */ `
     cron: String!
     timezone: String!
     frequency: String!
+    """触发动作：create_task（创建任务卡）或 sync_opencode_go_usage（同步 OpenCode Go 月度剩余用量到项目标题 chips）。"""
+    action: String!
     template: TaskRecurrenceTemplate!
     enabled: Boolean!
     nextRunAt: String
     lastRunAt: String
     lastCreatedTaskId: ID
+    """最近一次运行失败原因；成功后为 null。"""
+    lastRunError: String
     createdBy: ID!
     createdAt: String!
     updatedAt: String!
@@ -3455,6 +3470,7 @@ export const typeDefs = /* GraphQL */ `
     frequency: String
     cron: String
     timezone: String
+    action: String
     template: TaskRecurrenceTemplateInput!
     enabled: Boolean
     startAt: String
@@ -3467,6 +3483,7 @@ export const typeDefs = /* GraphQL */ `
     frequency: String
     cron: String
     timezone: String
+    action: String
     template: TaskRecurrenceTemplateInput
     enabled: Boolean
     nextRunAt: String
@@ -3474,7 +3491,9 @@ export const typeDefs = /* GraphQL */ `
 
   type RunTaskRecurrenceResult {
     recurrence: TaskRecurrence!
-    taskId: ID!
+    taskId: ID
+    usage: ProjectOpenCodeUsage
+    error: String
   }
 
   # —— Asana 吸纳 P1-15：AI Meetings / 外部捕获入口 ——

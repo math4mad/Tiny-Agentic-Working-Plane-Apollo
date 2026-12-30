@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   buildRecurringTaskDraft,
   computeNextRunAt,
+  normalizeRecurrenceAction,
   normalizeRecurrenceCron,
   normalizeRecurrenceFrequency,
   normalizeRecurrenceStored,
@@ -14,10 +15,12 @@ import {
   type TaskRecurrence,
   type TaskRecurrenceDraft,
 } from '../src/domain/taskRecurrence'
+import type { ProjectOpenCodeUsage } from '../src/domain/opencodeUsage'
 import { todayIso } from '../src/domain/date'
 import { createTask } from './tasks'
 import { enqueue, getDataDir, readJsonOrNull, writeTextAtomic } from './storage'
 import { getWorkspaceOrg } from './workspaceOrg'
+import { syncOpenCodeGoUsageToProject } from './opencodeUsage'
 
 const FILE = 'task-recurrences.json'
 interface Index { recurrences: TaskRecurrence[] }
@@ -46,6 +49,10 @@ export async function getTaskRecurrence(id: string): Promise<TaskRecurrence | nu
 }
 export async function createTaskRecurrence(draft: TaskRecurrenceDraft, createdBy: string): Promise<TaskRecurrence> {
   const template = normalizeRecurrenceTemplate(draft.template)
+  const action = normalizeRecurrenceAction(draft.action)
+  if (action === 'sync_opencode_go_usage' && template.projectId === null) {
+    throw new Error('OpenCode 用量同步动作必须指定目标项目')
+  }
   await validateTemplateProject(template)
   const frequency = normalizeRecurrenceFrequency(draft.frequency)
   const cron = normalizeRecurrenceCron(frequency, draft.cron)
@@ -59,9 +66,9 @@ export async function createTaskRecurrence(draft: TaskRecurrenceDraft, createdBy
     const index = await readIndex()
     const nowIso = now.toISOString()
     const recurrence: TaskRecurrence = {
-      id: randomUUID(), name, cron, timezone, frequency, template,
+      id: randomUUID(), name, cron, timezone, frequency, action, template,
       enabled: draft.enabled !== false,
-      nextRunAt, lastRunAt: null, lastCreatedTaskId: null,
+      nextRunAt, lastRunAt: null, lastCreatedTaskId: null, lastRunError: null,
       createdBy, createdAt: nowIso, updatedAt: nowIso, version: 1,
     }
     index.recurrences.push(recurrence)
@@ -76,6 +83,7 @@ export async function updateTaskRecurrence(
     frequency?: string | null
     cron?: string | null
     timezone?: string | null
+    action?: string | null
     template?: unknown
     enabled?: boolean | null
     nextRunAt?: string | null
@@ -93,7 +101,14 @@ export async function updateTaskRecurrence(
     const frequency = patch.frequency !== undefined && patch.frequency !== null ? normalizeRecurrenceFrequency(patch.frequency) : current.frequency
     const cron = patch.cron !== undefined && patch.cron !== null ? normalizeRecurrenceCron(frequency, patch.cron) : frequency === current.frequency ? current.cron : normalizeRecurrenceCron(frequency, null)
     const timezone = patch.timezone !== undefined && patch.timezone !== null ? normalizeRecurrenceTimezone(patch.timezone) : current.timezone
+    const action =
+      patch.action !== undefined && patch.action !== null
+        ? normalizeRecurrenceAction(patch.action)
+        : current.action
     const template = patch.template !== undefined ? normalizeRecurrenceTemplate(patch.template) : current.template
+    if (action === 'sync_opencode_go_usage' && template.projectId === null) {
+      throw new Error('OpenCode 用量同步动作必须指定目标项目')
+    }
     await validateTemplateProject(template)
     const nextRunAt = patch.nextRunAt !== undefined
       ? patch.nextRunAt !== null && patch.nextRunAt.length > 0
@@ -106,7 +121,7 @@ export async function updateTaskRecurrence(
     const updated: TaskRecurrence = {
       ...current,
       name: patch.name !== undefined && patch.name !== null && patch.name.trim().length > 0 ? patch.name.trim().slice(0, 120) : current.name,
-      frequency, cron, timezone, template, nextRunAt,
+      frequency, cron, timezone, action, template, nextRunAt,
       enabled: patch.enabled !== undefined && patch.enabled !== null ? patch.enabled === true : current.enabled,
       updatedAt: new Date().toISOString(),
       version: current.version + 1,
@@ -126,10 +141,31 @@ export async function deleteTaskRecurrence(id: string): Promise<boolean> {
     return true
   })
 }
-export async function runTaskRecurrence(id: string, actorId: string | null = null, now: Date = new Date()): Promise<{ recurrence: TaskRecurrence; taskId: string }> {
+export interface RunTaskRecurrenceResult {
+  recurrence: TaskRecurrence
+  taskId: string | null
+  usage: ProjectOpenCodeUsage | null
+  error: string | null
+}
+
+export async function runTaskRecurrence(id: string, actorId: string | null = null, now: Date = new Date()): Promise<RunTaskRecurrenceResult> {
   const recurrence = await getTaskRecurrence(id)
   if (!recurrence) throw new Error('循环任务规则不存在或已被删除')
-  const task = await createTask(buildRecurringTaskDraft(recurrence.template, todayIso(now)), actorId, { actorKind: 'human' })
+  let taskId: string | null = null
+  let usage: ProjectOpenCodeUsage | null = null
+  let error: string | null = null
+  try {
+    if (recurrence.action === 'sync_opencode_go_usage') {
+      const projectId = recurrence.template.projectId
+      if (projectId === null) throw new Error('OpenCode 用量同步动作必须指定目标项目')
+      usage = await syncOpenCodeGoUsageToProject(projectId)
+    } else {
+      const task = await createTask(buildRecurringTaskDraft(recurrence.template, todayIso(now)), actorId, { actorKind: 'human' })
+      taskId = task.id
+    }
+  } catch (cause) {
+    error = cause instanceof Error ? cause.message : String(cause)
+  }
   const nextRunAt = computeNextRunAt(recurrence.cron, recurrence.timezone, now)
   const updated = await enqueue(async () => {
     const index = await readIndex()
@@ -139,7 +175,8 @@ export async function runTaskRecurrence(id: string, actorId: string | null = nul
     const next: TaskRecurrence = {
       ...current,
       lastRunAt: now.toISOString(),
-      lastCreatedTaskId: task.id,
+      lastCreatedTaskId: taskId ?? current.lastCreatedTaskId,
+      lastRunError: error,
       nextRunAt,
       updatedAt: now.toISOString(),
       version: current.version + 1,
@@ -148,17 +185,23 @@ export async function runTaskRecurrence(id: string, actorId: string | null = nul
     await writeIndex(index)
     return next
   })
-  return { recurrence: updated, taskId: task.id }
+  return { recurrence: updated, taskId, usage, error }
 }
-export async function tickTaskRecurrences(now: Date = new Date()): Promise<{ triggered: string[]; createdTaskIds: string[] }> {
+export async function tickTaskRecurrences(now: Date = new Date()): Promise<{ triggered: string[]; createdTaskIds: string[]; errors: Array<{ id: string; error: string }> }> {
   const recurrences = (await readIndex()).recurrences
   const due = recurrences.filter((item) => item.enabled && item.nextRunAt !== null && Date.parse(item.nextRunAt) <= now.getTime())
   const triggered: string[] = []
   const createdTaskIds: string[] = []
+  const errors: Array<{ id: string; error: string }> = []
   for (const recurrence of due) {
-    const result = await runTaskRecurrence(recurrence.id, recurrence.createdBy || null, now)
-    triggered.push(recurrence.id)
-    createdTaskIds.push(result.taskId)
+    try {
+      const result = await runTaskRecurrence(recurrence.id, recurrence.createdBy || null, now)
+      triggered.push(recurrence.id)
+      if (result.taskId !== null) createdTaskIds.push(result.taskId)
+      if (result.error !== null) errors.push({ id: recurrence.id, error: result.error })
+    } catch (cause) {
+      errors.push({ id: recurrence.id, error: cause instanceof Error ? cause.message : String(cause) })
+    }
   }
-  return { triggered, createdTaskIds }
+  return { triggered, createdTaskIds, errors }
 }

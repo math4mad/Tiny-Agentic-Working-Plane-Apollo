@@ -5,6 +5,7 @@
  */
 import { sortTasks, isOverdue, type Task, type TaskStatus } from './task'
 import type { EstimateSystem } from './estimate'
+import type { ProjectOpenCodeUsage } from './opencodeUsage'
 import type { ProjectBranchMeta, ProjectKind } from './projectBranch'
 
 /** Area 标识。 */
@@ -36,6 +37,8 @@ export interface Project {
   parentProjectId: ProjectId | null
   /** 分支元信息（base revision / 状态 / 用途等）；main 项目为 null。 */
   branch: ProjectBranchMeta | null
+  /** OpenCode Go 月度剩余用量（由 Recurring Task 定时同步；无数据时为 null）。 */
+  opencodeUsage?: ProjectOpenCodeUsage | null
   createdAt: string
 }
 

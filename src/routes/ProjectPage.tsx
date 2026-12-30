@@ -23,6 +23,7 @@ import { ProjectTabBar } from '@/components/project/ProjectTabBar'
 import { ProjectViewSwitcher } from '@/components/project/ProjectViewSwitcher'
 import { DefaultViewGuide } from '@/components/project/DefaultViewGuide'
 import { ProjectBranchBar } from '@/components/project/ProjectBranchBar'
+import { OpenCodeUsageChip } from '@/components/project/OpenCodeUsageChip'
 import { TaskViewBar } from '@/components/TaskViewBar'
 
 // 项目页签面板按需加载：降低首屏主包体积，切换页签时再拉取对应 chunk。
@@ -572,6 +573,7 @@ export function ProjectPage() {
               <h1 className="truncate text-[20px] font-semibold tracking-[-0.01em]">
                 {project.name}
               </h1>
+              <OpenCodeUsageChip usage={project.opencodeUsage} />
               <p className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
                 {area?.name ?? t('未分组')}
                 {project.description.length > 0 && ` · ${project.description}`}

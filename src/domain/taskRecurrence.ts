@@ -8,6 +8,15 @@ import type { TaskPriority } from './task'
 export const RECURRENCE_FREQUENCIES = ['daily', 'weekly', 'monthly', 'cron'] as const
 export type RecurrenceFrequency = (typeof RECURRENCE_FREQUENCIES)[number]
 
+export const TASK_RECURRENCE_ACTIONS = ['create_task', 'sync_opencode_go_usage'] as const
+export type TaskRecurrenceAction = (typeof TASK_RECURRENCE_ACTIONS)[number]
+
+export function normalizeRecurrenceAction(raw: unknown): TaskRecurrenceAction {
+  return typeof raw === 'string' && (TASK_RECURRENCE_ACTIONS as readonly string[]).includes(raw)
+    ? (raw as TaskRecurrenceAction)
+    : 'create_task'
+}
+
 export interface RecurrenceTemplate {
   title: string
   notes: string
@@ -23,11 +32,15 @@ export interface TaskRecurrence {
   cron: string
   timezone: string
   frequency: RecurrenceFrequency
+  /** 触发动作：create_task（默认，创建任务卡）或 sync_opencode_go_usage（同步月度剩余用量到项目标题 chips）。 */
+  action: TaskRecurrenceAction
   template: RecurrenceTemplate
   enabled: boolean
   nextRunAt: string | null
   lastRunAt: string | null
   lastCreatedTaskId: string | null
+  /** 最近一次运行失败原因；成功后清空。 */
+  lastRunError: string | null
   createdBy: string
   createdAt: string
   updatedAt: string
@@ -39,6 +52,7 @@ export interface TaskRecurrenceDraft {
   frequency?: RecurrenceFrequency | string | null
   cron?: string | null
   timezone?: string | null
+  action?: TaskRecurrenceAction | string | null
   template: { title: string; notes?: string | null; projectId?: string | null; priority?: TaskPriority | string | null; tags?: string[] | null; assigneeId?: string | null }
   enabled?: boolean | null
   startAt?: string | null
@@ -108,17 +122,20 @@ export function normalizeRecurrenceStored(raw: unknown): TaskRecurrence | null {
   try { cron = normalizeRecurrenceCron(frequency, item.cron) } catch { return null }
   let timezone = 'UTC'
   try { timezone = normalizeRecurrenceTimezone(item.timezone) } catch { timezone = 'UTC' }
+  const action = normalizeRecurrenceAction(item.action)
   return {
     id: item.id,
     name: item.name.trim().slice(0, 120),
     cron,
     timezone,
     frequency,
+    action,
     template,
     enabled: item.enabled !== false,
     nextRunAt: typeof item.nextRunAt === 'string' && item.nextRunAt.length > 0 ? item.nextRunAt : null,
     lastRunAt: typeof item.lastRunAt === 'string' && item.lastRunAt.length > 0 ? item.lastRunAt : null,
     lastCreatedTaskId: typeof item.lastCreatedTaskId === 'string' && item.lastCreatedTaskId.length > 0 ? item.lastCreatedTaskId : null,
+    lastRunError: typeof item.lastRunError === 'string' && item.lastRunError.length > 0 ? item.lastRunError : null,
     createdBy: typeof item.createdBy === 'string' ? item.createdBy : '',
     createdAt: item.createdAt,
     updatedAt: typeof item.updatedAt === 'string' && item.updatedAt.length > 0 ? item.updatedAt : item.createdAt,

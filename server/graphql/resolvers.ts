@@ -1959,6 +1959,7 @@ export const resolvers = {
     parentProjectId: (project: { parentProjectId?: string | null }) =>
       project.parentProjectId ?? null,
     branch: (project: { branch?: unknown }) => project.branch ?? null,
+    opencodeUsage: (project: { opencodeUsage?: unknown }) => project.opencodeUsage ?? null,
   },
   StageFile: {
     uri: (stage: { name: string }, _args: unknown, context: GraphQLContext) =>
@@ -7032,6 +7033,7 @@ export const resolvers = {
           frequency?: string | null
           cron?: string | null
           timezone?: string | null
+          action?: string | null
           template?: unknown
           enabled?: boolean | null
           nextRunAt?: string | null
@@ -7041,6 +7043,13 @@ export const resolvers = {
     ) => {
       const principal = requirePrincipal(context, 'TASKS_WRITE')
       const { id, expectedVersion, ...patch } = args.input
+      const templateProjectId =
+        typeof patch.template === 'object' && patch.template !== null
+          ? (patch.template as { projectId?: unknown }).projectId
+          : null
+      if (typeof templateProjectId === 'string' && templateProjectId.length > 0) {
+        await requireProjectCapability(context, templateProjectId, 'write_task')
+      }
       let recurrence
       try {
         recurrence = await updateTaskRecurrence(id, patch, { expectedVersion: expectedVersion ?? undefined })
@@ -7092,7 +7101,7 @@ export const resolvers = {
         targetType: 'task_recurrence',
         targetId: args.id,
         workspaceId: context.workspaceId,
-        detail: `taskId=${result.taskId}; nextRunAt=${result.recurrence.nextRunAt ?? '-'}`,
+        detail: `action=${result.recurrence.action}; taskId=${result.taskId ?? '-'}; usage=${result.usage ? `remaining=${result.usage.monthlyRemainingPercent}%` : '-'}; error=${result.error ?? '-'}; nextRunAt=${result.recurrence.nextRunAt ?? '-'}`,
       })
       return result
     },

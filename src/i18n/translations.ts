@@ -1909,6 +1909,12 @@ export const en = {
   '提及我的': 'Mentions',
   '新评论': 'New comment',
   '@提及': '@Mention',
+  'OpenCode Go 月度剩余 {{percent}}%（已用 {{used}}%）':
+    'OpenCode Go monthly remaining {{percent}}% ({{used}}% used)',
+  '状态：{{status}}': 'Status: {{status}}',
+  '重置时间：{{time}}': 'Resets: {{time}}',
+  '最近同步：{{time}}': 'Last synced: {{time}}',
+  '重置 {{time}}': 'Resets {{time}}',
 } as const
 
 /** 文案 key：所有已收录的英文翻译对应的中文原文。 */

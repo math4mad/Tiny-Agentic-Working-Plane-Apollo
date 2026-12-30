@@ -17,6 +17,10 @@ import {
   normalizeProjectKind,
 } from '../src/domain/projectBranch'
 import {
+  normalizeProjectOpenCodeUsage,
+  type ProjectOpenCodeUsage,
+} from '../src/domain/opencodeUsage'
+import {
   enqueue,
   getDataDir,
   getDefaultWorkspaceRuntime,
@@ -88,6 +92,9 @@ function normalizeProject(project: Project): Project {
     kind: kind === 'branch' && (parentProjectId === null || branch === null) ? 'main' : kind,
     parentProjectId: kind === 'branch' ? parentProjectId : null,
     branch: kind === 'branch' ? branch : null,
+    opencodeUsage: normalizeProjectOpenCodeUsage(
+      (project as Partial<Project>).opencodeUsage,
+    ),
   }
 }
 
@@ -269,6 +276,26 @@ export async function updateProjectDetails(
 }
 
 /** 更新项目级 Estimate 估算系统（none 关闭 / points / categories / time）。 */
+/** 写入/清空项目上的 OpenCode Go 用量快照（供 Recurring Task 同步动作调用）。 */
+export async function updateProjectOpenCodeUsage(
+  projectId: string,
+  usage: ProjectOpenCodeUsage | null,
+): Promise<Project> {
+  return enqueue(async () => {
+    const file = await readOrgFile()
+    const current = file.projects.find((project) => project.id === projectId)
+    if (!current) throw new Error('项目不存在或无权访问')
+    const normalized = normalizeProjectOpenCodeUsage(usage)
+    const updated: Project = {
+      ...current,
+      opencodeUsage: normalized,
+    }
+    file.projects = file.projects.map((project) => (project.id === projectId ? updated : project))
+    await writeOrgFile(file)
+    return updated
+  })
+}
+
 export async function updateProjectEstimateSystem(
   projectId: string,
   estimateSystemInput: string,
