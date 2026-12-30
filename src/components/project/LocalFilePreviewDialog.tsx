@@ -38,6 +38,7 @@ export function LocalFilePreviewDialog({
           title={preview.name}
           subtitle={preview.relativePath}
           widthClass="max-w-3xl"
+          fullscreenable
           onClose={onClose}
           footer={
             <>
@@ -71,11 +72,17 @@ export function LocalFilePreviewDialog({
           ) : loading ? (
             <p className="text-[12px] text-muted-foreground">{t('正在读取本地文件内容…')}</p>
           ) : isMarkdownFilename(preview.name) ? (
-            <div className="max-h-[66vh] overflow-auto rounded-lg border border-border/60 bg-background p-4">
+            <div
+              data-modal-scroll="true"
+              className="mx-auto max-h-[66vh] w-full max-w-[var(--md-measure)] overflow-auto rounded-lg border border-border/60 bg-background p-4"
+            >
               <MarkdownView markdown={text ?? ''} />
             </div>
           ) : (
-            <pre className="max-h-[66vh] overflow-auto rounded-lg border border-border/60 bg-muted/30 p-3 font-mono text-[11.5px] leading-5 whitespace-pre-wrap">
+            <pre
+              data-modal-scroll="true"
+              className="mx-auto max-h-[66vh] w-full max-w-[var(--md-measure)] overflow-auto rounded-lg border border-border/60 bg-muted/30 p-3 font-mono text-[11.5px] leading-5 whitespace-pre-wrap"
+            >
               {text ?? ''}
             </pre>
           )}

@@ -53,6 +53,7 @@ export function BodyDialog({ title, uri, load, onClose, extra }: BodyDialogProps
       subtitle={uri}
       subtitleMono
       widthClass="max-w-3xl"
+      fullscreenable
       onClose={onClose}
       footer={
         <>
@@ -77,7 +78,7 @@ export function BodyDialog({ title, uri, load, onClose, extra }: BodyDialogProps
         </>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div className="mx-auto flex w-full max-w-[var(--md-measure)] flex-col gap-3">
         {error !== null ? (
           <p className="text-[12px] text-destructive">{error}</p>
         ) : body === null ? (
@@ -109,7 +110,7 @@ export function BodyDialog({ title, uri, load, onClose, extra }: BodyDialogProps
               </button>
             </div>
 
-            <div className="max-h-[62vh] overflow-y-auto pr-1">
+            <div data-modal-scroll="true" className="max-h-[62vh] overflow-y-auto pr-1">
               {mode === 'render' ? (
                 <MarkdownView markdown={body} />
               ) : (

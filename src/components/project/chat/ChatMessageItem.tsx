@@ -168,7 +168,7 @@ export function ChatMessageItem({
 
         {hasText && (
           <div className="rounded-2xl rounded-tl-md border border-border/70 bg-card/80 px-3 py-2 shadow-xs">
-            <MarkdownView markdown={message.text} className="text-[12.5px] leading-5" />
+            <MarkdownView markdown={message.text} />
             {streaming && (
               <span
                 aria-hidden="true"

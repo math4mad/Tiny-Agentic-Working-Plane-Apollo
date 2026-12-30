@@ -297,6 +297,112 @@
   --sidebar-border: oklch(1 0 0 / 0.24);
 }
 
+/*
+ * Markdown 样式预设令牌：由 `<html data-markdown-style="...">` 切换。
+ * 三个预设只调整字号、行距、间距与代码 / 表格 / 引用区块，不改语义配色，
+ * 因此自动适配亮暗主题、四套调色板与高对比模式。
+ */
+:root,
+:root[data-markdown-style='compact'] {
+  --md-body-size: 12.5px;
+  --md-body-leading: 1.25rem;
+  --md-block-gap: 0.5rem;
+  --md-h1-size: 18px;
+  --md-h1-leading: 1.75rem;
+  --md-h2-size: 15px;
+  --md-h2-leading: 1.5rem;
+  --md-h3-size: 13.5px;
+  --md-h3-leading: 1.25rem;
+  --md-h4-size: 12.5px;
+  --md-h4-leading: 1.25rem;
+  --md-heading-top-gap: 0rem;
+  --md-inline-code-size: 11px;
+  --md-inline-code-px: 0.25rem;
+  --md-inline-code-py: 0.125rem;
+  --md-code-size: 11px;
+  --md-code-leading: 1.125rem;
+  --md-code-px: 0.625rem;
+  --md-code-py: 0.5rem;
+  --md-code-radius: 0.375rem;
+  --md-code-bg: color-mix(in oklch, var(--muted) 60%, transparent);
+  --md-code-border: transparent;
+  --md-table-size: 11.5px;
+  --md-table-cell-px: 0.5rem;
+  --md-table-cell-py: 0.25rem;
+  --md-quote-border: 2px;
+  --md-quote-padding: 0.625rem;
+  --md-list-padding: 1rem;
+  --md-list-gap: 0.125rem;
+  --md-measure: 56rem;
+}
+
+:root[data-markdown-style='comfortable'] {
+  --md-body-size: 13.5px;
+  --md-body-leading: 1.375rem;
+  --md-block-gap: 0.625rem;
+  --md-h1-size: 20px;
+  --md-h1-leading: 1.75rem;
+  --md-h2-size: 16.5px;
+  --md-h2-leading: 1.5rem;
+  --md-h3-size: 14.5px;
+  --md-h3-leading: 1.4rem;
+  --md-h4-size: 13.5px;
+  --md-h4-leading: 1.3rem;
+  --md-heading-top-gap: 0.3rem;
+  --md-inline-code-size: 12px;
+  --md-inline-code-px: 0.3rem;
+  --md-inline-code-py: 0.125rem;
+  --md-code-size: 12px;
+  --md-code-leading: 1.375rem;
+  --md-code-px: 0.8rem;
+  --md-code-py: 0.65rem;
+  --md-code-radius: 0.5rem;
+  --md-code-bg: color-mix(in oklch, var(--muted) 75%, transparent);
+  --md-code-border: var(--border);
+  --md-table-size: 12.5px;
+  --md-table-cell-px: 0.6rem;
+  --md-table-cell-py: 0.35rem;
+  --md-quote-border: 2px;
+  --md-quote-padding: 0.75rem;
+  --md-list-padding: 1.125rem;
+  --md-list-gap: 0.2rem;
+  --md-measure: 50rem;
+}
+
+/* T3 阅读：参照 T3 Code 0.1.18 Markdown 排版（.chat-markdown）的层级、留白与代码 / 表格风格。 */
+:root[data-markdown-style='t3'] {
+  --md-body-size: 13px;
+  --md-body-leading: 1.6;
+  --md-block-gap: 0.65rem;
+  --md-h1-size: 1.25rem;
+  --md-h1-leading: 1.3;
+  --md-h2-size: 1.125rem;
+  --md-h2-leading: 1.3;
+  --md-h3-size: 1rem;
+  --md-h3-leading: 1.3;
+  --md-h4-size: 0.875rem;
+  --md-h4-leading: 1.3;
+  --md-heading-top-gap: 0.6rem;
+  --md-inline-code-size: 0.85em;
+  --md-inline-code-px: 0.35em;
+  --md-inline-code-py: 0.1em;
+  --md-code-size: 12px;
+  --md-code-leading: 1.55;
+  --md-code-px: 0.9rem;
+  --md-code-py: 0.8rem;
+  --md-code-radius: 0.5rem;
+  --md-code-bg: color-mix(in oklch, var(--muted) 80%, transparent);
+  --md-code-border: var(--border);
+  --md-table-size: 12px;
+  --md-table-cell-px: 0.75rem;
+  --md-table-cell-py: 0.45rem;
+  --md-quote-border: 2px;
+  --md-quote-padding: 0.8rem;
+  --md-list-padding: 1.25rem;
+  --md-list-gap: 0.25rem;
+  --md-measure: 56rem;
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -433,4 +539,10 @@
   .board-scroll::-webkit-scrollbar-thumb:hover {
     background: color-mix(in oklch, var(--foreground) 38%, transparent);
   }
+}
+
+/* Markdown 弹窗进入全屏后，内层滚动区解除高度限制，由 Modal 内容区统一滚动。 */
+[data-fullscreen='true'] [data-modal-scroll='true'] {
+  max-height: none;
+  overflow: visible;
 }

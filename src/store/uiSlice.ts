@@ -1,5 +1,11 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { Lang } from '@/i18n/translations'
+import {
+  normalizeMarkdownStyle,
+  type MarkdownStylePreset,
+} from '@/domain/markdownStyle'
+
+export type { MarkdownStylePreset } from '@/domain/markdownStyle'
 
 /**
  * 界面内部状态（Redux）。
@@ -26,6 +32,7 @@ export type ContrastPreference = 'standard' | 'high'
 /** 设置面板的分区 id；新增配置分区时在这里扩展。 */
 export type SettingsSectionId =
   | 'appearance'
+  | 'markdown'
   | 'language'
   | 'workspace'
   | 'experts'
@@ -42,6 +49,8 @@ export interface UiState {
   palette: PalettePreference
   textScale: TextScale
   contrast: ContrastPreference
+  /** Markdown 渲染样式预设（设备本地）。 */
+  markdownStyle: MarkdownStylePreset
   /** 界面语言：跟随系统或强制中文 / 英文。 */
   language: LanguageMode
   /** 设置面板是否打开；不持久化，刷新后默认关闭。 */
@@ -56,6 +65,7 @@ const THEME_STORAGE_KEY = 'working-plane.theme'
 const PALETTE_STORAGE_KEY = 'working-plane.palette'
 const TEXT_SCALE_STORAGE_KEY = 'working-plane.text-scale'
 const CONTRAST_STORAGE_KEY = 'working-plane.contrast'
+const MARKDOWN_STYLE_STORAGE_KEY = 'working-plane.markdown-style'
 const LANGUAGE_STORAGE_KEY = 'working-plane.language'
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'working-plane.sidebar-collapsed'
 
@@ -100,6 +110,15 @@ export function loadContrastPreference(): ContrastPreference {
     return localStorage.getItem(CONTRAST_STORAGE_KEY) === 'high' ? 'high' : 'standard'
   } catch {
     return 'standard'
+  }
+}
+
+/** 从 localStorage 读取 Markdown 样式预设，非法值回退紧凑。 */
+export function loadMarkdownStylePreference(): MarkdownStylePreset {
+  try {
+    return normalizeMarkdownStyle(localStorage.getItem(MARKDOWN_STYLE_STORAGE_KEY))
+  } catch {
+    return normalizeMarkdownStyle(null)
   }
 }
 
@@ -149,6 +168,15 @@ export function persistContrastPreference(contrast: ContrastPreference): void {
   }
 }
 
+/** 持久化 Markdown 样式预设。 */
+export function persistMarkdownStylePreference(style: MarkdownStylePreset): void {
+  try {
+    localStorage.setItem(MARKDOWN_STYLE_STORAGE_KEY, style)
+  } catch {
+    // 忽略存储异常。
+  }
+}
+
 /** 读取侧栏折叠偏好；默认展开。 */
 export function loadSidebarCollapsed(): boolean {
   try {
@@ -181,6 +209,7 @@ const initialState: UiState = {
   palette: loadPalettePreference(),
   textScale: loadTextScale(),
   contrast: loadContrastPreference(),
+  markdownStyle: loadMarkdownStylePreference(),
   language: loadLanguagePreference(),
   settingsOpen: false,
   settingsSection: 'appearance',
@@ -206,6 +235,10 @@ export const uiSlice = createSlice({
     /** 切换对比度档位。 */
     contrastChanged(state, action: PayloadAction<ContrastPreference>) {
       state.contrast = action.payload
+    },
+    /** 切换 Markdown 样式预设。 */
+    markdownStyleChanged(state, action: PayloadAction<MarkdownStylePreset>) {
+      state.markdownStyle = action.payload
     },
     /** 切换界面语言偏好。 */
     languageChanged(state, action: PayloadAction<LanguageMode>) {

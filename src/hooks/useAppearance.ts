@@ -1,5 +1,5 @@
 /**
- * 外观偏好副作用：把 Redux 中的主题、配色、字号与对比度同步到 `<html>` 与 localStorage。
+ * 外观偏好副作用：把 Redux 中的主题、配色、字号、对比度与 Markdown 样式同步到 `<html>` 与 localStorage。
  *
  * 选择「跟随系统」时监听系统主题变化，切换立即生效。
  */
@@ -9,6 +9,7 @@ import { useAppSelector } from '@/store/hooks'
 import {
   persistContrastPreference,
   persistLanguagePreference,
+  persistMarkdownStylePreference,
   persistPalettePreference,
   persistSidebarCollapsed,
   persistTextScale,
@@ -21,6 +22,7 @@ export function useAppearance(): void {
   const palette = useAppSelector((state) => state.ui.palette)
   const textScale = useAppSelector((state) => state.ui.textScale)
   const contrast = useAppSelector((state) => state.ui.contrast)
+  const markdownStyle = useAppSelector((state) => state.ui.markdownStyle)
   const language = useAppSelector((state) => state.ui.language)
   const sidebarCollapsed = useAppSelector((state) => state.ui.sidebarCollapsed)
 
@@ -53,6 +55,11 @@ export function useAppearance(): void {
     document.documentElement.dataset.contrast = contrast
     persistContrastPreference(contrast)
   }, [contrast])
+
+  useEffect(() => {
+    document.documentElement.dataset.markdownStyle = markdownStyle
+    persistMarkdownStylePreference(markdownStyle)
+  }, [markdownStyle])
 
   useEffect(() => {
     document.documentElement.lang = resolveLanguage(language)

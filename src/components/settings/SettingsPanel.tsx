@@ -21,6 +21,7 @@ import { AppearanceSettings } from './AppearanceSettings'
 import { ExpertsSettings } from './ExpertsSettings'
 import { InstanceAdminSection } from './InstanceAdminSection'
 import { LanguageSettings } from './LanguageSettings'
+import { MarkdownSettings } from './MarkdownSettings'
 import { MemorySettings } from './MemorySettings'
 import { SettingsNav } from './SettingsNav'
 import { UsageSettings } from './UsageSettings'
@@ -36,6 +37,8 @@ function SectionContent({ id }: { id: SettingsSectionId }) {
   switch (id) {
     case 'appearance':
       return <AppearanceSettings />
+    case 'markdown':
+      return <MarkdownSettings />
     case 'language':
       return null
     case 'workspace':

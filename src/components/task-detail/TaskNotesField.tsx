@@ -100,7 +100,7 @@ export function TaskNotesField({ value, onChange, onBlur }: TaskNotesFieldProps)
         />
       ) : (
         <div className="min-h-24 rounded-lg border border-border/60 bg-background/45 px-3 py-2">
-          <MarkdownView markdown={value} className="text-[12.5px] leading-5" />
+          <MarkdownView markdown={value} />
         </div>
       )}
     </div>

@@ -173,7 +173,7 @@ function renderInline(text: string, keyPrefix: string, mentions: readonly string
     }
     if (part.startsWith('`') && part.endsWith('`')) {
       return (
-        <code key={key} className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
+        <code key={key} className="rounded bg-muted px-[var(--md-inline-code-px)] py-[var(--md-inline-code-py)] font-mono text-[length:var(--md-inline-code-size)]">
           {part.slice(1, -1)}
         </code>
       )
@@ -234,21 +234,44 @@ export function MarkdownView({
   }
 
   return (
-    <div className={cn('flex flex-col gap-2 text-[12.5px] leading-5 text-foreground/90', className)}>
+    <div
+      className={cn(
+        'flex flex-col gap-[var(--md-block-gap)] text-[length:var(--md-body-size)] leading-[var(--md-body-leading)] text-foreground/90',
+        className,
+      )}
+    >
       {blocks.map((block, index) => {
         const key = `block-${index}`
         switch (block.type) {
           case 'heading': {
+            const tag =
+              block.level <= 1
+                ? 'h1'
+                : block.level === 2
+                  ? 'h2'
+                  : block.level === 3
+                    ? 'h3'
+                    : block.level === 4
+                      ? 'h4'
+                      : block.level === 5
+                        ? 'h5'
+                        : 'h6'
             const size =
               block.level <= 1
-                ? 'text-[18px] leading-7'
+                ? 'text-[length:var(--md-h1-size)] leading-[var(--md-h1-leading)]'
                 : block.level === 2
-                  ? 'text-[15px] leading-6'
-                  : 'text-[13.5px]'
+                  ? 'text-[length:var(--md-h2-size)] leading-[var(--md-h2-leading)]'
+                  : block.level === 3
+                    ? 'text-[length:var(--md-h3-size)] leading-[var(--md-h3-leading)]'
+                    : 'text-[length:var(--md-h4-size)] leading-[var(--md-h4-leading)]'
+            const Heading = tag
             return (
-              <p key={key} className={cn('font-semibold', size)}>
+              <Heading
+                key={key}
+                className={cn('mt-[var(--md-heading-top-gap)] font-semibold first:mt-0', size)}
+              >
                 {renderInline(block.text, key, highlightMentions)}
-              </p>
+              </Heading>
             )
           }
           case 'paragraph':
@@ -261,7 +284,7 @@ export function MarkdownView({
             return (
               <blockquote
                 key={key}
-                className="border-l-2 border-border pl-2.5 text-muted-foreground"
+                className="flex flex-col gap-1 border-l-2 border-border pl-[var(--md-quote-padding)] text-muted-foreground [border-left-width:var(--md-quote-border)]"
               >
                 {block.lines.map((line, lineIndex) => (
                   <p key={`${key}-${lineIndex}`}>{renderInline(line, `${key}-${lineIndex}`, highlightMentions)}</p>
@@ -273,7 +296,10 @@ export function MarkdownView({
             return (
               <ListTag
                 key={key}
-                className={cn('flex flex-col gap-0.5 pl-4', block.ordered ? 'list-decimal' : 'list-disc')}
+                className={cn(
+                  'flex flex-col gap-[var(--md-list-gap)] pl-[var(--md-list-padding)]',
+                  block.ordered ? 'list-decimal' : 'list-disc',
+                )}
               >
                 {block.items.map((item, itemIndex) => (
                   <li key={`${key}-${itemIndex}`}>{renderInline(item, `${key}-${itemIndex}`, highlightMentions)}</li>
@@ -284,13 +310,13 @@ export function MarkdownView({
           case 'table':
             return (
               <div key={key} className="overflow-x-auto">
-                <table className="w-full border-collapse text-[11.5px]">
+                <table className="w-full border-collapse text-[length:var(--md-table-size)]">
                   <thead>
                     <tr>
                       {block.header.map((cell, cellIndex) => (
                         <th
                           key={`${key}-h-${cellIndex}`}
-                          className="border-b border-border/80 px-2 py-1 text-left font-medium text-muted-foreground"
+                          className="border-b border-border/80 px-[var(--md-table-cell-px)] py-[var(--md-table-cell-py)] text-left font-medium text-muted-foreground"
                         >
                           {renderInline(cell, `${key}-h-${cellIndex}`, highlightMentions)}
                         </th>
@@ -303,7 +329,7 @@ export function MarkdownView({
                         {row.map((cell, cellIndex) => (
                           <td
                             key={`${key}-r-${rowIndex}-${cellIndex}`}
-                            className="px-2 py-1 align-top"
+                            className="px-[var(--md-table-cell-px)] py-[var(--md-table-cell-py)] align-top"
                           >
                             {renderInline(cell, `${key}-r-${rowIndex}-${cellIndex}`, highlightMentions)}
                           </td>
@@ -318,7 +344,12 @@ export function MarkdownView({
             return (
               <pre
                 key={key}
-                className="overflow-x-auto rounded-md bg-muted/60 px-2.5 py-2 font-mono text-[11px] leading-4.5"
+                className="overflow-x-auto border px-[var(--md-code-px)] py-[var(--md-code-py)] font-mono text-[length:var(--md-code-size)] leading-[var(--md-code-leading)]"
+                style={{
+                  backgroundColor: 'var(--md-code-bg)',
+                  borderColor: 'var(--md-code-border)',
+                  borderRadius: 'var(--md-code-radius)',
+                }}
               >
                 {block.text}
               </pre>

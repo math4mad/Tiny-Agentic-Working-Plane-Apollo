@@ -542,7 +542,7 @@ export function TaskCommentsPanel({ task }: TaskCommentsPanelProps) {
           <MarkdownView
             markdown={comment.body}
             highlightMentions={highlightTerms(comment)}
-            className="mt-1 text-[12px]"
+            className="mt-1"
           />
         )}
         {replyTo === comment.id && (

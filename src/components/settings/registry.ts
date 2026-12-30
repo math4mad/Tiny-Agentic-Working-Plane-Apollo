@@ -1,7 +1,7 @@
 /**
  * 设置面板的分区注册表：导航与搜索都从这里读取，新增分区只需追加一项。
  */
-import { BarChart3, BookOpen, Bot, Cable, Languages, MonitorCog, Plug, ScrollText, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { BarChart3, BookOpen, Bot, Cable, FileText, Languages, MonitorCog, Plug, ScrollText, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
 import type { TranslateTextFn } from '@/i18n'
 import type { SettingsSectionId } from '@/store/uiSlice'
 
@@ -44,6 +44,28 @@ export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionDef> = [
     hint: '主题、配色、字号与对比度',
     icon: MonitorCog,
     keywords: ['主题', '配色', '调色板', '字号', '对比度', '深色', '浅色', 'theme', 'palette', 'appearance'],
+  },
+  {
+    id: 'markdown',
+    label: 'Markdown 样式',
+    group: 'preferences',
+    hint: 'Markdown 文件的字体、间距与版式预设',
+    icon: FileText,
+    keywords: [
+      'Markdown',
+      'markdown',
+      'md',
+      '样式',
+      '预设',
+      '排版',
+      '字体',
+      '阅读',
+      'T3',
+      'T3 Code',
+      'preview',
+      'style',
+      'preset',
+    ],
   },
   {
     id: 'language',

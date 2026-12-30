@@ -73,6 +73,22 @@ export const en = {
   '特大字号': 'Extra large',
   '对比度': 'Contrast',
   '高对比会强化文字、边框、悬停与焦点环，不改变强调色身份。': 'High contrast strengthens text, borders, hover and focus rings without changing the accent.',
+  'Markdown 样式': 'Markdown style',
+  'Markdown 文件的字体、间距与版式预设': 'Typography, spacing and layout presets for Markdown files',
+  'Markdown 样式预设': 'Markdown style preset',
+  '应用于所有 Markdown 渲染（任务备注、评论、Memo、Stage/Research 弹窗与本地 md 文件预览），立即生效并保存在此设备。':
+    'Applies to every Markdown surface (task notes, comments, Memo, Stage/Research dialogs and local md previews). Takes effect immediately and is saved on this device.',
+  '紧凑（默认）': 'Compact (default)',
+  '沿用小字号高密度排版，适合任务备注、评论与聊天。':
+    'Keeps the original small, dense typography for task notes, comments and chat.',
+  '舒适阅读': 'Comfortable reading',
+  '更大的正文字号与行距，适合长备忘录与项目文档。':
+    'Larger body text and line height for long memos and project documents.',
+  'T3 阅读': 'T3 reading',
+  '参考 T3 Code 的 Markdown 排版：清晰标题层级、留白代码块、表格与引用。':
+    'T3 Code-inspired Markdown typography: clear heading hierarchy, roomy code blocks, tables and quotes.',
+  '全屏查看': 'View fullscreen',
+  '退出全屏': 'Exit fullscreen',
 
   // —— 侧栏 / 通用组件 ——
   'Human · Agent 协作工作台': 'Human · Agent workspace',

@@ -1,9 +1,9 @@
 /**
  * 轻量弹层：标题栏 + 内容 + 页脚，供协作记录编辑使用。
  */
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
+import { Maximize2, Minimize2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -19,9 +19,11 @@ export interface ModalProps {
   subtitleMono?: boolean
   /** 面板宽度类，默认 `max-w-md`。 */
   widthClass?: string
+  /** 是否在标题栏显示全屏切换按钮（Markdown 阅读类弹窗使用）。 */
+  fullscreenable?: boolean
 }
 
-/** 居中弹层；点击遮罩或按 Esc 关闭。 */
+/** 居中弹层；点击遮罩或按 Esc 关闭；开启 fullscreenable 后可扩展至全屏。 */
 export function Modal({
   title,
   subtitle,
@@ -30,20 +32,31 @@ export function Modal({
   children,
   footer,
   widthClass,
+  fullscreenable = false,
 }: ModalProps) {
   const { t } = useT()
+  const [fullscreen, setFullscreen] = useState(false)
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      // 全屏时 Esc 先退出全屏，再按一次才关闭弹窗。
+      if (fullscreenable && fullscreen) {
+        setFullscreen(false)
+        return
+      }
+      onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [fullscreen, fullscreenable, onClose])
 
-  // 挂到 body：任务详情在 Radix ScrollArea 内，避免 fixed 被滚动容器裁剪或截断可访问树。
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/35 p-6 pt-[8vh]"
+      className={cn(
+        'fixed inset-0 z-50 flex justify-center bg-black/35',
+        fullscreen ? 'overflow-hidden p-0' : 'items-start overflow-y-auto p-6 pt-[8vh]',
+      )}
       role="presentation"
       onClick={onClose}
     >
@@ -51,13 +64,21 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        data-fullscreen={fullscreen ? 'true' : undefined}
         className={cn(
-          'w-full rounded-xl border border-border bg-card shadow-xl',
-          widthClass ?? 'max-w-md',
+          'group flex w-full flex-col rounded-xl border border-border bg-card shadow-xl',
+          fullscreen
+            ? 'fixed inset-0 z-10 h-screen w-screen max-w-none rounded-none border-0 shadow-none'
+            : (widthClass ?? 'max-w-md'),
         )}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-border/70 px-4 py-3">
+        <div
+          className={cn(
+            'flex items-start justify-between gap-3 border-b border-border/70 px-4 py-3',
+            fullscreen && 'px-6 py-4',
+          )}
+        >
           <div className="min-w-0">
             <h2 className="text-[14px] font-semibold">{title}</h2>
             {subtitle !== undefined && (
@@ -72,15 +93,41 @@ export function Modal({
               </p>
             )}
           </div>
-          <Button variant="ghost" size="icon-sm" aria-label={t('关闭')} onClick={onClose}>
-            <X className="size-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            {fullscreenable && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={fullscreen ? t('退出全屏') : t('全屏查看')}
+                aria-pressed={fullscreen}
+                title={fullscreen ? t('退出全屏') : t('全屏查看')}
+                onClick={() => setFullscreen((value) => !value)}
+              >
+                {fullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+              </Button>
+            )}
+            <Button variant="ghost" size="icon-sm" aria-label={t('关闭')} onClick={onClose}>
+              <X className="size-4" />
+            </Button>
+          </div>
         </div>
 
-        <div className="px-4 py-3">{children}</div>
+        <div
+          className={cn(
+            'px-4 py-3',
+            fullscreen && 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-4',
+          )}
+        >
+          {children}
+        </div>
 
         {footer !== undefined && (
-          <div className="flex items-center justify-end gap-2 border-t border-border/70 px-4 py-2.5">
+          <div
+            className={cn(
+              'flex items-center justify-end gap-2 border-t border-border/70 px-4 py-2.5',
+              fullscreen && 'px-6',
+            )}
+          >
             {footer}
           </div>
         )}
