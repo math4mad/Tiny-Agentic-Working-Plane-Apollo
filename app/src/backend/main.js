@@ -7,13 +7,260 @@
 // tinyjs.json denies every call — the Working Plane page keeps working through
 // ordinary GraphQL HTTP / WebSocket, cookies and uploads.
 //
-// Default server URL shown by the launcher on first run. Edit this value (or
-// type another address in the launcher) to point the app at a different
-// Working Plane deployment.
+// The backend also manages the bundled local CLI daemon sidecar
+// (`executables/working-plane-daemon`): it reads the daemon token from the
+// system keychain (or `~/.workingplane-daemon/config.json` written by
+// `pnpm daemon:dev -- login`), starts the daemon with the app, and stops it
+// on quit. The remote page never needs access to backend APIs.
 
 const DEFAULT_SERVER_URL = 'https://m1pro-32-512.tailb66df7.ts.net:8443/'
 const SERVER_URL_KEY = 'workingPlaneServerUrl'
+const DAEMON_ENABLED_KEY = 'workingPlaneDaemonEnabled'
+const DAEMON_TOKEN_SECRET_KEY = 'workingPlaneDaemonToken'
+const DAEMON_EXE_NAME = 'working-plane-daemon'
+const DAEMON_CONFIG_REL = '/.workingplane-daemon/config.json'
 const PROBE_TIMEOUT_MS = 6000
+const DAEMON_LOG_LIMIT = 80
+
+const decoder = new TextDecoder()
+let currentApp = null
+let daemonProc = null
+let daemonWait = null
+let daemonStopRequested = false
+let daemonLogs = []
+
+function daemonLog(line) {
+  const text = String(line ?? '').trim()
+  if (!text) return
+  const stamped = new Date().toISOString().slice(11, 19) + ' ' + text
+  daemonLogs = [...daemonLogs.slice(-(DAEMON_LOG_LIMIT - 1)), stamped]
+  console.log('[daemon]', text)
+}
+
+async function readTextFile(path) {
+  const bytes = await tjs.readFile(path)
+  return decoder.decode(bytes)
+}
+
+async function fileExists(path) {
+  try {
+    await tjs.stat(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function readDaemonConfigFile() {
+  const path = tjs.homeDir + DAEMON_CONFIG_REL
+  try {
+    const parsed = JSON.parse(await readTextFile(path))
+    if (parsed && typeof parsed === 'object') return parsed
+  } catch {
+    /* no config file or invalid JSON */
+  }
+  return null
+}
+
+async function storedDaemonToken(app) {
+  try {
+    const value = await app.secrets.get(DAEMON_TOKEN_SECRET_KEY)
+    if (typeof value === 'string' && value.trim().length > 0) return value.trim()
+  } catch {
+    /* keychain unavailable/denied: fall through */
+  }
+  return null
+}
+
+async function isDaemonEnabled(app) {
+  try {
+    const value = await app.store.get(DAEMON_ENABLED_KEY)
+    return value !== false
+  } catch {
+    return true
+  }
+}
+
+function isDaemonTokenValid(token) {
+  return typeof token === 'string' && /^wp_daemon_[A-Za-z0-9_-]{16,}$/.test(token.trim())
+}
+
+/** 解析 daemon 可执行文件、服务端地址与 Token（不返回 Token 给页面）。 */
+async function resolveDaemonTarget(app) {
+  let exePath = null
+  try {
+    const paths = await app.paths()
+    const dir = paths && paths.executables ? String(paths.executables) : null
+    const name = tjs.env.OS === 'Windows_NT' ? DAEMON_EXE_NAME + '.exe' : DAEMON_EXE_NAME
+    if (dir) {
+      const candidate = dir.replace(/\/+$/, '') + '/' + name
+      if (await fileExists(candidate)) exePath = candidate
+    }
+  } catch {
+    exePath = null
+  }
+
+  let serverUrl = DEFAULT_SERVER_URL
+  try {
+    const saved = await app.store.get(SERVER_URL_KEY)
+    if (typeof saved === 'string' && saved.trim().length > 0) serverUrl = saved.trim()
+  } catch {
+    /* keep default */
+  }
+  const configFile = await readDaemonConfigFile()
+  if (configFile && typeof configFile.serverUrl === 'string' && configFile.serverUrl.trim().length > 0) {
+    // Prefer the address the desktop app actually connected to; fall back only when unset.
+    const saved = await app.store.get(SERVER_URL_KEY).catch(() => null)
+    if (typeof saved !== 'string' || saved.trim().length === 0) {
+      serverUrl = configFile.serverUrl.trim()
+    }
+  }
+  const secretToken = await storedDaemonToken(app)
+  const configToken =
+    configFile && typeof configFile.token === 'string' ? configFile.token.trim() : ''
+  const token = secretToken || configToken
+  const tokenSource = secretToken ? 'keychain' : configToken ? 'config' : null
+  const enabled = await isDaemonEnabled(app)
+  return {
+    exePath,
+    serverUrl,
+    token,
+    tokenSource,
+    enabled,
+    configured: isDaemonTokenValid(token),
+  }
+}
+
+async function describeDaemon(app) {
+  const target = await resolveDaemonTarget(app)
+  return {
+    enabled: target.enabled,
+    configured: target.configured,
+    tokenSource: target.tokenSource,
+    running: daemonProc !== null,
+    exeAvailable: target.exePath !== null,
+    serverUrl: target.serverUrl,
+    logs: daemonLogs.slice(-10),
+  }
+}
+
+function pumpStream(stream, prefix) {
+  if (!stream) return
+  void (async () => {
+    try {
+      const reader = stream.getReader()
+      let pending = ''
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        if (value) pending += decoder.decode(value, { stream: true })
+        const lines = pending.split('\n')
+        pending = lines.pop() ?? ''
+        for (const line of lines) {
+          const text = line.trim()
+          if (text) daemonLog(prefix + text)
+        }
+      }
+      const tail = pending.trim()
+      if (tail) daemonLog(prefix + tail)
+    } catch {
+      /* stream closed */
+    }
+  })()
+}
+
+async function spawnDaemon(app) {
+  if (daemonProc !== null) return true
+  const target = await resolveDaemonTarget(app)
+  if (!target.enabled) {
+    daemonLog('自动启动已关闭')
+    return false
+  }
+  if (!target.exePath) {
+    daemonLog('未找到 executables/working-plane-daemon，跳过自动启动（请先执行 pnpm run build:daemon）')
+    return false
+  }
+  if (!target.configured) {
+    daemonLog('尚未配置 daemon Token（可在启动页填写，或终端执行 daemon login）')
+    return false
+  }
+  const env = {
+    ...tjs.env,
+    WORKING_PLANE_DAEMON_TOKEN: target.token,
+    WORKING_PLANE_SERVER_URL: target.serverUrl,
+  }
+  try {
+    const proc = tjs.spawn([target.exePath, 'start', '--server', target.serverUrl], {
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env,
+    })
+    daemonProc = proc
+    daemonStopRequested = false
+    daemonLog('已启动本地 daemon：' + target.serverUrl + '（token 来源：' + target.tokenSource + '）')
+    pumpStream(proc.stdout, '')
+    pumpStream(proc.stderr, '[stderr] ')
+    daemonWait = Promise.resolve(proc.wait())
+      .then((status) => {
+        if (daemonProc === proc) {
+          daemonProc = null
+          daemonWait = null
+        }
+        if (!daemonStopRequested) {
+          daemonLog('daemon 退出：' + JSON.stringify(status ?? null))
+        } else {
+          daemonLog('daemon 已停止')
+        }
+      })
+      .catch((cause) => {
+        if (daemonProc === proc) {
+          daemonProc = null
+          daemonWait = null
+        }
+        daemonLog('daemon 等待失败：' + (cause instanceof Error ? cause.message : String(cause)))
+      })
+    return true
+  } catch (cause) {
+    daemonLog('启动 daemon 失败：' + (cause instanceof Error ? cause.message : String(cause)))
+    daemonProc = null
+    daemonWait = null
+    return false
+  }
+}
+
+async function stopDaemon(timeoutMs = 1800) {
+  const proc = daemonProc
+  if (!proc) return
+  daemonStopRequested = true
+  try {
+    proc.kill()
+  } catch {
+    /* already exited */
+  }
+  const wait = daemonWait
+  await Promise.race([
+    wait ?? Promise.resolve(),
+    new Promise((resolve) => {
+      setTimeout(resolve, timeoutMs)
+    }),
+  ])
+  if (daemonProc === proc) {
+    // 超时后强制杀掉并清理引用（应用退出时进程会被系统回收）。
+    try {
+      proc.kill()
+    } catch {
+      /* ignore */
+    }
+    daemonProc = null
+    daemonWait = null
+  }
+}
+
+async function startDaemonIfConfigured(app) {
+  if (daemonProc !== null) return
+  await spawnDaemon(app)
+}
 
 /** Parse a server address; only http(s) URLs with a hostname are accepted. */
 function parseServerUrl(raw) {
@@ -56,8 +303,12 @@ async function allowedOrigins(app) {
 }
 
 export const api = {
-  /** Launcher bootstrap: default address shown in the input on first run. */
-  bootstrap: async () => ({ defaultUrl: DEFAULT_SERVER_URL }),
+  /** Launcher bootstrap: default address + local daemon configuration summary. */
+  bootstrap: async () => {
+    const app = currentApp
+    if (!app) return { defaultUrl: DEFAULT_SERVER_URL, daemon: null }
+    return { defaultUrl: DEFAULT_SERVER_URL, daemon: await describeDaemon(app) }
+  },
 
   /** Probe the server root before navigating; 2xx/3xx counts as reachable. */
   probe: async ({ url, timeoutMs = PROBE_TIMEOUT_MS } = {}) => {
@@ -85,11 +336,65 @@ export const api = {
       clearTimeout(timer)
     }
   },
+
+  /** Current local daemon summary (no token exposed). */
+  daemonStatus: async () => {
+    const app = currentApp
+    if (!app) return { enabled: true, configured: false, running: false, logs: [] }
+    return await describeDaemon(app)
+  },
+
+  /**
+   * Save launcher daemon settings and restart the sidecar if needed.
+   * Token is optional (empty reuses existing keychain/config token).
+   */
+  configureDaemon: async ({ token, serverUrl, enabled } = {}) => {
+    const app = currentApp
+    if (!app) throw new Error('桌面应用尚未初始化')
+    const cleanToken = typeof token === 'string' ? token.trim() : ''
+    if (cleanToken.length > 0) {
+      if (!isDaemonTokenValid(cleanToken)) {
+        throw new Error('Daemon Token 格式不正确（应以 wp_daemon_ 开头）')
+      }
+      try {
+        await app.secrets.set(DAEMON_TOKEN_SECRET_KEY, cleanToken)
+      } catch (cause) {
+        throw new Error(
+          '保存 Daemon Token 到系统钥匙串失败：' +
+            (cause instanceof Error ? cause.message : String(cause)),
+        )
+      }
+    }
+    if (typeof serverUrl === 'string' && serverUrl.trim().length > 0) {
+      const normalized = parseServerUrl(serverUrl)
+      await app.store.set(SERVER_URL_KEY, normalized)
+    }
+    if (typeof enabled === 'boolean') {
+      await app.store.set(DAEMON_ENABLED_KEY, enabled)
+    }
+    await stopDaemon()
+    const target = await resolveDaemonTarget(app)
+    if (target.enabled) {
+      await spawnDaemon(app)
+    } else {
+      daemonLog('已关闭随 App 自动启动本地 daemon')
+    }
+    return await describeDaemon(app)
+  },
 }
 
 export function init(app) {
+  currentApp = app
   // Match the previous desktop shell window: 1440x900, min 1024x720.
   app.win.setMinSize(1024, 720)
+  void startDaemonIfConfigured(app).catch((cause) => {
+    console.log('[daemon] init 启动失败:', cause instanceof Error ? cause.message : String(cause))
+  })
+}
+
+export async function onQuit(app) {
+  currentApp = app ?? currentApp
+  await stopDaemon(1800)
 }
 
 // Keep Working Plane pages in-window; hand everything else to the system

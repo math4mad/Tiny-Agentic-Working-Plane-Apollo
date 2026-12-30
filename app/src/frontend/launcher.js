@@ -21,10 +21,14 @@
 
   var form = document.getElementById('wp-form')
   var input = document.getElementById('server-url')
+  var daemonTokenInput = document.getElementById('daemon-token')
+  var daemonEnabledInput = document.getElementById('daemon-enabled')
+  var daemonStatusEl = document.getElementById('daemon-status')
   var connectBtn = document.getElementById('connect-btn')
   var resetBtn = document.getElementById('reset-btn')
   var skipBtn = document.getElementById('skip-btn')
   var statusEl = document.getElementById('status')
+  var initialDaemonEnabled = true
 
   /** 更新状态文案与样式（info / error / ok）。 */
   function setStatus(message, kind) {
@@ -103,10 +107,40 @@
 
   function setBusy(busy) {
     input.disabled = busy
+    if (daemonTokenInput) daemonTokenInput.disabled = busy
+    if (daemonEnabledInput) daemonEnabledInput.disabled = busy
     connectBtn.disabled = busy
     resetBtn.disabled = busy
     skipBtn.disabled = busy
     connectBtn.textContent = busy ? '正在连接…' : '连接并进入'
+  }
+
+  function setDaemonStatus(message, kind) {
+    if (!daemonStatusEl) return
+    daemonStatusEl.textContent = message || ''
+    if (kind) daemonStatusEl.dataset.kind = kind
+    else delete daemonStatusEl.dataset.kind
+  }
+
+  function describeDaemon(info) {
+    if (!info) return
+    if (daemonEnabledInput) {
+      daemonEnabledInput.checked = info.enabled !== false
+      initialDaemonEnabled = daemonEnabledInput.checked
+    }
+    if (info.configured) {
+      var source = info.tokenSource === 'keychain' ? '系统钥匙串' : '~/.workingplane-daemon/config.json'
+      setDaemonStatus(
+        '本地 daemon：已配置（Token 来源：' + source + '），将随桌面 App 自动启动' +
+          (info.enabled === false ? '（当前已关闭自动启动）' : '') + '。',
+        info.enabled === false ? 'info' : 'ok',
+      )
+    } else {
+      setDaemonStatus(
+        '本地 daemon：尚未配置 Token（可选）。可在上方填写 wp_daemon_...，或终端执行 daemon login 后重新打开 App。',
+        'info',
+      )
+    }
   }
 
   /** 探测并跳转；auto=true 表示启动时自动尝试已保存地址（不重新写入 storage）。 */
@@ -151,6 +185,25 @@
         return
       }
     }
+    if (options.save !== false) {
+      var tokenValue = daemonTokenInput ? daemonTokenInput.value.trim() : ''
+      var enabledValue = daemonEnabledInput ? daemonEnabledInput.checked === true : true
+      if (tokenValue.length > 0 || enabledValue !== initialDaemonEnabled) {
+        try {
+          var nextDaemon = await tiny.api.call('configureDaemon', {
+            token: tokenValue,
+            serverUrl: url,
+            enabled: enabledValue,
+          })
+          describeDaemon(nextDaemon)
+          if (daemonTokenInput) daemonTokenInput.value = ''
+        } catch (cause) {
+          setBusy(false)
+          setStatus('本地 daemon 配置失败：' + formatError(cause), 'error')
+          return
+        }
+      }
+    }
     setStatus('连接成功，正在打开 ' + url + ' …', 'ok')
     location.replace(url)
   }
@@ -182,6 +235,7 @@
       if (info && typeof info.defaultUrl === 'string' && info.defaultUrl.trim().length > 0) {
         DEFAULT_SERVER_URL = info.defaultUrl.trim()
       }
+      if (info && info.daemon) describeDaemon(info.daemon)
     } catch {
       /* 保持内置默认地址 */
     }

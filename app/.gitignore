@@ -1,5 +1,6 @@
 # tinyjs build outputs and caches
 /.build
+/executables
 /dist
 /.tmp
 /node_modules

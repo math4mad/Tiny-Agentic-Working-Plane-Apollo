@@ -32,6 +32,17 @@
 5. daemon 领取后：从项目仓库创建独立 worktree（分支由服务端生成 `wp/task-<task8>-<run8>`）→ 在 worktree 中运行 CLI → 汇总变更并 `git add/commit` → 尽力 `git push -u origin <branch>` → 上报完成。
 6. 服务端完成处理：写入 Memo（`本地 CLI(<cli>) 执行报告：<任务标题>`）与 Submission（`commit:<sha>` 或 `branch:<branch>`、machine=`<runtime> · <cli>`、branch），记录用量/审计，并把 `in_progress` 任务推进到 `review` 等待 Human 验收。
 
+## 2.1 绑定桌面 App（TinyJS sidecar）
+
+`app/` 桌面壳已把 daemon 作为 bundled sidecar 管理：
+
+- 构建：`pnpm --dir app run build`（或 `dev`）先执行 `app/scripts/build-daemon.mjs`，用 Bun compile 生成 `app/executables/working-plane-daemon`（不提交，已 gitignore）；
+- 启动：backend `init(app)` 自动读取服务端地址 + Token（优先系统钥匙串，其次 `~/.workingplane-daemon/config.json`），通过 `tjs.spawn` 启动 `working-plane-daemon start --server <url>`；Token 通过环境变量传入，不进入 argv；
+- 停止：`onQuit` 终止 daemon 并等待退出；daemon 自身有 `~/.workingplane-daemon/daemon.lock` 单实例锁，避免与终端 daemon 重复；
+- 启动页：可填写 `wp_daemon_...` 保存到系统钥匙串，并有「随桌面 App 自动启动本地 daemon」开关；
+- GUI 环境 PATH 精简：daemon 会自动补全常见用户 CLI 路径（`~/.local/bin`、`~/.opencode/bin`、`~/.bun/bin`、`/opt/homebrew/bin`、`/usr/local/bin` 等）；
+- macOS 构建：`app/tinyjs.json` 为 Bun sidecar 配置 JIT entitlements；正式分发仍需签名/公证。
+
 ## 3. 架构与数据流
 
 ```text

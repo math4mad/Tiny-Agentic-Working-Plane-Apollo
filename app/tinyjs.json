@@ -11,9 +11,20 @@
   "downloads": "ask",
   "popups": "external",
   "api": {
-    "disable": ["*"],
+    "disable": [
+      "*"
+    ],
     "origins": {
       "file://*": "all"
+    }
+  },
+  "macos": {
+    "executableEntitlements": {
+      "working-plane-daemon": [
+        "com.apple.security.cs.allow-jit",
+        "com.apple.security.cs.allow-unsigned-executable-memory",
+        "com.apple.security.cs.disable-library-validation"
+      ]
     }
   }
 }

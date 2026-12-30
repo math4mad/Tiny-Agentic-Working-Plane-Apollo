@@ -5,10 +5,11 @@
   "private": true,
   "description": "TinyJS desktop shell for Working Plane (launcher probes and loads the remote B/S web app URL)",
   "scripts": {
-    "dev": "tinyjs dev",
-    "build": "tinyjs build",
-    "build:universal": "tinyjs build --universal",
-    "build:dmg": "tinyjs build --dmg",
+    "build:daemon": "node scripts/build-daemon.mjs",
+    "dev": "node scripts/build-daemon.mjs && tinyjs dev",
+    "build": "node scripts/build-daemon.mjs && tinyjs build",
+    "build:universal": "node scripts/build-daemon.mjs && tinyjs build --universal",
+    "build:dmg": "node scripts/build-daemon.mjs && tinyjs build --dmg",
     "doctor": "tinyjs doctor"
   }
 }

@@ -95,6 +95,23 @@
       input:disabled {
         opacity: 0.7;
       }
+      .checkbox-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 12px 0 0;
+        font-size: 12.5px;
+        font-weight: 400;
+        color: var(--text);
+        cursor: pointer;
+      }
+      .checkbox-row input[type='checkbox'] {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        padding: 0;
+        accent-color: var(--accent);
+      }
       .hint {
         margin: 8px 0 0;
         font-size: 12px;
@@ -209,6 +226,25 @@
           示例：<code>https://m1pro-32-512.tailb66df7.ts.net:8443/</code>
           （Tailscale Serve 默认 8443 端口；本地调试可用 <code>http://127.0.0.1:4100/</code>）
         </p>
+        <label for="daemon-token" style="margin-top: 14px">本地 Daemon Token（可选）</label>
+        <input
+          id="daemon-token"
+          name="daemon-token"
+          type="password"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="wp_daemon_..."
+        />
+        <p class="hint">
+          留空则复用已登录的 <code>~/.workingplane-daemon/config.json</code>；填写后会保存到系统钥匙串，
+          并随桌面 App 自动启动本地 CLI daemon（退出 App 时停止）。
+        </p>
+        <label class="checkbox-row" for="daemon-enabled">
+          <input id="daemon-enabled" name="daemon-enabled" type="checkbox" checked />
+          <span>随桌面 App 自动启动本地 daemon</span>
+        </label>
+        <div id="daemon-status" class="status" role="status" aria-live="polite"></div>
         <div id="status" class="status" role="status" aria-live="polite"></div>
         <div class="actions">
           <button type="submit" id="connect-btn" class="primary">连接并进入</button>

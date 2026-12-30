@@ -131,6 +131,7 @@ pnpm run doctor                   # 环境自检（只读）
 ```
 
 - 非离线应用：需要能访问所配置的服务端（Tailscale / 内网 / 公网 HTTPS）；打包产物运行时不依赖 Node.js。
+- **绑定本地 CLI daemon**：`pnpm run dev/build` 会用 Bun 编译 `executables/working-plane-daemon` sidecar；App 启动时自动拉起 daemon（Token 来自系统钥匙串或 `~/.workingplane-daemon/config.json`，启动页可填 Token/开关自动启动），退出时停止；详见 `app/README.md` 与 `docs/local-cli-daemon.md`。
 - 默认服务端地址配置在 `app/src/backend/main.js` 的 `DEFAULT_SERVER_URL`；用户修改后的地址保存在 TinyJS 应用存储（`store.json` 的 `workingPlaneServerUrl`，macOS 路径 `~/Library/Application Support/app.workingplane.desktop/store.json`），删除该文件可重置为首次打开状态。
 - 文件操作等外部能力依赖系统 WebView：Windows WebView2 支持 File System Access API；macOS WKWebView / Linux WebKitGTK 自动回退为只读快照（`webkitdirectory` / 拖拽）；需要完整 Chromium 文件能力时使用浏览器访问 Web 端（桌面壳不再提供 Neutralino 的 `chrome` 模式）。
 - 详细说明见 [`app/README.md`](./app/README.md)；实现与验证记录见 [Step 44](./.agentworkingplane/Stage/step44-tinyjs-desktop-shell.md)。
