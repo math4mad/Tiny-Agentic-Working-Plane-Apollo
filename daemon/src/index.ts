@@ -23,7 +23,9 @@ interface ParsedArgs {
   options: Record<string, string | boolean>
 }
 
-function parseArgs(argv: string[]): ParsedArgs {
+function parseArgs(rawArgv: string[]): ParsedArgs {
+  // pnpm 通过 `pnpm daemon:dev -- <args>` 传递参数时会把分隔符 `--` 也带入 argv，需要过滤。
+  const argv = rawArgv.filter((item) => item !== '--')
   const [command = 'help', ...rest] = argv
   const options: Record<string, string | boolean> = {}
   for (let i = 0; i < rest.length; i += 1) {
