@@ -10,6 +10,7 @@ import {
   REVOKE_LOCAL_DAEMON_TOKEN_MUTATION,
   SET_PROJECT_REPOSITORY_MUTATION,
   START_LOCAL_RUN_MUTATION,
+  STEER_LOCAL_RUN_MUTATION,
 } from '@/apollo/localRuntimeGraphql'
 import type {
   LocalDaemonTokenView,
@@ -131,4 +132,13 @@ export async function startLocalRun(input: {
   const started = result.data?.startLocalRun
   if (!started) throw new Error('启动本地运行失败')
   return started
+}
+
+/** 向运行中的本地 pi 运行发送纠偏指令（Steering）。 */
+export async function steerLocalRun(runId: string, message: string): Promise<boolean> {
+  const result = await apolloClient.mutate<{ steerLocalRun: boolean }>({
+    mutation: STEER_LOCAL_RUN_MUTATION,
+    variables: { input: { runId, message } },
+  })
+  return result.data?.steerLocalRun === true
 }

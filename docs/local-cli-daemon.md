@@ -7,6 +7,8 @@
 - 仅支持 `pi` 与 `opencode` 两个本地 CLI；CLI 使用**本机自身登录与配置**（服务端不下发模型 Key）。
 - 每个项目绑定一个 Git 仓库与默认分支（`repoUrl` / `defaultBranch`），认证使用本机 `git` / `gh` / SSH 凭据。
 - 本地执行**只允许在独立 `git worktree` 中**进行，不直接修改用户原始 checkout；不绑定任意本地目录。
+- **多并发**：daemon 默认最多同时执行 2 个运行（`--max-concurrent` / `WORKING_PLANE_DAEMON_MAX_CONCURRENT` / 配置 `maxConcurrent`，范围 1–10）；每条运行独立租约/worktree/事件流。
+- **运行中纠偏（Steering）**：运行中的 `pi` 本地运行可在任务详情「本地 CLI Agent」面板发送纠偏指令，daemon 通过 1 秒轮询拉取并经 pi RPC `steer` 在下一轮 LLM 调用前注入；`opencode` 暂不支持运行中纠偏。
 - 流程围绕现有 Task Card 状态机：`open/in_progress → in_progress → review → completed`；Agent 进入 `review` 前必须有本次执行产生的 Memo/Submission，`completed` 仍仅 Human 可设。
 - 返回与现有应用一致：Memo（执行报告）、Submission（branch/commit/machine）、AgentRun 生命周期/事件流、用量账本（如 CLI 报告 token）、审计日志。
 
@@ -40,6 +42,7 @@
 - 启动：backend `init(app)` 自动读取服务端地址 + Token（优先系统钥匙串，其次 `~/.workingplane-daemon/config.json`），通过 `tjs.spawn` 启动 `working-plane-daemon start --server <url>`；Token 通过环境变量传入，不进入 argv；
 - 停止：`onQuit` 终止 daemon 并等待退出；daemon 自身有 `~/.workingplane-daemon/daemon.lock` 单实例锁，避免与终端 daemon 重复；
 - 启动页：可填写 `wp_daemon_...` 保存到系统钥匙串，并有「随桌面 App 自动启动本地 daemon」开关；
+- Runtime 管理窗口：菜单 `Runtime → 本地 Runtime…`（或启动页「管理本地 Runtime…」按钮）打开；显示 daemon 进程/Runtime 在线状态与 CLI、最近日志，支持启动/停止/重启 daemon、保存 Token/自动启动开关/并发上限；
 - GUI 环境 PATH 精简：daemon 会自动补全常见用户 CLI 路径（`~/.local/bin`、`~/.opencode/bin`、`~/.bun/bin`、`/opt/homebrew/bin`、`/usr/local/bin` 等）；
 - macOS 构建：`app/tinyjs.json` 为 Bun sidecar 配置 JIT entitlements；正式分发仍需签名/公证。
 
@@ -104,7 +107,7 @@ Mutation（daemon Token `wp_daemon_...` 专用，`requireLocalDaemon` 校验）�
 - Token 只保存哈希；daemon 配置 0600；服务端不下发模型 Key；CLI 使用自身登录与配置。
 - 事件/日志落服务端（`agent-runs.json`、`agent-run-events.json`、Memo），共享工作区其他成员可见任务记录；不要把高敏感 token 写入任务描述。
 - 若 daemon 失联/租约过期（90 秒无心跳/事件），服务端会将运行标记为 `failed`（`failureCategory=timeout`，`errorSummary=lease_expired`），不会伪造成功；服务端重启不会直接杀死本地运行，由租约清理接管。
-- daemon 单并发（一次一个运行）；worktree 保留在 `<base>-worktrees/<slug>` 便于人工检查，可按需手动清理。
+- daemon 支持多并发（默认上限 2，可配置 1–10）；worktree 保留在 `<base>-worktrees/<slug>` 便于人工检查，可按需手动清理。
 
 ## 6. 代码位置
 

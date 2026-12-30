@@ -34,6 +34,7 @@ export type AgentRunEventType =
   | 'approval_resolved'
   | 'waiting_input'
   | 'waiting_resumed'
+  | 'steering'
   | 'role_changed'
   | 'resync'
 

@@ -187,6 +187,16 @@ async function main(): Promise<void> {
     const name = stringOption(options, 'name') ?? config?.runtimeName ?? null
     const pollRaw = stringOption(options, 'poll-ms')
     const pollMs = pollRaw ? Number.parseInt(pollRaw, 10) : undefined
+    const concurrentRaw = stringOption(options, 'max-concurrent')
+    const maxConcurrentFromArg = concurrentRaw ? Number.parseInt(concurrentRaw, 10) : undefined
+    const envConcurrent = process.env.WORKING_PLANE_DAEMON_MAX_CONCURRENT?.trim()
+    const envConcurrentParsed = envConcurrent ? Number.parseInt(envConcurrent, 10) : undefined
+    const maxConcurrentCandidate =
+      maxConcurrentFromArg ??
+      (Number.isFinite(envConcurrentParsed) ? envConcurrentParsed : undefined) ??
+      config?.maxConcurrent ??
+      2
+    const maxConcurrent = Math.min(10, Math.max(1, Math.trunc(maxConcurrentCandidate) || 2))
     const merged = {
       serverUrl,
       token,
@@ -194,10 +204,16 @@ async function main(): Promise<void> {
       runtimeId: config?.runtimeId ?? null,
       runtimeName: name ?? config?.runtimeName ?? hostname(),
       pollMs: Number.isFinite(pollMs) ? pollMs : config?.pollMs,
+      maxConcurrent,
     }
     const releaseLock = await acquireDaemonLock()
     try {
-      await runDaemon({ name: merged.runtimeName, pollMs: merged.pollMs, config: merged })
+      await runDaemon({
+        name: merged.runtimeName,
+        pollMs: merged.pollMs,
+        maxConcurrent: merged.maxConcurrent,
+        config: merged,
+      })
     } finally {
       await releaseLock()
     }

@@ -17,6 +17,8 @@ const DEFAULT_SERVER_URL = 'https://m1pro-32-512.tailb66df7.ts.net:8443/'
 const SERVER_URL_KEY = 'workingPlaneServerUrl'
 const DAEMON_ENABLED_KEY = 'workingPlaneDaemonEnabled'
 const DAEMON_TOKEN_SECRET_KEY = 'workingPlaneDaemonToken'
+const DAEMON_MAX_CONCURRENT_KEY = 'workingPlaneDaemonMaxConcurrent'
+const DAEMON_DEFAULT_MAX_CONCURRENT = 2
 const DAEMON_EXE_NAME = 'working-plane-daemon'
 const DAEMON_CONFIG_REL = '/.workingplane-daemon/config.json'
 const PROBE_TIMEOUT_MS = 6000
@@ -121,18 +123,76 @@ async function resolveDaemonTarget(app) {
   const token = secretToken || configToken
   const tokenSource = secretToken ? 'keychain' : configToken ? 'config' : null
   const enabled = await isDaemonEnabled(app)
+  let maxConcurrent = DAEMON_DEFAULT_MAX_CONCURRENT
+  try {
+    const storedMax = await app.store.get(DAEMON_MAX_CONCURRENT_KEY)
+    if (typeof storedMax === 'number' && Number.isFinite(storedMax)) {
+      maxConcurrent = Math.min(10, Math.max(1, Math.trunc(storedMax)))
+    } else if (configFile && typeof configFile.maxConcurrent === 'number') {
+      maxConcurrent = Math.min(10, Math.max(1, Math.trunc(configFile.maxConcurrent)))
+    }
+  } catch {
+    /* default */
+  }
   return {
     exePath,
     serverUrl,
     token,
     tokenSource,
     enabled,
+    maxConcurrent,
     configured: isDaemonTokenValid(token),
+  }
+}
+
+/** 使用 daemon Token 读取服务端 Runtime 列表（用于 App 内显示 Runtime 状态）。 */
+async function fetchServerRuntimes(serverUrl, token) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 2500)
+  try {
+    const response = await fetch(serverUrl.replace(/\/+$/, '') + '/graphql', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer ' + token,
+      },
+      body: JSON.stringify({
+        query:
+          '{ localRuntimes { id name os arch online activeRunCount lastHeartbeatAt tools { tool version available } } }',
+      }),
+      signal: controller.signal,
+    })
+    const text = await response.text()
+    let parsed = null
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      parsed = null
+    }
+    if (parsed && Array.isArray(parsed.errors) && parsed.errors.length > 0) {
+      return {
+        serverRuntimes: [],
+        serverError: String(parsed.errors[0].message ?? 'GraphQL 错误'),
+      }
+    }
+    const list = parsed && parsed.data && Array.isArray(parsed.data.localRuntimes)
+      ? parsed.data.localRuntimes
+      : []
+    return { serverRuntimes: list, serverError: null }
+  } catch (cause) {
+    const message = cause && cause.name === 'AbortError' ? '连接服务端超时' : (cause instanceof Error ? cause.message : String(cause))
+    return { serverRuntimes: [], serverError: message }
+  } finally {
+    clearTimeout(timer)
   }
 }
 
 async function describeDaemon(app) {
   const target = await resolveDaemonTarget(app)
+  let runtimeState = { serverRuntimes: [], serverError: null }
+  if (target.configured) {
+    runtimeState = await fetchServerRuntimes(target.serverUrl, target.token)
+  }
   return {
     enabled: target.enabled,
     configured: target.configured,
@@ -140,7 +200,10 @@ async function describeDaemon(app) {
     running: daemonProc !== null,
     exeAvailable: target.exePath !== null,
     serverUrl: target.serverUrl,
-    logs: daemonLogs.slice(-10),
+    maxConcurrent: target.maxConcurrent,
+    serverRuntimes: runtimeState.serverRuntimes,
+    serverError: runtimeState.serverError,
+    logs: daemonLogs.slice(-20),
   }
 }
 
@@ -169,10 +232,10 @@ function pumpStream(stream, prefix) {
   })()
 }
 
-async function spawnDaemon(app) {
+async function spawnDaemon(app, { force = false } = {}) {
   if (daemonProc !== null) return true
   const target = await resolveDaemonTarget(app)
-  if (!target.enabled) {
+  if (!force && !target.enabled) {
     daemonLog('自动启动已关闭')
     return false
   }
@@ -190,15 +253,33 @@ async function spawnDaemon(app) {
     WORKING_PLANE_SERVER_URL: target.serverUrl,
   }
   try {
-    const proc = tjs.spawn([target.exePath, 'start', '--server', target.serverUrl], {
-      stdin: 'ignore',
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env,
-    })
+    const proc = tjs.spawn(
+      [
+        target.exePath,
+        'start',
+        '--server',
+        target.serverUrl,
+        '--max-concurrent',
+        String(target.maxConcurrent),
+      ],
+      {
+        stdin: 'ignore',
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env,
+      },
+    )
     daemonProc = proc
     daemonStopRequested = false
-    daemonLog('已启动本地 daemon：' + target.serverUrl + '（token 来源：' + target.tokenSource + '）')
+    daemonLog(
+      '已启动本地 daemon：' +
+        target.serverUrl +
+        '（token 来源：' +
+        target.tokenSource +
+        '，并发上限 ' +
+        target.maxConcurrent +
+        '）',
+    )
     pumpStream(proc.stdout, '')
     pumpStream(proc.stderr, '[stderr] ')
     daemonWait = Promise.resolve(proc.wait())
@@ -344,11 +425,45 @@ export const api = {
     return await describeDaemon(app)
   },
 
+  /** Manually start the daemon (even when auto-start is disabled). */
+  startDaemon: async () => {
+    const app = currentApp
+    if (!app) throw new Error('桌面应用尚未初始化')
+    await stopDaemon()
+    await spawnDaemon(app, { force: true })
+    return await describeDaemon(app)
+  },
+
+  /** Stop the daemon spawned by this App. */
+  stopDaemon: async () => {
+    const app = currentApp
+    if (!app) throw new Error('桌面应用尚未初始化')
+    await stopDaemon()
+    return await describeDaemon(app)
+  },
+
+  /** Restart the daemon with current config. */
+  restartDaemon: async () => {
+    const app = currentApp
+    if (!app) throw new Error('桌面应用尚未初始化')
+    await stopDaemon()
+    await spawnDaemon(app, { force: true })
+    return await describeDaemon(app)
+  },
+
+  /** Open the local Runtime management window. */
+  openRuntimeWindow: async () => {
+    const app = currentApp
+    if (!app) throw new Error('桌面应用尚未初始化')
+    openRuntimeWindow(app)
+    return true
+  },
+
   /**
    * Save launcher daemon settings and restart the sidecar if needed.
    * Token is optional (empty reuses existing keychain/config token).
    */
-  configureDaemon: async ({ token, serverUrl, enabled } = {}) => {
+  configureDaemon: async ({ token, serverUrl, enabled, maxConcurrent } = {}) => {
     const app = currentApp
     if (!app) throw new Error('桌面应用尚未初始化')
     const cleanToken = typeof token === 'string' ? token.trim() : ''
@@ -372,6 +487,13 @@ export const api = {
     if (typeof enabled === 'boolean') {
       await app.store.set(DAEMON_ENABLED_KEY, enabled)
     }
+    if (maxConcurrent !== undefined && maxConcurrent !== null) {
+      const parsed = Number(maxConcurrent)
+      if (!Number.isFinite(parsed) || parsed < 1 || parsed > 10) {
+        throw new Error('并发上限必须为 1–10 的整数')
+      }
+      await app.store.set(DAEMON_MAX_CONCURRENT_KEY, Math.trunc(parsed))
+    }
     await stopDaemon()
     const target = await resolveDaemonTarget(app)
     if (target.enabled) {
@@ -383,10 +505,38 @@ export const api = {
   },
 }
 
+function openRuntimeWindow(app) {
+  try {
+    app.win.open('runtime', {
+      page: 'runtime.html',
+      title: 'Working Plane · 本地 Runtime',
+      size: '780x700',
+      minSize: '620x520',
+    })
+  } catch (cause) {
+    daemonLog('打开 Runtime 管理窗口失败：' + (cause instanceof Error ? cause.message : String(cause)))
+  }
+}
+
+/** 菜单项：本地 Runtime 管理窗口。 */
+export function onMenu(id, app) {
+  if (id === 'wp-runtime') openRuntimeWindow(app)
+}
+
 export function init(app) {
   currentApp = app
   // Match the previous desktop shell window: 1440x900, min 1024x720.
   app.win.setMinSize(1024, 720)
+  try {
+    app.menu.set([
+      {
+        title: 'Runtime',
+        items: [{ id: 'wp-runtime', label: '本地 Runtime…', key: 'r' }],
+      },
+    ])
+  } catch (cause) {
+    console.log('[daemon] 设置菜单失败:', cause instanceof Error ? cause.message : String(cause))
+  }
   void startDaemonIfConfigured(app).catch((cause) => {
     console.log('[daemon] init 启动失败:', cause instanceof Error ? cause.message : String(cause))
   })

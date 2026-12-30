@@ -1751,6 +1751,7 @@ export const typeDefs = /* GraphQL */ `
     approval_resolved
     waiting_input
     waiting_resumed
+    steering
     role_changed
     resync
   }
@@ -1952,6 +1953,27 @@ export const typeDefs = /* GraphQL */ `
   type LocalRuntimeHeartbeatResult {
     ok: Boolean!
     cancelledRunIds: [ID!]!
+  }
+
+  type LocalRunSteeringMessage {
+    runId: ID!
+    messageId: ID!
+    message: String!
+  }
+
+  type LocalRunCommandsResult {
+    cancelledRunIds: [ID!]!
+    steeringMessages: [LocalRunSteeringMessage!]!
+  }
+
+  input SteerLocalRunInput {
+    runId: ID!
+    message: String!
+  }
+
+  input PollLocalRunCommandsInput {
+    runtimeId: ID!
+    activeRuns: [LocalActiveRunInput!]!
   }
 
   type LocalRunEventAppendResult {
@@ -5884,6 +5906,10 @@ export const typeDefs = /* GraphQL */ `
     completeLocalRun(input: CompleteLocalRunInput!): LocalRunCompletionResult!
     """daemon 上报运行失败/取消（daemon Token）。"""
     failLocalRun(input: FailLocalRunInput!): AgentRunRecord!
+    """向运行中的本地 CLI 运行提交纠偏指令（Steering；当前仅 pi 支持）。"""
+    steerLocalRun(input: SteerLocalRunInput!): Boolean!
+    """daemon 高频轮询活动运行的取消标记与待投递纠偏指令（daemon Token）。"""
+    pollLocalRunCommands(input: PollLocalRunCommandsInput!): LocalRunCommandsResult!
     """新建保存视图（共享视图或当前主体的个人视图；需 TASKS_WRITE）。"""
     createSavedView(input: CreateSavedViewInput!): SavedView!
     """更新保存视图（所有者或工作区管理者；支持 expectedVersion 乐观锁）。"""

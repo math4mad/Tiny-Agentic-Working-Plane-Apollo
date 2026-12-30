@@ -50,6 +50,7 @@ export const piAdapter: CliAdapter = {
       let settled = false
       let timedOut = false
       let cancelled = false
+      let steerSeq = 0
 
       const finish = (fn: () => void): void => {
         if (settled) return
@@ -132,7 +133,7 @@ export const piAdapter: CliAdapter = {
           }
           return
         }
-        if (type === 'agent_end') {
+        if (type === 'agent_settled') {
           if (settled) return
           const finalText = text.trim()
           if (finalText.length === 0) {
@@ -148,6 +149,21 @@ export const piAdapter: CliAdapter = {
             })
             resolvePromise({ output: finalText })
           })
+        }
+      })
+
+      // 运行中纠偏：通过 pi RPC 的 `steer` 命令在下一轮 LLM 调用前注入新指令。
+      input.onSteeringReady?.((message: string): boolean => {
+        if (settled || cancelled || timedOut || child.exitCode !== null) return false
+        if (!child.stdin || child.stdin.destroyed || !child.stdin.writable) return false
+        try {
+          steerSeq += 1
+          child.stdin.write(
+            `${JSON.stringify({ id: `steer-${steerSeq}`, type: 'steer', message })}\n`,
+          )
+          return true
+        } catch {
+          return false
         }
       })
 

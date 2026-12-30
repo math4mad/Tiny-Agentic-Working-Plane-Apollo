@@ -30,6 +30,7 @@ import {
   startAgentRun,
   transitionAgentRunState,
   type AgentRunRecord,
+  type AgentRunSteeringMessage,
 } from './agent/runs'
 import { buildAgentFailureDiagnostics, isAgentRunFailureCategory, sanitizeAgentError } from './agent/failure'
 import { emitAgentRunEvent, type AgentRunEventInput } from './agent/events'
@@ -419,6 +420,7 @@ const ALLOWED_LOCAL_EVENT_TYPES = new Set([
   'tool_finished',
   'waiting_input',
   'waiting_resumed',
+  'steering',
   'started',
 ])
 
@@ -779,6 +781,126 @@ export async function failLocalRun(
       metadata: { runId: run.runId, runtimeId, failureCategory },
     })
     return (await getAgentRunRecord(run.runId)) ?? run
+  })
+}
+
+/**
+ * 向运行中的本地 CLI 运行提交纠偏指令（Steering）。
+ * 当前仅 pi RPC 支持运行中 steer；opencode 暂不支持。
+ */
+export async function steerLocalRun(
+  runId: string,
+  message: string,
+  actor: { kind: 'human' | 'agent'; name: string },
+): Promise<boolean> {
+  const text = message.trim()
+  if (text.length === 0) throw new Error('纠偏指令不能为空')
+  if (text.length > 4000) throw new Error('纠偏指令不能超过 4000 个字符')
+  return withLocalControl(async () => {
+    const run = await getAgentRunRecord(runId)
+    if (run === null || run.executionMode !== 'local') throw new Error('本地运行不存在')
+    if (run.lifecycleState !== 'running') throw new Error('只有运行中的本地运行可以发送纠偏')
+    if (run.cliTool !== 'pi') {
+      throw new Error(`当前本地 CLI（${run.cliTool ?? 'unknown'}）不支持运行中纠偏（当前仅 pi 支持）`)
+    }
+    const entry: AgentRunSteeringMessage = {
+      id: randomUUID(),
+      message: text,
+      createdAt: new Date().toISOString(),
+      createdByKind: actor.kind,
+      createdByName: actor.name,
+      deliveredAt: null,
+    }
+    const nextMessages = [...(run.steeringMessages ?? []), entry]
+    await patchAgentRunFields(run.runId, { steeringMessages: nextMessages })
+    await emitAgentRunEvent({
+      runId: run.runId,
+      taskId: run.taskId,
+      role: run.role,
+      type: 'steering',
+      activityType: 'action',
+      model: run.model,
+      message: `纠偏指令已提交：${clipText(text, 200)}`,
+      reason: 'steering_submitted',
+    })
+    await appendAuditEvent({
+      actor: { id: null, name: actor.name, kind: actor.kind },
+      action: 'local_run.steered',
+      targetType: 'task',
+      targetId: run.taskId,
+      workspaceId: run.workspaceId,
+      projectId: run.projectId,
+      detail: `run=${run.runId}; messageId=${entry.id}`,
+      metadata: { runId: run.runId, messageId: entry.id },
+    })
+    return true
+  })
+}
+
+export interface LocalRunCommand {
+  cancelledRunIds: string[]
+  steeringMessages: Array<{ runId: string; messageId: string; message: string }>
+}
+
+/**
+ * daemon 高频轮询（约 1s）：拉取活动运行的取消标记与待投递纠偏指令。
+ * 校验 runtimeId + leaseId；返回的纠偏指令会标记 deliveredAt（避免重复投递）。
+ */
+export async function pollLocalRunCommands(
+  runtimeId: string,
+  activeRuns: Array<{ runId: string; leaseId: string }>,
+): Promise<LocalRunCommand> {
+  return withLocalControl(async () => {
+    const runtime = await getLocalRuntimeRecord(runtimeId)
+    if (runtime === null) throw new Error('本地 Runtime 不存在或已失效')
+    const cancelledRunIds: string[] = []
+    const steeringMessages: Array<{ runId: string; messageId: string; message: string }> = []
+    const nowIso = new Date().toISOString()
+    for (const active of activeRuns.slice(0, 50)) {
+      const run = await getAgentRunRecord(active.runId)
+      if (
+        run === null ||
+        run.executionMode !== 'local' ||
+        run.runtimeId !== runtimeId ||
+        run.leaseId !== active.leaseId ||
+        run.lifecycleState !== 'running'
+      ) {
+        continue
+      }
+      if (run.cancelRequestedAt !== null && run.cancelRequestedAt !== undefined) {
+        cancelledRunIds.push(run.runId)
+      }
+      const pending = (run.steeringMessages ?? []).filter((item) => item.deliveredAt === null)
+      if (pending.length > 0) {
+        let changed = false
+        const nextMessages = (run.steeringMessages ?? []).map((item) => {
+          if (item.deliveredAt !== null) return item
+          changed = true
+          return { ...item, deliveredAt: nowIso }
+        })
+        if (changed) {
+          await patchAgentRunFields(run.runId, {
+            steeringMessages: nextMessages,
+            heartbeatAt: nowIso,
+            leaseExpiresAt: new Date(Date.now() + LOCAL_RUN_LEASE_MS).toISOString(),
+          })
+        }
+        for (const item of pending.slice(0, 10)) {
+          steeringMessages.push({ runId: run.runId, messageId: item.id, message: item.message })
+          await emitAgentRunEvent({
+            runId: run.runId,
+            taskId: run.taskId,
+            role: run.role,
+            type: 'steering',
+            activityType: 'response',
+            model: run.model,
+            message: `CLI 已接收纠偏指令：${clipText(item.message, 160)}`,
+            reason: 'steering_delivered',
+          })
+        }
+      }
+    }
+    return { cancelledRunIds, steeringMessages }
   })
 }
 

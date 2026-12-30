@@ -386,7 +386,9 @@ import {
   failLocalRun,
   heartbeatLocalRuntime,
   listLocalRuntimesView,
+  pollLocalRunCommands,
   startLocalRun,
+  steerLocalRun,
 } from '../localRuns'
 import { normalizeAgentActivityType } from '../../src/domain/agentActivity'
 import type { DurableAgentRunEvent } from '../agent/eventStore'
@@ -2966,7 +2968,8 @@ export const resolvers = {
       return replay.events.map(durableEventToAgentRunEvent)
     },
     localRuntimes: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
-      requirePrincipal(context, 'TASKS_READ')
+      // daemon Token 也允许读取当前工作区的 Runtime 列表（供桌面 App 显示 Runtime 状态）。
+      if (!context.daemon) requirePrincipal(context, 'TASKS_READ')
       return listLocalRuntimesView()
     },
     localDaemonTokens: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
@@ -9434,6 +9437,39 @@ export const resolvers = {
       }
       try {
         return await failLocalRun(run.runtimeId, args.input)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    steerLocalRun: async (
+      _parent: unknown,
+      args: { input: { runId: string; message: string } },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      requirePrincipal(context, 'ACTIVITY_WRITE')
+      const run = await getAgentRunRecord(args.input.runId)
+      if (run === null) {
+        throw new GraphQLError('运行记录不存在', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      await requireTaskCapability(run.taskId, context, 'write_task')
+      try {
+        return await steerLocalRun(args.input.runId, args.input.message, {
+          kind: principal.kind,
+          name: context.actor.name || principal.id,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    pollLocalRunCommands: async (
+      _parent: unknown,
+      args: { input: { runtimeId: string; activeRuns: Array<{ runId: string; leaseId: string }> } },
+      context: GraphQLContext,
+    ) => {
+      requireLocalDaemon(context)
+      try {
+        return await pollLocalRunCommands(args.input.runtimeId, args.input.activeRuns)
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }

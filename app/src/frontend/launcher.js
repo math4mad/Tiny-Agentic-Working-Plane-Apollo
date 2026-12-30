@@ -26,6 +26,7 @@
   var daemonStatusEl = document.getElementById('daemon-status')
   var connectBtn = document.getElementById('connect-btn')
   var resetBtn = document.getElementById('reset-btn')
+  var runtimeBtn = document.getElementById('runtime-btn')
   var skipBtn = document.getElementById('skip-btn')
   var statusEl = document.getElementById('status')
   var initialDaemonEnabled = true
@@ -130,9 +131,16 @@
     }
     if (info.configured) {
       var source = info.tokenSource === 'keychain' ? '系统钥匙串' : '~/.workingplane-daemon/config.json'
+      var onlineCount = Array.isArray(info.serverRuntimes)
+        ? info.serverRuntimes.filter(function (rt) {
+            return rt && rt.online
+          }).length
+        : 0
       setDaemonStatus(
         '本地 daemon：已配置（Token 来源：' + source + '），将随桌面 App 自动启动' +
-          (info.enabled === false ? '（当前已关闭自动启动）' : '') + '。',
+          (info.enabled === false ? '（当前已关闭自动启动）' : '') +
+          (onlineCount > 0 ? '；服务端已看到 ' + onlineCount + ' 个在线 Runtime' : '') +
+          '。',
         info.enabled === false ? 'info' : 'ok',
       )
     } else {
@@ -220,6 +228,14 @@
     setStatus('已填入默认地址；如需修改端口或域名可直接编辑后点击「连接并进入」。', 'info')
     input.focus()
   })
+
+  if (runtimeBtn) {
+    runtimeBtn.addEventListener('click', function () {
+      void tiny.api.call('openRuntimeWindow').catch(function (cause) {
+        setStatus('打开 Runtime 管理窗口失败：' + formatError(cause), 'error')
+      })
+    })
+  }
 
   skipBtn.addEventListener('click', async function () {
     var url = skipBtn.dataset.url

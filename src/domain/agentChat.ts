@@ -121,6 +121,7 @@ export interface AgentRunEvent {
     | 'approval_resolved'
     | 'waiting_input'
     | 'waiting_resumed'
+    | 'steering'
     | 'role_changed'
     | 'resync'
   activityType?: 'thought' | 'action' | 'response' | 'elicitation' | 'error' | string

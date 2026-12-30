@@ -24,6 +24,8 @@ export interface AdapterInput {
   timeoutMs: number
   signal: AbortSignal
   emit: (event: AdapterEvent) => void
+  /** 若适配器支持运行中纠偏（Steering），就绪后注册投递函数；返回是否成功写入 CLI。 */
+  onSteeringReady?: (handler: (message: string) => boolean) => void
 }
 
 export interface AdapterResult {

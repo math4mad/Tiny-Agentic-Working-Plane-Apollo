@@ -5,6 +5,7 @@
 ## 特性
 
 - **绑定本地 CLI daemon（sidecar）**：App 通过 `executables/working-plane-daemon`（Bun compile 单文件）自动启动/停止本地 daemon；启动页可选填写 `wp_daemon_...` Token（保存到系统钥匙串）或复用 `~/.workingplane-daemon/config.json`；daemon 以环境变量接收 Token（不进入 argv），退出 App 时停止；同一时间只允许一个 daemon 实例（lock）。daemon 连接服务端后，Working Plane 网页「设置 → 本地 Runtime」即可看到 Runtime 在线并派任务给 `pi` / `opencode`。
+- **Runtime 状态管理窗口**：菜单 `Runtime → 本地 Runtime…`（或启动页「管理本地 Runtime…」按钮）打开独立窗口：查看 daemon 进程状态、服务端 Runtime 在线状态/CLI 与运行中数量、最近日志；支持启动/停止/重启 daemon、保存 Token、自动启动开关与并发上限（1–10）。
 - **首次启动地址配置**：打开本地启动页，输入 Tailscale 链接与端口（默认地址预填）；「连接并进入」由 backend `probe` 探测可达性、保存到 TinyJS 应用存储后跳转远程页面。下次打开自动读取已保存地址并连接；地址不可达（端口变化 / 服务端未启动 / Tailscale 未连接 / 502）时回到启动页，保留错误提示与已保存地址，可重新输入链接和端口。
 - **同源复用**：窗口最终加载服务端根地址，GraphQL HTTP / WebSocket、Cookie 会话、multipart 附件上传、附件读取与导出、SPA 深链沿用现有 B/S 实现。
 - **最小权限 api 门禁**：`tinyjs.json` 的 `api` 仅对本地启动页 `file://*` 放行；远程 Working Plane 页面所在 origin 被禁止调用 backend API（`capabilities()` 报告门禁拒绝），不授予文件系统 / 命令执行等能力。启动页只使用 `tiny.store.get/set`、`api.bootstrap` 与 `api.probe`。
@@ -121,6 +122,8 @@ app/
 │   └── frontend/
 │       ├── index.html       # 本地启动页（地址 / 可选 daemon Token / 自动启动开关）
 │       ├── launcher.js      # 启动页逻辑：校验地址、api.probe 探测、tiny.store 读写、daemon 配置、跳转远程页
+│       ├── runtime.html     # 本地 Runtime 管理窗口（状态 / 启动停止重启 / Token / 并发上限 / 日志）
+│       ├── runtime.js       # Runtime 管理窗口逻辑（daemonStatus / configureDaemon 等）
 │       └── icon.png         # 启动页图标
 ├── .build/                  # [gitignore] tinyjs dev / build 中间产物
 └── dist/                    # [gitignore] tinyjs build 产物（Working Plane.app / working-plane / frontend）

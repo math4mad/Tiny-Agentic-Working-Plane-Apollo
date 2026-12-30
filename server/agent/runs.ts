@@ -30,6 +30,15 @@ import { notifyAgentRunLifecycleSafe } from '../inbox'
 
 export type AgentRunStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 
+export interface AgentRunSteeringMessage {
+  id: string
+  message: string
+  createdAt: string
+  createdByKind: string
+  createdByName: string
+  deliveredAt: string | null
+}
+
 export interface AgentRunRecord {
   runId: string
   taskId: string
@@ -113,6 +122,8 @@ export interface AgentRunRecord {
   repoUrl?: string | null
   localPath?: string | null
   timeoutMs?: number | null
+  /** 运行中纠偏指令（本地运行；daemon 轮询后标记 deliveredAt）。 */
+  steeringMessages?: AgentRunSteeringMessage[] | null
 }
 
 interface RunsIndex {
@@ -269,6 +280,25 @@ export function normalizeAgentRunRecord(raw: unknown): AgentRunRecord | null {
     repoUrl: strOrNull(item.repoUrl),
     localPath: strOrNull(item.localPath),
     timeoutMs: numOrNull(item.timeoutMs),
+    steeringMessages: Array.isArray(item.steeringMessages)
+      ? item.steeringMessages
+          .filter(
+            (value): value is Record<string, unknown> =>
+              typeof value === 'object' &&
+              value !== null &&
+              typeof (value as Record<string, unknown>).id === 'string' &&
+              typeof (value as Record<string, unknown>).message === 'string' &&
+              typeof (value as Record<string, unknown>).createdAt === 'string',
+          )
+          .map((value) => ({
+            id: value.id as string,
+            message: value.message as string,
+            createdAt: value.createdAt as string,
+            createdByKind: typeof value.createdByKind === 'string' ? value.createdByKind : 'system',
+            createdByName: typeof value.createdByName === 'string' ? value.createdByName : 'system',
+            deliveredAt: typeof value.deliveredAt === 'string' ? value.deliveredAt : null,
+          }))
+      : null,
     mcpConnectorIds: Array.isArray(item.mcpConnectorIds)
       ? item.mcpConnectorIds.filter((value): value is string => typeof value === 'string')
       : null,
@@ -513,6 +543,7 @@ export interface AgentRunLocalFieldPatch {
   worktreePath?: string | null
   commitHash?: string | null
   pushed?: boolean | null
+  steeringMessages?: AgentRunSteeringMessage[] | null
 }
 
 /** 更新本地运行控制字段（租约/心跳/取消标记/结果元信息）。 */
@@ -537,6 +568,9 @@ export async function patchAgentRunFields(
     if (patch.worktreePath !== undefined) next.worktreePath = patch.worktreePath
     if (patch.commitHash !== undefined) next.commitHash = patch.commitHash
     if (patch.pushed !== undefined) next.pushed = patch.pushed
+    if (patch.steeringMessages !== undefined) {
+      next.steeringMessages = patch.steeringMessages === null ? null : [...patch.steeringMessages]
+    }
     runs[index] = next
     await writeIndex(runs)
     return next

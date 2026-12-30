@@ -109,6 +109,12 @@ export const CLEAR_PROJECT_REPOSITORY_MUTATION = gql`
   }
 `
 
+export const STEER_LOCAL_RUN_MUTATION = gql`
+  mutation SteerLocalRun($input: SteerLocalRunInput!) {
+    steerLocalRun(input: $input)
+  }
+`
+
 export const START_LOCAL_RUN_MUTATION = gql`
   mutation StartLocalRun($input: StartLocalRunInput!) {
     startLocalRun(input: $input) {

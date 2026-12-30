@@ -14,7 +14,7 @@ import {
   PROJECT_REPOSITORY_QUERY,
 } from '@/apollo/localRuntimeGraphql'
 import { cancelAgentRun, fetchAgentRun } from '@/api/agentRuntime'
-import { startLocalRun } from '@/api/localRuntimes'
+import { startLocalRun, steerLocalRun } from '@/api/localRuntimes'
 import { Button } from '@/components/ui/button'
 import type { AgentRunEvent } from '@/domain/agentChat'
 import type { LocalRuntimeView, ProjectRepositoryBinding } from '@/domain/localRuntime'
@@ -107,6 +107,8 @@ export function TaskLocalRunPanel({ task }: { task: Task }) {
   const [status, setStatus] = useState<string>('idle')
   const [liveOutput, setLiveOutput] = useState('')
   const [eventLog, setEventLog] = useState<string[]>([])
+  const [steerText, setSteerText] = useState('')
+  const [steerBusy, setSteerBusy] = useState(false)
 
   useEffect(() => {
     if (options.length === 0) {
@@ -257,6 +259,26 @@ export function TaskLocalRunPanel({ task }: { task: Task }) {
     }
   }
 
+  async function steer(): Promise<void> {
+    if (currentRun === null || steerBusy) return
+    const text = steerText.trim()
+    if (text.length === 0) {
+      setError(tText('纠偏指令不能为空'))
+      return
+    }
+    setSteerBusy(true)
+    setError(null)
+    try {
+      await steerLocalRun(currentRun.runId, text)
+      setSteerText('')
+      setMessage(tText('纠偏指令已提交给运行中的 pi Agent'))
+    } catch (cause) {
+      setError(errorText(cause, tText('发送纠偏指令失败')))
+    } finally {
+      setSteerBusy(false)
+    }
+  }
+
   const isActive = ACTIVE_STATES.has(status)
   const taskCompleted = task.status === 'completed'
 
@@ -396,6 +418,38 @@ export function TaskLocalRunPanel({ task }: { task: Task }) {
             </span>
             <span className="font-mono">{currentRun.runId.slice(0, 8)}</span>
           </div>
+          {isActive && currentRun.cliTool === 'pi' && (
+            <div className="flex flex-col gap-1 rounded-md border border-primary/25 bg-primary/5 p-2">
+              <span className="text-[10px] font-medium text-muted-foreground">
+                {tText('纠偏指令（Steering）：在下一轮 LLM 调用前注入当前 pi 运行')}
+              </span>
+              <div className="flex items-end gap-1.5">
+                <textarea
+                  className="min-h-9 min-w-0 flex-1 resize-y rounded-md border border-border/70 bg-card px-2 py-1 text-[11px] outline-none focus-visible:border-ring"
+                  value={steerText}
+                  onChange={(event) => setSteerText(event.target.value)}
+                  placeholder={tText('例如：不要修改 xxx，改为先运行测试 / 保持现有接口不变…')}
+                  aria-label={tText('纠偏指令')}
+                  rows={2}
+                />
+                <Button
+                  size="xs"
+                  className="h-7 shrink-0 gap-1 text-[11px]"
+                  disabled={steerBusy}
+                  onClick={() => void steer()}
+                >
+                  {steerBusy ? tText('发送中…') : tText('发送纠偏')}
+                </Button>
+              </div>
+            </div>
+          )}
+          {isActive && currentRun.cliTool !== 'pi' && (
+            <p className="text-[10px] text-muted-foreground">
+              {tText('当前本地 CLI（{{cli}}）不支持运行中纠偏（当前仅 pi 支持）。', {
+                cli: currentRun.cliTool ?? 'unknown',
+              })}
+            </p>
+          )}
           {eventLog.length > 0 && (
             <ul className="flex max-h-24 flex-col gap-0.5 overflow-y-auto text-[10px] text-muted-foreground">
               {eventLog.slice(-10).map((line, index) => (

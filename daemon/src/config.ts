@@ -15,6 +15,8 @@ export interface DaemonConfig {
   runtimeId?: string | null
   runtimeName?: string | null
   pollMs?: number
+  /** 并发运行上限（1–10，默认 2）。 */
+  maxConcurrent?: number
 }
 
 export function defaultConfigPath(): string {
@@ -35,6 +37,10 @@ export async function loadDaemonConfig(path = defaultConfigPath()): Promise<Daem
       runtimeId: typeof parsed.runtimeId === 'string' ? parsed.runtimeId : null,
       runtimeName: typeof parsed.runtimeName === 'string' ? parsed.runtimeName : null,
       pollMs: typeof parsed.pollMs === 'number' ? parsed.pollMs : undefined,
+      maxConcurrent:
+        typeof parsed.maxConcurrent === 'number' && Number.isFinite(parsed.maxConcurrent)
+          ? Math.min(10, Math.max(1, Math.trunc(parsed.maxConcurrent)))
+          : undefined,
     }
   } catch {
     return null

@@ -1,9 +1,8 @@
 /**
- * 本地 CLI daemon 主循环：
- * 注册 Runtime → 心跳 → 轮询 claimLocalRun → 在独立 worktree 中执行 pi/opencode
- * → 批量上报事件 → git commit/push → completeLocalRun。
- *
- * 单机单用户 MVP：一次只执行一个运行（并发 1）。
+ * 本地 CLI daemon 主循环（支持多并发与运行中 Steering）：
+ * 注册 Runtime → 心跳/续租 → 轮询 claimLocalRun（最多 maxConcurrent 个活动运行）
+ * → 在独立 worktree 中执行 pi/opencode → 批量上报事件 → git commit/push → completeLocalRun。
+ * 活动运行期间每 1 秒轮询 pollLocalRunCommands 获取取消标记与纠偏指令。
  */
 import { hostname, platform, arch } from 'node:os'
 import { resolveServerUrl, resolveToken, saveDaemonConfig, type DaemonConfig } from './config'
@@ -35,6 +34,15 @@ const HEARTBEAT_MUTATION = `
     heartbeatLocalRuntime(input: $input) {
       ok
       cancelledRunIds
+    }
+  }
+`
+
+const POLL_COMMANDS_MUTATION = `
+  mutation PollLocalRunCommands($input: PollLocalRunCommandsInput!) {
+    pollLocalRunCommands(input: $input) {
+      cancelledRunIds
+      steeringMessages { runId messageId message }
     }
   }
 `
@@ -122,6 +130,13 @@ interface HeartbeatResult {
   heartbeatLocalRuntime: { ok: boolean; cancelledRunIds: string[] }
 }
 
+interface PollCommandsResult {
+  pollLocalRunCommands: {
+    cancelledRunIds: string[]
+    steeringMessages: Array<{ runId: string; messageId: string; message: string }>
+  }
+}
+
 interface CompleteResult {
   completeLocalRun: {
     taskId: string
@@ -135,7 +150,15 @@ interface CompleteResult {
 export interface RunDaemonOptions {
   name?: string | null
   pollMs?: number
+  maxConcurrent?: number
   config?: DaemonConfig
+}
+
+interface ActiveRunState {
+  runId: string
+  leaseId: string
+  abort: AbortController
+  steeringHandler: ((message: string) => boolean) | null
 }
 
 const ADAPTERS: Record<string, CliAdapter> = {
@@ -155,6 +178,17 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+function resolveMaxConcurrent(options: RunDaemonOptions, config: DaemonConfig | null): number {
+  const envRaw = process.env.WORKING_PLANE_DAEMON_MAX_CONCURRENT?.trim()
+  const envParsed = envRaw ? Number.parseInt(envRaw, 10) : undefined
+  const raw =
+    options.maxConcurrent ??
+    (Number.isFinite(envParsed) ? envParsed : undefined) ??
+    config?.maxConcurrent ??
+    2
+  return Math.min(10, Math.max(1, Math.trunc(raw) || 2))
+}
+
 export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
   const config = options.config ?? null
   const serverUrl = resolveServerUrl(config)
@@ -163,8 +197,12 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
     throw new Error('缺少 daemon Token：请先运行 wp-daemon login --server <url> --token wp_daemon_...')
   }
   const runtimeName =
-    options.name?.trim() || process.env.WORKING_PLANE_DAEMON_NAME?.trim() || config?.runtimeName?.trim() || hostname()
+    options.name?.trim() ||
+    process.env.WORKING_PLANE_DAEMON_NAME?.trim() ||
+    config?.runtimeName?.trim() ||
+    hostname()
   const pollMs = Math.max(500, Math.trunc(options.pollMs ?? config?.pollMs ?? 1500))
+  const maxConcurrent = resolveMaxConcurrent(options, config)
   const client = new GraphqlClient({
     serverUrl,
     token,
@@ -193,17 +231,33 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
         token,
         runtimeId,
         runtimeName,
+        maxConcurrent,
       })
     }
-    const available = tools.filter((item) => item.available).map((item) => `${item.tool}${item.version ? ` ${item.version}` : ''}`)
+    const available = tools
+      .filter((item) => item.available)
+      .map((item) => `${item.tool}${item.version ? ` ${item.version}` : ''}`)
     log(`Runtime 已注册：${data.registerLocalRuntime.name} (${runtimeId})`)
-    log(`检测到本地 CLI：${available.length > 0 ? available.join(', ') : '（无可用 pi / opencode）'}`)
+    log(
+      `检测到本地 CLI：${available.length > 0 ? available.join(', ') : '（无可用 pi / opencode）'} · 并发上限 ${maxConcurrent}`,
+    )
   }
 
   await register()
 
   let stopping = false
-  let active: { runId: string; leaseId: string; abort: AbortController } | null = null
+  const active = new Map<string, ActiveRunState>()
+  const runPromises = new Set<Promise<void>>()
+
+  const cancelActive = (ids: string[]): void => {
+    for (const id of ids) {
+      const state = active.get(id)
+      if (state !== undefined) {
+        log(`收到取消指令，终止运行 ${id.slice(0, 8)}`)
+        state.abort.abort()
+      }
+    }
+  }
 
   const heartbeat = async (): Promise<void> => {
     if (runtimeId === null) return
@@ -211,14 +265,13 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
       const data = await client.request<HeartbeatResult>(HEARTBEAT_MUTATION, {
         input: {
           runtimeId,
-          activeRuns: active ? [{ runId: active.runId, leaseId: active.leaseId }] : [],
+          activeRuns: [...active.values()].map((item) => ({
+            runId: item.runId,
+            leaseId: item.leaseId,
+          })),
         },
       })
-      const cancelled = data.heartbeatLocalRuntime.cancelledRunIds
-      if (active !== null && cancelled.includes(active.runId)) {
-        log(`收到取消指令，终止运行 ${active.runId.slice(0, 8)}`)
-        active.abort.abort()
-      }
+      cancelActive(data.heartbeatLocalRuntime.cancelledRunIds)
     } catch (cause) {
       const message = errorMessage(cause)
       log(`心跳失败：${message}`)
@@ -233,18 +286,52 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
     }
   }
 
+  const pollCommands = async (): Promise<void> => {
+    if (runtimeId === null || active.size === 0) return
+    try {
+      const data = await client.request<PollCommandsResult>(POLL_COMMANDS_MUTATION, {
+        input: {
+          runtimeId,
+          activeRuns: [...active.values()].map((item) => ({
+            runId: item.runId,
+            leaseId: item.leaseId,
+          })),
+        },
+      })
+      const result = data.pollLocalRunCommands
+      cancelActive(result.cancelledRunIds)
+      for (const message of result.steeringMessages) {
+        const state = active.get(message.runId)
+        if (state === undefined) continue
+        if (state.steeringHandler === null) {
+          log(`运行 ${message.runId.slice(0, 8)} 不支持运行中纠偏，忽略指令`)
+          continue
+        }
+        const delivered = state.steeringHandler(message.message)
+        log(
+          `运行 ${message.runId.slice(0, 8)} 纠偏指令${delivered ? '已投递 CLI' : '投递失败'}：${message.message.slice(0, 80)}`,
+        )
+      }
+    } catch (cause) {
+      log(`轮询控制命令失败：${errorMessage(cause)}`)
+    }
+  }
+
   const heartbeatTimer = setInterval(() => {
     void heartbeat()
   }, 10_000)
   heartbeatTimer.unref?.()
+  const commandsTimer = setInterval(() => {
+    void pollCommands()
+  }, 1000)
+  commandsTimer.unref?.()
 
-  const executeRun = async (claim: ClaimPayload): Promise<void> => {
+  const executeRun = async (claim: ClaimPayload, state: ActiveRunState): Promise<void> => {
     const startedAt = Date.now()
+    const shortId = claim.runId.slice(0, 8)
     log(
-      `领取运行 ${claim.runId.slice(0, 8)}：任务「${claim.taskTitle}」 CLI=${claim.cliTool} 分支=${claim.worktreeBranch}`,
+      `领取运行 ${shortId}：任务「${claim.taskTitle}」 CLI=${claim.cliTool} 分支=${claim.worktreeBranch}`,
     )
-    const abort = new AbortController()
-    active = { runId: claim.runId, leaseId: claim.leaseId, abort }
     let worktreePath: string | null = null
     let startCommit = ''
     let pendingEvents: AdapterEvent[] = []
@@ -259,7 +346,7 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
         })
       } catch (cause) {
         pendingEvents = [...batch, ...pendingEvents].slice(-200)
-        log(`事件上报失败（将重试）：${errorMessage(cause)}`)
+        log(`[${shortId}] 事件上报失败（将重试）：${errorMessage(cause)}`)
       }
     }
     const scheduleFlush = (): void => {
@@ -279,9 +366,9 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
         await client.request(FAIL_MUTATION, {
           input: { runId: claim.runId, leaseId: claim.leaseId, cancelled: true, error: message },
         })
-        log(`运行已取消：${claim.runId.slice(0, 8)}`)
+        log(`运行已取消：${shortId}`)
       } catch (cause) {
-        log(`上报取消失败：${errorMessage(cause)}`)
+        log(`[${shortId}] 上报取消失败：${errorMessage(cause)}`)
       }
     }
     const reportFailure = async (message: string, failureCategory?: string): Promise<void> => {
@@ -289,9 +376,9 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
         await client.request(FAIL_MUTATION, {
           input: { runId: claim.runId, leaseId: claim.leaseId, error: message, failureCategory },
         })
-        log(`运行失败：${claim.runId.slice(0, 8)} · ${message}`)
+        log(`运行失败：${shortId} · ${message}`)
       } catch (cause) {
-        log(`上报失败状态出错：${errorMessage(cause)}`)
+        log(`[${shortId}] 上报失败状态出错：${errorMessage(cause)}`)
       }
     }
 
@@ -306,8 +393,8 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
         })
         worktreePath = prepared.worktreePath
         startCommit = prepared.startCommit
-        if (prepared.fetchWarning) log(prepared.fetchWarning)
-        log(`worktree 就绪：${worktreePath}`)
+        if (prepared.fetchWarning) log(`[${shortId}] ${prepared.fetchWarning}`)
+        log(`[${shortId}] worktree 就绪：${worktreePath}`)
       } catch (cause) {
         await reportFailure(`准备 git worktree 失败：${errorMessage(cause)}`, 'tool_error')
         return
@@ -325,20 +412,23 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
           prompt: claim.prompt,
           cwd: worktreePath,
           timeoutMs: claim.timeoutMs,
-          signal: abort.signal,
+          signal: state.abort.signal,
           emit,
+          onSteeringReady: (handler) => {
+            state.steeringHandler = handler
+          },
         })
         output = result.output
         usage = result.usage
       } catch (cause) {
-        if (abort.signal.aborted) {
+        if (state.abort.signal.aborted) {
           await reportCancel('用户取消或 daemon 停止')
           return
         }
         await reportFailure(errorMessage(cause), 'tool_error')
         return
       }
-      if (abort.signal.aborted) {
+      if (state.abort.signal.aborted) {
         await reportCancel('用户取消或 daemon 停止')
         return
       }
@@ -356,7 +446,7 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
         await reportFailure(`Git 收尾失败：${errorMessage(cause)}`, 'tool_error')
         return
       }
-      if (finalized.gitNote) log(`Git 备注：${finalized.gitNote}`)
+      if (finalized.gitNote) log(`[${shortId}] Git 备注：${finalized.gitNote}`)
       scheduleFlush()
       await flushChain
       await flushEvents()
@@ -380,7 +470,7 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
         })
         const completed = data.completeLocalRun
         log(
-          `运行完成 ${claim.runId.slice(0, 8)}：状态=${completed.taskStatus} commit=${completed.run.commitHash?.slice(0, 8) ?? '—'} pushed=${String(completed.run.pushed ?? false)} memo=${completed.memoId?.slice(0, 8) ?? '—'} submission=${completed.submissionId?.slice(0, 8) ?? '—'}`,
+          `运行完成 ${shortId}：状态=${completed.taskStatus} commit=${completed.run.commitHash?.slice(0, 8) ?? '—'} pushed=${String(completed.run.pushed ?? false)} memo=${completed.memoId?.slice(0, 8) ?? '—'} submission=${completed.submissionId?.slice(0, 8) ?? '—'}`,
         )
       } catch (cause) {
         await reportFailure(`上报完成失败：${errorMessage(cause)}`, 'internal_error')
@@ -388,7 +478,6 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
     } finally {
       clearInterval(flushTimer)
       await flushChain
-      active = null
     }
   }
 
@@ -396,19 +485,19 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
     if (stopping) return
     stopping = true
     log('收到退出信号，停止 daemon…')
-    if (active !== null) active.abort.abort()
+    for (const state of active.values()) state.abort.abort()
   }
   process.on('SIGINT', onStop)
   process.on('SIGTERM', onStop)
 
   try {
     while (!stopping) {
-      if (active !== null) {
-        await sleep(100)
-        continue
-      }
       if (runtimeId === null) {
         await sleep(pollMs)
+        continue
+      }
+      if (active.size >= maxConcurrent) {
+        await sleep(150)
         continue
       }
       try {
@@ -417,10 +506,26 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
         })
         const claim = data.claimLocalRun
         if (claim === null) {
-          await sleep(pollMs)
+          await sleep(active.size > 0 ? Math.min(pollMs, 500) : pollMs)
           continue
         }
-        await executeRun(claim)
+        const state: ActiveRunState = {
+          runId: claim.runId,
+          leaseId: claim.leaseId,
+          abort: new AbortController(),
+          steeringHandler: null,
+        }
+        active.set(claim.runId, state)
+        const promise: Promise<void> = executeRun(claim, state)
+          .catch((cause) => {
+            log(`运行 ${claim.runId.slice(0, 8)} 异常：${errorMessage(cause)}`)
+          })
+          .finally(() => {
+            active.delete(claim.runId)
+            runPromises.delete(promise)
+          })
+        runPromises.add(promise)
+        // 立即继续尝试领取下一条，直到达到并发上限。
       } catch (cause) {
         const message = errorMessage(cause)
         log(`轮询领取失败：${message}`)
@@ -437,6 +542,9 @@ export async function runDaemon(options: RunDaemonOptions = {}): Promise<void> {
     }
   } finally {
     clearInterval(heartbeatTimer)
+    clearInterval(commandsTimer)
+    for (const state of active.values()) state.abort.abort()
+    await Promise.race([Promise.allSettled([...runPromises]), sleep(2000)])
     process.off('SIGINT', onStop)
     process.off('SIGTERM', onStop)
   }
