@@ -16,6 +16,8 @@ export default tseslint.config(
       'app/.build/**',
       'app/dist/**',
       'app/.tmp/**',
+      // Wails v3（Go）桌面 App spike：独立 Go 模块 + Vite 静态前端（含生成绑定），由 app-wails 自身工具链检查。
+      'app-wails/**',
       '.agentworkingplane/**',
       'docs/**',
       'workspaces/**',

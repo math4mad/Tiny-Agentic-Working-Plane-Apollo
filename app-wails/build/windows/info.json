@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.1.0",
+		"product_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.1.0",
+			"ProductVersion": "0.1.0",
+			"CompanyName": "Working Plane",
+			"FileDescription": "Working Plane desktop shell (Wails/Go) with embedded local CLI daemon",
+			"LegalCopyright": "(c) 2026, Working Plane",
+			"ProductName": "Working Plane",
+			"Comments": "Working Plane desktop"
+		}
+	}
+}

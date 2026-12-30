@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Working Plane
+Comment=Working Plane desktop shell (Wails/Go) with embedded local CLI daemon
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/Working Plane %u
+Terminal=false
+Type=Application
+Icon=Working Plane
+Categories=Utility;
+StartupWMClass=Working Plane
+
+ 
