@@ -66,3 +66,9 @@ Tiny-Agentic-Working-Plane 的技术中将状态管理替换为 apollo-server, a
 - 详细工具、Scope、错误码与示例见 `skills/working-plane/SKILL.md` 与 `docs/agent-guide.md`。
 - 本机 GraphQL：`http://127.0.0.1:4000/graphql`；本机 Apollo MCP：`http://127.0.0.1:8001/mcp`；远程使用 `WORKING_PLANE_PUBLIC_URL` + `/graphql` 或 `/agent-mcp`。
 - 认证使用 Human 提供的 Agent Token（`wp_agent_...`，放在环境变量 `WORKING_PLANE_AGENT_TOKEN` 或 MCP 配置中）；不要把 Token 写入仓库、日志或任务卡正文。
+
+---
+
+## Markdown 信息块（infographic blocks）
+
+本应用前端 `MarkdownView` 支持围栏代码块 info string `stats`（`值 | 说明`）、`cards`（`标题 | 正文` 或 `图标 | 标题 | 正文`）、`callout`（可选 `# 标题` + 正文）、`progress`（`标签 | 百分比`）渲染块级信息。在任务备注、Memo、Review、评论、项目文档需要结构化呈现时优先使用；不要写原始 HTML 或引入外部 CSS / 字体，格式错误会自动回退普通代码块。语法、图标白名单与限制见 `docs/markdown-infographic.md`；人工测试文档在项目 `project-working-plane` 的 Documents《Markdown Infographic 渲染测试》。
