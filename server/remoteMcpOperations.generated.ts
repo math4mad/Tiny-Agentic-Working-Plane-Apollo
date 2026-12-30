@@ -437,11 +437,11 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "GetEntityBacklinks",
-    "source": "query GetEntityBacklinks($uri: String, $kind: String, $id: ID, $linkType: EntityLinkType) {\n  entityBacklinks(uri: $uri, kind: $kind, id: $id, linkType: $linkType) {\n    id\n    fromUri\n    toUri\n    linkType\n    origin\n    excerpt\n    source {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    }\n    target {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    }\n  }\n}"
+    "source": "query GetEntityBacklinks($uri: String, $kind: String, $id: ID, $linkType: EntityLinkType) {\n  entityBacklinks(uri: $uri, kind: $kind, id: $id, linkType: $linkType) {\n    id\n    fromUri\n    toUri\n    linkType\n    origin\n    excerpt\n    source {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    projectBranch { projectId mainProjectId branchId name slug status gitBranch }\n    }\n    target {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    projectBranch { projectId mainProjectId branchId name slug status gitBranch }\n    }\n  }\n}"
   },
   {
     "name": "GetEntityLinks",
-    "source": "query GetEntityLinks($uri: String, $kind: String, $id: ID, $linkType: EntityLinkType) {\n  entityLinks(uri: $uri, kind: $kind, id: $id, linkType: $linkType) {\n    id\n    fromUri\n    toUri\n    linkType\n    origin\n    excerpt\n    source {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    }\n    target {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    }\n  }\n}"
+    "source": "query GetEntityLinks($uri: String, $kind: String, $id: ID, $linkType: EntityLinkType) {\n  entityLinks(uri: $uri, kind: $kind, id: $id, linkType: $linkType) {\n    id\n    fromUri\n    toUri\n    linkType\n    origin\n    excerpt\n    source {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    projectBranch { projectId mainProjectId branchId name slug status gitBranch }\n    }\n    target {\n      uri\n      kind\n      id\n      title\n      summary\n      exists\n      dangling\n      webPath\n    projectBranch { projectId mainProjectId branchId name slug status gitBranch }\n    }\n  }\n}"
   },
   {
     "name": "GetExpert",
@@ -853,7 +853,7 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   },
   {
     "name": "ResolveEntity",
-    "source": "query ResolveEntity($uri: String!) {\n  resolveEntity(uri: $uri) {\n    uri\n    kind\n    id\n    title\n    summary\n    exists\n    dangling\n    webPath\n  }\n}"
+    "source": "query ResolveEntity($uri: String!) {\n  resolveEntity(uri: $uri) {\n    uri\n    kind\n    id\n    title\n    summary\n    exists\n    dangling\n    webPath\n    projectBranch { projectId mainProjectId branchId name slug status gitBranch }\n  }\n}"
   },
   {
     "name": "ResolveMergeConflict",

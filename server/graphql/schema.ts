@@ -2429,6 +2429,24 @@ export const typeDefs = /* GraphQL */ `
     field
   }
 
+  """Project Branch 元信息（仅当实体属于 / 本身是 branch 项目时返回）。"""
+  type ProjectBranchInfo {
+    """分支项目 id（Project.id；与 branchId 相同）。"""
+    projectId: ID!
+    """主线（main）项目 id。"""
+    mainProjectId: ID!
+    """分支项目 id（语义别名；等价于 projectId）。"""
+    branchId: ID!
+    """分支名称（例如 feature/Asana）。"""
+    name: String!
+    """分支 slug。"""
+    slug: String!
+    """分支状态：active / merge_requested / merged / reverted / abandoned。"""
+    status: String!
+    """建议对齐的 git 分支名（与分支名称相同）。"""
+    gitBranch: String!
+  }
+
   """链接指向 / 来源实体摘要（不可见或不存在时 title/summary 为 null）。"""
   type LinkEntity {
     uri: String!
@@ -2439,6 +2457,8 @@ export const typeDefs = /* GraphQL */ `
     exists: Boolean!
     dangling: Boolean!
     webPath: String
+    """当前实体所属 / 本身 Project Branch 信息；main 项目实体为 null。"""
+    projectBranch: ProjectBranchInfo
   }
 
   """一条实体间链接（出链 / 反链通用）。"""

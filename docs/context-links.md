@@ -86,7 +86,7 @@ Query：
 
 - `entityLinks(uri: String, kind: String, id: ID, linkType: EntityLinkType): [EntityLink!]!`
 - `entityBacklinks(uri: String, kind: String, id: ID, linkType: EntityLinkType): [EntityLink!]!`
-- `resolveEntity(uri: String!): LinkEntity`
+- `resolveEntity(uri: String!): LinkEntity`（含 `projectBranch`）
 
 Mutation：
 
@@ -94,7 +94,8 @@ Mutation：
 
 类型：
 
-- `LinkEntity { uri kind id title summary exists dangling webPath }`
+- `LinkEntity { uri kind id title summary exists dangling webPath projectBranch }`
+- `ProjectBranchInfo { projectId mainProjectId branchId name slug status gitBranch }`：仅当实体属于/本身是 branch 项目时返回；main 项目实体为 `null`（`projectId/branchId` 为分支项目 id，`mainProjectId` 为主线项目 id，`gitBranch` 与分支同名，供 Agent 对齐 git 工作区）。覆盖 `resolveEntity` 与 `entityLinks/entityBacklinks` 的 `source/target`；实体包括 branch project、branch task、branch task activity 及同项目 proposal/attachment/research/document/run。
 - `EntityLink { id fromUri toUri linkType origin excerpt source target }`
 
 示例：

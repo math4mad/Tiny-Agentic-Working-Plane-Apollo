@@ -8,5 +8,6 @@ query ResolveEntity($uri: String!) {
     exists
     dangling
     webPath
+    projectBranch { projectId mainProjectId branchId name slug status gitBranch }
   }
 }

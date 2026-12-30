@@ -1399,6 +1399,16 @@ function toExpertPermissionsInput(
   return out
 }
 
+interface ProjectBranchInfoView {
+  projectId: string
+  mainProjectId: string
+  branchId: string
+  name: string
+  slug: string
+  status: string
+  gitBranch: string
+}
+
 interface ResolvedLinkEntityInternal {
   uri: string
   kind: string
@@ -1408,7 +1418,42 @@ interface ResolvedLinkEntityInternal {
   exists: boolean
   dangling: boolean
   webPath: string | null
+  projectBranch: ProjectBranchInfoView | null
   hidden: boolean
+}
+
+function branchInfoFromProject(project: {
+  id: string
+  kind?: string | null
+  parentProjectId?: string | null
+  branch?: { name: string; slug: string; status: string } | null
+} | null | undefined): ProjectBranchInfoView | null {
+  if (
+    project === null ||
+    project === undefined ||
+    project.kind !== 'branch' ||
+    typeof project.parentProjectId !== 'string' ||
+    project.parentProjectId.length === 0 ||
+    project.branch === null ||
+    project.branch === undefined
+  ) {
+    return null
+  }
+  return {
+    projectId: project.id,
+    mainProjectId: project.parentProjectId,
+    branchId: project.id,
+    name: project.branch.name,
+    slug: project.branch.slug,
+    status: project.branch.status,
+    gitBranch: project.branch.name,
+  }
+}
+
+async function projectBranchForId(projectId: string | null | undefined): Promise<ProjectBranchInfoView | null> {
+  if (typeof projectId !== 'string' || projectId.length === 0) return null
+  const org = await getWorkspaceOrg()
+  return branchInfoFromProject(org.projects.find((item) => item.id === projectId))
 }
 
 function publicLinkEntity(entity: ResolvedLinkEntityInternal) {
@@ -1421,6 +1466,7 @@ function publicLinkEntity(entity: ResolvedLinkEntityInternal) {
     exists: entity.exists,
     dangling: entity.dangling,
     webPath: entity.webPath,
+    projectBranch: entity.projectBranch,
   }
 }
 
@@ -1434,6 +1480,7 @@ function missingEntity(parsed: { kind: EntityUriKind; id: string }, uri: string)
     exists: false,
     dangling: true,
     webPath: null,
+    projectBranch: null,
     hidden: false,
   }
 }
@@ -1465,6 +1512,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: toWebPath(normalized),
+      projectBranch: null,
     }
   }
   if (kind === 'area') {
@@ -1478,6 +1526,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: null,
+      projectBranch: null,
     }
   }
   if (kind === 'project') {
@@ -1491,6 +1540,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: toWebPath(normalized, { projectId: project.id }),
+      projectBranch: branchInfoFromProject(project),
     }
   }
   if (kind === 'proposal') {
@@ -1503,6 +1553,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: toWebPath(normalized, { projectId: proposal.projectId }),
+      projectBranch: await projectBranchForId(proposal.projectId),
     }
   }
   if (kind === 'task') {
@@ -1516,6 +1567,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: toWebPath(normalized, { projectId: task.projectId }),
+      projectBranch: await projectBranchForId(task.projectId),
     }
   }
   if (kind === 'activity') {
@@ -1558,6 +1610,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: toWebPath(normalized, { projectId: task?.projectId ?? null, taskId }),
+      projectBranch: await projectBranchForId(task?.projectId),
     }
   }
   if (kind === 'research') {
@@ -1570,6 +1623,7 @@ async function resolveLinkEntityInternal(
         exists: true,
         dangling: false,
         webPath: null,
+        projectBranch: null,
       }
     }
     const researchAttachments = await listAttachments(null, 'research')
@@ -1582,6 +1636,7 @@ async function resolveLinkEntityInternal(
         exists: true,
         dangling: false,
         webPath: toWebPath(normalized, { projectId: attachment.projectId }),
+        projectBranch: await projectBranchForId(attachment.projectId),
       }
     }
     return missingEntity(parsed, normalized)
@@ -1597,6 +1652,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: null,
+      projectBranch: null,
     }
   }
   if (kind === 'attachment') {
@@ -1610,6 +1666,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: toWebPath(normalized, { projectId: attachment.projectId }),
+      projectBranch: await projectBranchForId(attachment.projectId),
     }
   }
   if (kind === 'expert') {
@@ -1632,6 +1689,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: null,
+      projectBranch: null,
     }
   }
   if (kind === 'run') {
@@ -1656,6 +1714,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: toWebPath(normalized, { projectId, taskId }),
+      projectBranch: await projectBranchForId(projectId),
     }
   }
   if (kind === 'memory') {
@@ -1670,6 +1729,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: null,
+      projectBranch: null,
     }
   }
   return null
