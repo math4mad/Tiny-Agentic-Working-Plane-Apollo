@@ -26,3 +26,5 @@ workspaces
 .agentworkingplane/mastra.db-*
 .agentworkingplane/agent-runs.json
 workspaces
+
+dist-daemon

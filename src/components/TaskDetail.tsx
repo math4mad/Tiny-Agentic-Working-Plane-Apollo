@@ -45,6 +45,7 @@ import { TaskPriorityField } from '@/components/task-detail/TaskPriorityField'
 import { TaskTagsField } from '@/components/task-detail/TaskTagsField'
 import { TaskTeamField } from '@/components/task-detail/TaskTeamField'
 import { TaskAgentPanel } from '@/components/task-detail/TaskAgentPanel'
+import { TaskLocalRunPanel } from '@/components/task-detail/TaskLocalRunPanel'
 import { TaskAcceptancePanel } from '@/components/task-detail/TaskAcceptancePanel'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -883,6 +884,8 @@ export function TaskDetail({
           </div>
 
           <TaskAgentPanel task={task} agents={agents} experts={experts} onUpdate={update} />
+
+          <TaskLocalRunPanel task={task} />
 
           {/* 关联卡片：上级卡片 + 子卡列表；支持从详情继续追加子卡。 */}
           <div className="mx-1.5 mt-3 rounded-lg border border-border/70 bg-background/35 p-2.5">

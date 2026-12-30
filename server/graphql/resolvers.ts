@@ -366,6 +366,28 @@ import {
   type AgentRunListFilter,
 } from '../agent/runs'
 import { requestAgentInput, submitAgentInput } from '../agent/sessionInput'
+import {
+  createLocalDaemonToken,
+  listLocalDaemonTokens,
+  revokeLocalDaemonToken,
+} from '../localDaemonTokens'
+import {
+  clearProjectRepository,
+  getProjectRepository,
+  listProjectRepositories,
+  registerLocalRuntime as registerLocalRuntimeRecord,
+  setProjectRepository,
+} from '../localRuntimes'
+import {
+  appendLocalRunEvents,
+  cancelLocalRun,
+  claimLocalRun,
+  completeLocalRun,
+  failLocalRun,
+  heartbeatLocalRuntime,
+  listLocalRuntimesView,
+  startLocalRun,
+} from '../localRuns'
 import { normalizeAgentActivityType } from '../../src/domain/agentActivity'
 import type { DurableAgentRunEvent } from '../agent/eventStore'
 import { instanceEnvApprovedTools } from '../agent/approval'
@@ -1869,6 +1891,22 @@ const JSONScalar = new GraphQLScalarType({
   parseLiteral: parseJsonLiteral,
 })
 
+/** 本地 daemon Token 鉴权：必须是有效 `wp_daemon_...` 且与当前工作区一致。 */
+function requireLocalDaemon(context: GraphQLContext): { id: string; workspaceId: string; name: string } {
+  const daemon = context.daemon ?? null
+  if (daemon === null) {
+    throw new GraphQLError('需要有效的本地 daemon Token（wp_daemon_...）', {
+      extensions: { code: 'UNAUTHENTICATED' },
+    })
+  }
+  if (daemon.workspaceId !== context.workspaceId) {
+    throw new GraphQLError('daemon Token 与当前工作区不匹配', {
+      extensions: { code: 'FORBIDDEN' },
+    })
+  }
+  return daemon
+}
+
 export const resolvers = {
   Upload: GraphQLUpload,
   JSON: JSONScalar,
@@ -1892,6 +1930,7 @@ export const resolvers = {
     direction: (relation: { direction?: string }) => relation.direction ?? 'outgoing',
   },
   AgentRunRecord: {
+    executionMode: (record: { executionMode?: string | null }) => record.executionMode ?? 'server',
     policySnapshot: (record: { policySnapshot?: Record<string, unknown> | null }) =>
       record.policySnapshot === undefined || record.policySnapshot === null
         ? null
@@ -2925,6 +2964,27 @@ export const resolvers = {
         ]
       }
       return replay.events.map(durableEventToAgentRunEvent)
+    },
+    localRuntimes: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return listLocalRuntimesView()
+    },
+    localDaemonTokens: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      await requireWorkspaceManager(context)
+      return listLocalDaemonTokens()
+    },
+    projectRepositories: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return listProjectRepositories()
+    },
+    projectRepository: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await requireVisibleProject(args.projectId, context)
+      return getProjectRepository(args.projectId)
     },
     taskAgentSession: async (
       _parent: unknown,
@@ -9077,10 +9137,306 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       requirePrincipal(context, 'TASKS_WRITE')
+      const record = await getAgentRunRecord(args.runId)
+      if (record !== null && record.executionMode === 'local') {
+        await requireVisibleTarget(record.taskId, context)
+        return cancelLocalRun(record.runId)
+      }
       const taskId = getAgentRunTaskId(args.runId)
       if (taskId === null) return false
       await requireVisibleTarget(taskId, context)
       return requestCancelAgentRun(args.runId)
+    },
+    createLocalDaemonToken: async (
+      _parent: unknown,
+      args: { input: { name: string } },
+      context: GraphQLContext,
+    ) => {
+      const user = await requireWorkspaceManager(context)
+      try {
+        const created = await createLocalDaemonToken(args.input, user.id)
+        await appendAuditEvent({
+          actor: auditActorFromUser(user),
+          action: 'local_daemon_token.created',
+          targetType: 'local_daemon_token',
+          targetId: created.tokenInfo.id,
+          workspaceId: context.workspaceId,
+          detail: `name=${created.tokenInfo.name}`,
+        })
+        return created
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    revokeLocalDaemonToken: async (
+      _parent: unknown,
+      args: { id: string },
+      context: GraphQLContext,
+    ) => {
+      const user = await requireWorkspaceManager(context)
+      const revoked = await revokeLocalDaemonToken(args.id)
+      if (revoked) {
+        await appendAuditEvent({
+          actor: auditActorFromUser(user),
+          action: 'local_daemon_token.revoked',
+          targetType: 'local_daemon_token',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+        })
+      }
+      return revoked
+    },
+    setProjectRepository: async (
+      _parent: unknown,
+      args: {
+        input: {
+          projectId: string
+          repoUrl: string
+          defaultBranch?: string | null
+          localPath?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      await requireVisibleProject(args.input.projectId, context)
+      await requireProjectCapability(context, args.input.projectId, 'write_project_content')
+      try {
+        const binding = await setProjectRepository(args.input, { userId: user.id })
+        await appendAuditEvent({
+          actor: auditActorFromUser(user),
+          action: 'project_repository.updated',
+          targetType: 'project',
+          targetId: binding.projectId,
+          workspaceId: context.workspaceId,
+          projectId: binding.projectId,
+          detail: `repo=${binding.repoUrl}; branch=${binding.defaultBranch}; localPath=${binding.localPath ?? '—'}`,
+        })
+        return binding
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    clearProjectRepository: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context)
+      await requireVisibleProject(args.projectId, context)
+      await requireProjectCapability(context, args.projectId, 'write_project_content')
+      const cleared = await clearProjectRepository(args.projectId)
+      if (cleared) {
+        await appendAuditEvent({
+          actor: auditActorFromUser(user),
+          action: 'project_repository.cleared',
+          targetType: 'project',
+          targetId: args.projectId,
+          workspaceId: context.workspaceId,
+          projectId: args.projectId,
+        })
+      }
+      return cleared
+    },
+    startLocalRun: async (
+      _parent: unknown,
+      args: {
+        input: {
+          taskId: string
+          runtimeId: string
+          cliTool: string
+          extraInstructions?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      requirePrincipal(context, 'ACTIVITY_WRITE')
+      const task = await requireTaskCapability(args.input.taskId, context, 'write_task')
+      try {
+        const result = await startLocalRun({
+          taskId: task.id,
+          runtimeId: args.input.runtimeId,
+          cliTool: args.input.cliTool,
+          extraInstructions: args.input.extraInstructions ?? null,
+          actor: {
+            id: principal.id,
+            kind: principal.kind,
+            name: context.actor.name || principal.id,
+          },
+        })
+        await publishTaskChange('UPDATED', { ...task, status: result.taskStatus as Task['status'] })
+        return { run: result.run, taskStatus: result.taskStatus }
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    registerLocalRuntime: async (
+      _parent: unknown,
+      args: {
+        input: {
+          runtimeId?: string | null
+          name: string
+          os: string
+          arch: string
+          tools: Array<{ tool: string; version?: string | null; available?: boolean | null }>
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      const daemon = requireLocalDaemon(context)
+      try {
+        const record = await registerLocalRuntimeRecord(args.input, {
+          userId: null,
+          userName: `daemon:${daemon.name}`,
+        })
+        return {
+          id: record.id,
+          name: record.name,
+          os: record.os,
+          arch: record.arch,
+          tools: record.tools,
+          online: true,
+          lastHeartbeatAt: record.lastHeartbeatAt,
+          createdAt: record.createdAt,
+          activeRunCount: 0,
+        }
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    heartbeatLocalRuntime: async (
+      _parent: unknown,
+      args: {
+        input: {
+          runtimeId: string
+          activeRuns?: Array<{ runId: string; leaseId: string }> | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      requireLocalDaemon(context)
+      try {
+        return await heartbeatLocalRuntime(
+          args.input.runtimeId,
+          args.input.activeRuns ?? [],
+        )
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    claimLocalRun: async (
+      _parent: unknown,
+      args: { input: { runtimeId: string } },
+      context: GraphQLContext,
+    ) => {
+      const daemon = requireLocalDaemon(context)
+      try {
+        return await claimLocalRun(args.input.runtimeId, daemon.name)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    appendLocalRunEvents: async (
+      _parent: unknown,
+      args: {
+        input: {
+          runId: string
+          leaseId: string
+          events: Array<{
+            type: string
+            delta?: string | null
+            error?: string | null
+            message?: string | null
+            toolName?: string | null
+            activityType?: string | null
+            durationMs?: number | null
+            exitCode?: number | null
+            contentHash?: string | null
+            stepIndex?: number | null
+            reason?: string | null
+          }>
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      requireLocalDaemon(context)
+      const run = await getAgentRunRecord(args.input.runId)
+      if (run === null || !run.runtimeId) {
+        throw new GraphQLError('本地运行不存在', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      try {
+        return await appendLocalRunEvents(run.runtimeId, args.input)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    completeLocalRun: async (
+      _parent: unknown,
+      args: {
+        input: {
+          runId: string
+          leaseId: string
+          output: string
+          changedFiles?: string[] | null
+          branch?: string | null
+          commitHash?: string | null
+          pushed?: boolean | null
+          cliVersion?: string | null
+          worktreePath?: string | null
+          durationMs?: number | null
+          gitNote?: string | null
+          usage?: {
+            model?: string | null
+            inputTokens?: number | null
+            outputTokens?: number | null
+            totalTokens?: number | null
+            cacheReadTokens?: number | null
+            cacheWriteTokens?: number | null
+          } | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      requireLocalDaemon(context)
+      const run = await getAgentRunRecord(args.input.runId)
+      if (run === null || !run.runtimeId) {
+        throw new GraphQLError('本地运行不存在', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      try {
+        const result = await completeLocalRun(run.runtimeId, args.input)
+        await publishActivityChange('MEMO_CREATED', result.taskId)
+        await publishActivityChange('SUBMISSION_CREATED', result.taskId)
+        const updatedTask = await getTask(result.taskId)
+        if (updatedTask !== null) await publishTaskChange('UPDATED', updatedTask)
+        return result
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+    },
+    failLocalRun: async (
+      _parent: unknown,
+      args: {
+        input: {
+          runId: string
+          leaseId: string
+          error?: string | null
+          cancelled?: boolean | null
+          failureCategory?: string | null
+        }
+      },
+      context: GraphQLContext,
+    ) => {
+      requireLocalDaemon(context)
+      const run = await getAgentRunRecord(args.input.runId)
+      if (run === null || !run.runtimeId) {
+        throw new GraphQLError('本地运行不存在', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      try {
+        return await failLocalRun(run.runtimeId, args.input)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
     },
     runDelegatedAgent: async (
       _parent: unknown,
@@ -9136,6 +9492,11 @@ export const resolvers = {
         throw new GraphQLError('运行记录不存在', { extensions: { code: 'BAD_USER_INPUT' } })
       }
       await requireVisibleTarget(source.taskId, context)
+      if (source.executionMode === 'local') {
+        throw new GraphQLError('本地 CLI 运行暂不支持 retryAgentRun，请重新发起 startLocalRun', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
       try {
         assertAgentRunRetryable(source)
       } catch (cause) {

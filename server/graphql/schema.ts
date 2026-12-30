@@ -1879,6 +1879,195 @@ export const typeDefs = /* GraphQL */ `
     skillIds: [ID!]
     """本次运行注入的 Skill 版本引用（不含 instructions 全文）。"""
     skillVersions: [AgentRunSkillVersion!]
+    """执行方式：server（服务端 Runtime）或 local（本地 CLI daemon）。"""
+    executionMode: String!
+    """本地 Runtime id（仅本地运行）。"""
+    runtimeId: ID
+    runtimeName: String
+    cliTool: String
+    baseBranch: String
+    worktreeBranch: String
+    commitHash: String
+    pushed: Boolean
+    cliVersion: String
+  }
+
+  # —— 本地 CLI daemon 与项目仓库绑定（MVP） ——
+
+  type LocalCliToolInfo {
+    tool: String!
+    version: String
+    available: Boolean!
+  }
+
+  type LocalRuntime {
+    id: ID!
+    name: String!
+    os: String!
+    arch: String!
+    tools: [LocalCliToolInfo!]!
+    online: Boolean!
+    lastHeartbeatAt: String
+    createdAt: String!
+    activeRunCount: Int!
+  }
+
+  type LocalDaemonToken {
+    id: ID!
+    name: String!
+    tokenPrefix: String!
+    createdAt: String!
+    lastUsedAt: String
+    revokedAt: String
+  }
+
+  type LocalDaemonTokenCreated {
+    token: String!
+    tokenInfo: LocalDaemonToken!
+  }
+
+  type ProjectRepository {
+    projectId: ID!
+    repoUrl: String!
+    defaultBranch: String!
+    localPath: String
+    updatedAt: String!
+  }
+
+  type LocalRunClaim {
+    runId: ID!
+    leaseId: ID!
+    taskId: ID!
+    taskTitle: String!
+    projectId: ID
+    cliTool: String!
+    prompt: String!
+    repoUrl: String!
+    baseBranch: String!
+    worktreeBranch: String!
+    localPath: String
+    timeoutMs: Int!
+  }
+
+  type LocalRuntimeHeartbeatResult {
+    ok: Boolean!
+    cancelledRunIds: [ID!]!
+  }
+
+  type LocalRunEventAppendResult {
+    accepted: Int!
+    lastSeq: Int!
+  }
+
+  type LocalRunCompletionResult {
+    run: AgentRunRecord!
+    taskId: ID!
+    taskStatus: TaskStatus!
+    memoId: ID
+    submissionId: ID
+  }
+
+  type StartLocalRunResult {
+    run: AgentRunRecord!
+    taskStatus: TaskStatus!
+  }
+
+  input LocalCliToolInput {
+    tool: String!
+    version: String
+    available: Boolean
+  }
+
+  input RegisterLocalRuntimeInput {
+    runtimeId: ID
+    name: String!
+    os: String!
+    arch: String!
+    tools: [LocalCliToolInput!]!
+  }
+
+  input LocalActiveRunInput {
+    runId: ID!
+    leaseId: ID!
+  }
+
+  input HeartbeatLocalRuntimeInput {
+    runtimeId: ID!
+    activeRuns: [LocalActiveRunInput!]
+  }
+
+  input CreateLocalDaemonTokenInput {
+    name: String!
+  }
+
+  input SetProjectRepositoryInput {
+    projectId: ID!
+    repoUrl: String!
+    defaultBranch: String
+    localPath: String
+  }
+
+  input StartLocalRunInput {
+    taskId: ID!
+    runtimeId: ID!
+    cliTool: String!
+    extraInstructions: String
+  }
+
+  input ClaimLocalRunInput {
+    runtimeId: ID!
+  }
+
+  input LocalRunEventInput {
+    type: String!
+    delta: String
+    error: String
+    message: String
+    toolName: String
+    activityType: String
+    durationMs: Int
+    exitCode: Int
+    contentHash: String
+    stepIndex: Int
+    reason: String
+  }
+
+  input AppendLocalRunEventsInput {
+    runId: ID!
+    leaseId: ID!
+    events: [LocalRunEventInput!]!
+  }
+
+  input LocalRunUsageInput {
+    model: String
+    inputTokens: Int
+    outputTokens: Int
+    totalTokens: Int
+    cacheReadTokens: Int
+    cacheWriteTokens: Int
+  }
+
+  input CompleteLocalRunInput {
+    runId: ID!
+    leaseId: ID!
+    output: String!
+    changedFiles: [String!]
+    branch: String
+    commitHash: String
+    pushed: Boolean
+    cliVersion: String
+    worktreePath: String
+    durationMs: Int
+    gitNote: String
+    usage: LocalRunUsageInput
+  }
+
+  input FailLocalRunInput {
+    runId: ID!
+    leaseId: ID!
+    error: String
+    cancelled: Boolean
+    failureCategory: String
   }
 
   """Mastra Observability trace 中的单个 span 摘要。"""
@@ -5246,6 +5435,14 @@ export const typeDefs = /* GraphQL */ `
     agentRunTrace(runId: ID!, limit: Int): AgentRunTrace
     """读取一次运行的持久化活动流事件（按 seq 升序；afterSeq 用于增量/重放补齐）。"""
     agentRunEvents(runId: ID!, afterSeq: Int): [AgentRunEvent!]!
+    """本地 CLI Runtime 列表（在线状态 / 可用 CLI / 活动运行数）。"""
+    localRuntimes: [LocalRuntime!]!
+    """本地 daemon 专用 Token 列表（仅工作区所有者 / 管理员）。"""
+    localDaemonTokens: [LocalDaemonToken!]!
+    """全部项目仓库绑定（需 TASKS_READ）。"""
+    projectRepositories: [ProjectRepository!]!
+    """单个项目仓库绑定（需项目可见）。"""
+    projectRepository(projectId: ID!): ProjectRepository
     """当前工作区可见的专家列表（Human 按角色可见性过滤；Agent Token 需 TASKS_READ）。"""
     experts: [Expert!]!
     """按 id 读取单个专家；不可见或不存在返回 null。"""
@@ -5665,6 +5862,28 @@ export const typeDefs = /* GraphQL */ `
     requestAgentInput(runId: ID!, prompt: String!): AgentRunRecord!
     """回复 Needs Input 输入并续跑（旧 run 取消，新 run previousRunId 关联旧 run）。"""
     submitAgentInput(runId: ID!, input: String!): AgentRunResult!
+    """创建本地 daemon 专用 Token（明文仅返回一次；仅工作区所有者 / 管理员）。"""
+    createLocalDaemonToken(input: CreateLocalDaemonTokenInput!): LocalDaemonTokenCreated!
+    """吊销本地 daemon 专用 Token（仅工作区所有者 / 管理员）。"""
+    revokeLocalDaemonToken(id: ID!): Boolean!
+    """设置项目绑定的 Git 仓库与默认分支（Human）。"""
+    setProjectRepository(input: SetProjectRepositoryInput!): ProjectRepository!
+    """清除项目仓库绑定（Human）。"""
+    clearProjectRepository(projectId: ID!): Boolean!
+    """在指定本地 Runtime 的 CLI 上发起一次任务运行（入队，等待 daemon 领取）。"""
+    startLocalRun(input: StartLocalRunInput!): StartLocalRunResult!
+    """daemon 注册或更新本地 Runtime（daemon Token）。"""
+    registerLocalRuntime(input: RegisterLocalRuntimeInput!): LocalRuntime!
+    """daemon 心跳并续租活动运行（daemon Token）。"""
+    heartbeatLocalRuntime(input: HeartbeatLocalRuntimeInput!): LocalRuntimeHeartbeatResult!
+    """daemon 领取排队中的本地运行（daemon Token；无任务返回 null）。"""
+    claimLocalRun(input: ClaimLocalRunInput!): LocalRunClaim
+    """daemon 批量上报运行事件（daemon Token）。"""
+    appendLocalRunEvents(input: AppendLocalRunEventsInput!): LocalRunEventAppendResult!
+    """daemon 上报运行完成（daemon Token；服务端写 Memo/Submission 并推进 review）。"""
+    completeLocalRun(input: CompleteLocalRunInput!): LocalRunCompletionResult!
+    """daemon 上报运行失败/取消（daemon Token）。"""
+    failLocalRun(input: FailLocalRunInput!): AgentRunRecord!
     """新建保存视图（共享视图或当前主体的个人视图；需 TASKS_WRITE）。"""
     createSavedView(input: CreateSavedViewInput!): SavedView!
     """更新保存视图（所有者或工作区管理者；支持 expectedVersion 乐观锁）。"""

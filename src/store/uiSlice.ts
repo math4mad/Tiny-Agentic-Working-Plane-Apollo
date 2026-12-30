@@ -38,6 +38,7 @@ export type SettingsSectionId =
   | 'experts'
   | 'memory'
   | 'agent'
+  | 'localRuntimes'
   | 'usage'
   | 'guidance'
   | 'connectors'

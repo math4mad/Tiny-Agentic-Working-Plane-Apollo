@@ -1,7 +1,7 @@
 /**
  * 设置面板的分区注册表：导航与搜索都从这里读取，新增分区只需追加一项。
  */
-import { BarChart3, BookOpen, Bot, Cable, FileText, Languages, MonitorCog, Plug, ScrollText, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { BarChart3, BookOpen, Bot, Cable, FileText, Languages, MonitorCog, Plug, ScrollText, Server, Settings2, ShieldCheck, type LucideIcon } from 'lucide-react'
 import type { TranslateTextFn } from '@/i18n'
 import type { SettingsSectionId } from '@/store/uiSlice'
 
@@ -133,6 +133,27 @@ export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionDef> = [
     hint: 'Agent API Token 与权限范围',
     icon: Plug,
     keywords: ['MCP', 'Agent', 'Token', '连接', '工具', '权限', 'scope', '配置', '调用'],
+  },
+  {
+    id: 'localRuntimes',
+    label: '本地 Runtime',
+    group: 'integration',
+    hint: '本地 CLI daemon（pi / opencode）、daemon Token、项目仓库绑定',
+    icon: Server,
+    keywords: [
+      '本地',
+      'Runtime',
+      'Runtime',
+      'daemon',
+      'CLI',
+      'pi',
+      'opencode',
+      'worktree',
+      '仓库',
+      'GitHub',
+      'Token',
+      '本地 Agent',
+    ],
   },
   {
     id: 'guidance',

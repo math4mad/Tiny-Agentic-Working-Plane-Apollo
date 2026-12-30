@@ -25,7 +25,10 @@
     "site:dev": "vite --config site/vite.config.ts",
     "site:typecheck": "tsc -p site/tsconfig.json",
     "site:build": "pnpm run docs && tsc -p site/tsconfig.json && vite build --config site/vite.config.ts",
-    "site:preview": "vite preview --config site/vite.config.ts"
+    "site:preview": "vite preview --config site/vite.config.ts",
+    "daemon:dev": "tsx daemon/src/index.ts",
+    "daemon:build": "esbuild daemon/src/index.ts --bundle --platform=node --format=esm --outfile=dist-daemon/index.mjs",
+    "daemon:start": "node dist-daemon/index.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

@@ -21,6 +21,7 @@ import { AppearanceSettings } from './AppearanceSettings'
 import { ExpertsSettings } from './ExpertsSettings'
 import { InstanceAdminSection } from './InstanceAdminSection'
 import { LanguageSettings } from './LanguageSettings'
+import { LocalRuntimesSettings } from './LocalRuntimesSettings'
 import { MarkdownSettings } from './MarkdownSettings'
 import { MemorySettings } from './MemorySettings'
 import { SettingsNav } from './SettingsNav'
@@ -49,6 +50,8 @@ function SectionContent({ id }: { id: SettingsSectionId }) {
       return <MemorySettings />
     case 'agent':
       return <AgentSettings />
+    case 'localRuntimes':
+      return <LocalRuntimesSettings />
     case 'usage':
       return <UsageSettings />
     case 'guidance':

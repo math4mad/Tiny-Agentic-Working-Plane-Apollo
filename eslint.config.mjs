@@ -11,6 +11,7 @@ export default tseslint.config(
       'node_modules/**',
       'dist/**',
       'dist-server/**',
+      'dist-daemon/**',
       'site/dist/**',
       'app/.build/**',
       'app/dist/**',
@@ -53,7 +54,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['server/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs', '*.config.ts', 'site/vite.config.ts'],
+    files: ['server/**/*.ts', 'daemon/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.mjs', '*.config.ts', 'site/vite.config.ts'],
     languageOptions: {
       globals: { ...globals.node },
     },

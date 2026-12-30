@@ -71,6 +71,15 @@ const AGENT_RUN_RECORD_FIELDS = gql`
       name
       version
     }
+    executionMode
+    runtimeId
+    runtimeName
+    cliTool
+    baseBranch
+    worktreeBranch
+    commitHash
+    pushed
+    cliVersion
   }
 `
 

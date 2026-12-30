@@ -25,6 +25,7 @@ import {
   type WorkspaceRuntime,
 } from './storage'
 import { resolveAgentWorkspaceId } from './agents'
+import { resolveDaemonWorkspaceId } from './localDaemonTokens'
 
 const REGISTRY_FILE = join(homedir(), '.agentworking-plane', 'workspaces.json')
 
@@ -175,10 +176,12 @@ export async function resolveRequestWorkspace(req: IncomingMessage): Promise<Wor
   if (typeof authorization === 'string' && authorization.trim().length > 0) {
     const match = /^Bearer\s+(.+)$/i.exec(authorization.trim())
     if (match) {
-      const workspaceId = await resolveAgentWorkspaceId(match[1].trim())
+      const rawToken = match[1].trim()
+      const daemonWorkspaceId = await resolveDaemonWorkspaceId(rawToken)
+      const workspaceId = daemonWorkspaceId ?? (await resolveAgentWorkspaceId(rawToken))
       if (workspaceId !== null) {
         const record = records.find((item) => item.id === workspaceId)
-        // 已归档工作区不接受 Agent Token 请求；回退默认工作区后 Token 校验会失败。
+        // 已归档工作区不接受 Agent/daemon Token 请求；回退默认工作区后 Token 校验会失败。
         if (record && record.archivedAt === null) return runtimeOf(record)
       }
     }

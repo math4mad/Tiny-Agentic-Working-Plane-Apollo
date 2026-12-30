@@ -431,7 +431,11 @@ export function TaskAgentPanel({ task, agents, experts, onUpdate }: TaskAgentPan
                             : 'bg-sky-500',
                     )}
                   />
-                  <span className="font-medium text-foreground/80">{runItem.role}</span>
+                  <span className="font-medium text-foreground/80">
+                    {runItem.executionMode === 'local'
+                      ? `${tText('本地')} ${runItem.cliTool ?? ''}`.trim()
+                      : runItem.role}
+                  </span>
                   <span>{runItem.lifecycleState}</span>
                   <span className="ml-auto tabular-nums">
                     {new Date(runItem.startedAt).toLocaleString()}

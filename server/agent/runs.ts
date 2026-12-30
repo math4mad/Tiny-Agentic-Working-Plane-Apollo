@@ -91,6 +91,28 @@ export interface AgentRunRecord {
   skillIds?: string[] | null
   /** 本次运行注入的 Skill 版本引用（id / name / version）。 */
   skillVersions?: Array<{ skillId: string; name: string; version: number }> | null
+  /** 执行方式：server（服务端 Mastra Runtime，缺省）或 local（本地 CLI daemon）。 */
+  executionMode?: 'server' | 'local'
+  /** 本地 Runtime 元信息（仅 executionMode=local）。 */
+  runtimeId?: string | null
+  runtimeName?: string | null
+  cliTool?: string | null
+  baseBranch?: string | null
+  worktreeBranch?: string | null
+  commitHash?: string | null
+  pushed?: boolean | null
+  cliVersion?: string | null
+  worktreePath?: string | null
+  /** 本地运行租约（仅 executionMode=local）。 */
+  leaseId?: string | null
+  leaseExpiresAt?: string | null
+  heartbeatAt?: string | null
+  cancelRequestedAt?: string | null
+  /** 本地执行的内部输入（不暴露到 GraphQL）。 */
+  prompt?: string | null
+  repoUrl?: string | null
+  localPath?: string | null
+  timeoutMs?: number | null
 }
 
 interface RunsIndex {
@@ -229,6 +251,24 @@ export function normalizeAgentRunRecord(raw: unknown): AgentRunRecord | null {
     automationId: strOrNull(item.automationId),
     guidanceSource: strOrNull(item.guidanceSource),
     guidanceVersion: numOrNull(item.guidanceVersion),
+    executionMode: item.executionMode === 'local' ? 'local' : 'server',
+    runtimeId: strOrNull(item.runtimeId),
+    runtimeName: strOrNull(item.runtimeName),
+    cliTool: strOrNull(item.cliTool),
+    baseBranch: strOrNull(item.baseBranch),
+    worktreeBranch: strOrNull(item.worktreeBranch),
+    commitHash: strOrNull(item.commitHash),
+    pushed: typeof item.pushed === 'boolean' ? item.pushed : null,
+    cliVersion: strOrNull(item.cliVersion),
+    worktreePath: strOrNull(item.worktreePath),
+    leaseId: strOrNull(item.leaseId),
+    leaseExpiresAt: strOrNull(item.leaseExpiresAt),
+    heartbeatAt: strOrNull(item.heartbeatAt),
+    cancelRequestedAt: strOrNull(item.cancelRequestedAt),
+    prompt: strOrNull(item.prompt),
+    repoUrl: strOrNull(item.repoUrl),
+    localPath: strOrNull(item.localPath),
+    timeoutMs: numOrNull(item.timeoutMs),
     mcpConnectorIds: Array.isArray(item.mcpConnectorIds)
       ? item.mcpConnectorIds.filter((value): value is string => typeof value === 'string')
       : null,
@@ -453,8 +493,55 @@ export type AgentRunFinishPatch = Partial<
     | 'reviewId'
     | 'orphanedAt'
     | 'mcpConnectorIds'
+    | 'commitHash'
+    | 'pushed'
+    | 'cliVersion'
+    | 'worktreePath'
   >
 >
+
+/** 本地运行可更新字段（不改生命周期、不触发统计；由调用方管理状态迁移）。 */
+export interface AgentRunLocalFieldPatch {
+  leaseId?: string | null
+  leaseExpiresAt?: string | null
+  heartbeatAt?: string | null
+  cancelRequestedAt?: string | null
+  runtimeId?: string | null
+  runtimeName?: string | null
+  cliTool?: string | null
+  cliVersion?: string | null
+  worktreePath?: string | null
+  commitHash?: string | null
+  pushed?: boolean | null
+}
+
+/** 更新本地运行控制字段（租约/心跳/取消标记/结果元信息）。 */
+export async function patchAgentRunFields(
+  runId: string,
+  patch: AgentRunLocalFieldPatch,
+): Promise<AgentRunRecord | null> {
+  return enqueue(async () => {
+    const runs = await readIndex()
+    const index = runs.findIndex((item) => item.runId === runId)
+    if (index < 0) return null
+    const current = runs[index] as AgentRunRecord
+    const next: AgentRunRecord = { ...current }
+    if (patch.leaseId !== undefined) next.leaseId = patch.leaseId
+    if (patch.leaseExpiresAt !== undefined) next.leaseExpiresAt = patch.leaseExpiresAt
+    if (patch.heartbeatAt !== undefined) next.heartbeatAt = patch.heartbeatAt
+    if (patch.cancelRequestedAt !== undefined) next.cancelRequestedAt = patch.cancelRequestedAt
+    if (patch.runtimeId !== undefined) next.runtimeId = patch.runtimeId
+    if (patch.runtimeName !== undefined) next.runtimeName = patch.runtimeName
+    if (patch.cliTool !== undefined) next.cliTool = patch.cliTool
+    if (patch.cliVersion !== undefined) next.cliVersion = patch.cliVersion
+    if (patch.worktreePath !== undefined) next.worktreePath = patch.worktreePath
+    if (patch.commitHash !== undefined) next.commitHash = patch.commitHash
+    if (patch.pushed !== undefined) next.pushed = patch.pushed
+    runs[index] = next
+    await writeIndex(runs)
+    return next
+  })
+}
 
 /** 更新一次运行的结果字段（结束时间、耗时、token、trace、产出 id、失败分类等）。 */
 export async function finishAgentRun(
@@ -505,6 +592,10 @@ export async function finishAgentRun(
       next.mcpConnectorIds =
         patch.mcpConnectorIds === null ? null : [...patch.mcpConnectorIds]
     }
+    if (patch.commitHash !== undefined) next.commitHash = patch.commitHash
+    if (patch.pushed !== undefined) next.pushed = patch.pushed
+    if (patch.cliVersion !== undefined) next.cliVersion = patch.cliVersion
+    if (patch.worktreePath !== undefined) next.worktreePath = patch.worktreePath
     if (isTerminalAgentLifecycleState(next.lifecycleState)) {
       next.endedAt = next.endedAt ?? outcome.record.transitions.at(-1)?.at ?? now
       next.durationMs = next.durationMs ?? computeDurationMs(next.startedAt, next.endedAt)
@@ -690,6 +781,8 @@ export async function sweepOrphanAgentRuns(
     for (let i = 0; i < runs.length; i += 1) {
       const current = runs[i] as AgentRunRecord
       if (isTerminalAgentLifecycleState(current.lifecycleState)) continue
+      // 本地 daemon 运行由租约/心跳管理，服务端重启不直接判死（由过期清理接管）。
+      if (current.executionMode === 'local') continue
       const summary = '服务重启，运行被中断（孤儿运行）'
       const outcome = applyLifecycleTransition(current, 'failed', {
         reason: 'server_restart',

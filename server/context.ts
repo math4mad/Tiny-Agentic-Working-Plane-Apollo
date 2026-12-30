@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Actor } from '../src/domain/activity'
 import { resolveAgentToken, type PublicAgent } from './agents'
+import { resolveDaemonToken, type ResolvedDaemonToken } from './localDaemonTokens'
 import { resolveUserFromRequest, type PublicUser } from './auth'
 import { workspaceInfo } from './storage'
 import { isWorkspaceMember } from './workspaces'
@@ -23,6 +24,8 @@ export interface GraphQLContext {
   /** 当前工作区的 Human 成员（数据访问权限用）。 */
   user: PublicUser | null
   agent: PublicAgent | null
+  /** 本地 CLI daemon 专用 Token 主体（`wp_daemon_...`）；仅可调用本地运行协议接口。 */
+  daemon?: ResolvedDaemonToken | null
   actor: Actor
   workspaceId: string
   req: IncomingMessage | null
@@ -36,6 +39,7 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
   account: PublicUser | null
   user: PublicUser | null
   agent: PublicAgent | null
+  daemon: ResolvedDaemonToken | null
   actor: Actor
   workspaceId: string
   projectAccess?: ProjectAccessSnapshot
@@ -45,12 +49,31 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
   const authorization = req.headers.authorization
   if (typeof authorization === 'string' && authorization.trim().length > 0) {
     const match = /^Bearer\s+(.+)$/i.exec(authorization.trim())
+    if (match) {
+      const rawToken = match[1].trim()
+      const daemon = await resolveDaemonToken(rawToken)
+      if (daemon !== null && daemon.workspaceId === workspaceId) {
+        return {
+          account: null,
+          user: null,
+          agent: null,
+          daemon,
+          actor: { kind: 'agent', name: `daemon:${daemon.name}`, modelId: null },
+          workspaceId,
+          projectAccess: await loadProjectAccessSnapshot(workspaceId, {
+            userId: null,
+            isAgent: true,
+          }),
+        }
+      }
+    }
     const agent = match ? await resolveAgentToken(match[1].trim()) : null
     if (agent !== null) {
       return {
         account: null,
         user: null,
         agent,
+        daemon: null,
         actor: { kind: 'agent', name: agent.name, modelId: agent.modelId },
         workspaceId,
         projectAccess: await loadProjectAccessSnapshot(workspaceId, {
@@ -63,6 +86,7 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
       account: null,
       user: null,
       agent: null,
+      daemon: null,
       actor: { kind: 'agent', name: 'Anonymous Agent', modelId: null },
       workspaceId,
     }
@@ -78,7 +102,7 @@ export async function resolveContextParts(req: IncomingMessage): Promise<{
     user !== null
       ? await loadProjectAccessSnapshot(workspaceId, { userId: user.id, isAgent: false })
       : undefined
-  return { account, user, agent: null, actor, workspaceId, projectAccess }
+  return { account, user, agent: null, daemon: null, actor, workspaceId, projectAccess }
 }
 
 /** 构造 Apollo Server HTTP context。 */
