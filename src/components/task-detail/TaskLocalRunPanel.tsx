@@ -74,6 +74,7 @@ export function TaskLocalRunPanel({ task }: { task: Task }) {
     const list: Array<{
       value: string
       runtimeId: string
+      runtimeName: string
       cliTool: string
       label: string
     }> = []
@@ -84,6 +85,7 @@ export function TaskLocalRunPanel({ task }: { task: Task }) {
         list.push({
           value: `${runtime.id}:${tool.tool}`,
           runtimeId: runtime.id,
+          runtimeName: runtime.name,
           cliTool: tool.tool,
           label: `${runtime.name} · ${tool.tool}${tool.version ? ` (${tool.version})` : ''}`,
         })
@@ -91,6 +93,10 @@ export function TaskLocalRunPanel({ task }: { task: Task }) {
     }
     return list
   }, [runtimes])
+  const piOption = useMemo(
+    () => options.find((item) => item.cliTool === 'pi') ?? null,
+    [options],
+  )
 
   const [selection, setSelection] = useState('')
   const [instructions, setInstructions] = useState('')
@@ -185,13 +191,11 @@ export function TaskLocalRunPanel({ task }: { task: Task }) {
     }
   }, [currentRunId])
 
-  async function start(): Promise<void> {
+  async function startWith(selected: {
+    runtimeId: string
+    cliTool: string
+  }): Promise<void> {
     if (busy) return
-    const selected = options.find((item) => item.value === selection)
-    if (selected === undefined) {
-      setError(tText('没有在线的本地 Runtime 或可用 CLI'))
-      return
-    }
     if (repo === null) {
       setError(tText('项目尚未绑定仓库：请先在设置 → 本地 Runtime 绑定仓库'))
       return
@@ -229,6 +233,16 @@ export function TaskLocalRunPanel({ task }: { task: Task }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function start(): Promise<void> {
+    if (busy) return
+    const selected = options.find((item) => item.value === selection)
+    if (selected === undefined) {
+      setError(tText('没有在线的本地 Runtime 或可用 CLI'))
+      return
+    }
+    await startWith({ runtimeId: selected.runtimeId, cliTool: selected.cliTool })
   }
 
   async function cancel(): Promise<void> {
@@ -296,6 +310,26 @@ export function TaskLocalRunPanel({ task }: { task: Task }) {
         </div>
       ) : (
         <div className="mt-2 flex flex-col gap-1.5">
+          {piOption !== null && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-2">
+              <span className="min-w-0 flex-1 text-[10.5px] leading-relaxed text-muted-foreground">
+                {tText('快速派单：使用在线 Runtime「{{runtime}}」的 pi CLI 在独立 worktree 中执行', {
+                  runtime: piOption.runtimeName,
+                })}
+              </span>
+              <Button
+                size="xs"
+                className="h-7 shrink-0 gap-1 text-[11px]"
+                disabled={busy || taskCompleted || repo === null}
+                onClick={() =>
+                  void startWith({ runtimeId: piOption.runtimeId, cliTool: piOption.cliTool })
+                }
+              >
+                <Play className="size-3" />
+                {busy ? tText('提交中…') : tText('派任务给 pi Agent')}
+              </Button>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <span className="w-[4.5rem] shrink-0 text-[11px] text-muted-foreground">
               {tText('本地 Runtime')}
