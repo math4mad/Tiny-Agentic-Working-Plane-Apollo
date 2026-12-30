@@ -82,4 +82,5 @@ Tiny-Agentic-Working-Plane 的技术中将状态管理替换为 apollo-server, a
 - `resolveEntity` / `entityLinks` / `entityBacklinks` 返回的 `projectBranch` 包含 `mainProjectId / branchId / name / slug / status / gitBranch`；`gitBranch` 即应对齐的 git 分支名。
 - 对齐优先级：① 进入该分支已有 worktree；② 无 worktree 且当前工作区干净时 checkout；③ 本地无该分支时从默认分支创建。
 - 当前工作区有未提交修改、或目标分支已被其他 worktree 占用时，不要强行 checkout；应进入已有 worktree 或新建 worktree。
+- worktree 默认存放约定：`<repo-parent>/<repo-name>-worktrees/<branch-slug>`（可用 `WORKING_PLANE_WORKTREE_PARENT` 覆盖）；可通过 GraphQL `projectBranchAlignment(projectId)` / MCP `ProjectBranchAlignment` 查询当前对齐状态与建议命令。
 - 本地 Agent 需要实际切换目录；服务端 Agent Runtime 的工具仍受 workspace root 路径边界保护，worktree 自动切换属于后续独立的 per-run worktree root 能力。

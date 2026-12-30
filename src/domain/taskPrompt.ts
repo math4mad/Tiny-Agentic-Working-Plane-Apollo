@@ -10,6 +10,10 @@ import {
   PROJECT_BRANCH_SOURCE_OF_TRUTH_RULE,
   type ProjectBranchInfo,
 } from './projectBranch'
+import {
+  gitBranchAlignmentPromptLines,
+  type GitBranchAlignmentPromptInput,
+} from './gitBranchAlignment'
 
 export const DEFAULT_AGENT_PROMPT_MAX_CHARS = 8000
 
@@ -74,6 +78,8 @@ export interface TaskAgentPromptInput {
   workspaceId: string
   /** 任务所属 Project Branch 元信息（main 项目为 null/undefined）。 */
   projectBranch?: ProjectBranchInfo | null
+  /** 当前仓库相对 Project Branch 的 Git 对齐检测结果（可选）。 */
+  gitAlignment?: GitBranchAlignmentPromptInput | null
   projectName?: string | null
   taskUrl?: string | null
   contentUrl?: string | null
@@ -132,6 +138,9 @@ export function buildTaskAgentPrompt(input: TaskAgentPromptInput): string {
         `- Rule: ${PROJECT_BRANCH_SOURCE_OF_TRUTH_RULE}`,
       ].join('\n'),
     )
+  }
+  if (input.gitAlignment) {
+    sections.push(['## Git Branch Alignment', ...gitBranchAlignmentPromptLines(input.gitAlignment)].join('\n'))
   }
   if (task.notes.trim().length > 0) {
     sections.push(`## Notes / Requirements\n\n${clipSection(task.notes.trim(), 3000)}`)

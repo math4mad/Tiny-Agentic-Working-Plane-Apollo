@@ -2946,6 +2946,30 @@ export const typeDefs = /* GraphQL */ `
     timezone: String
   }
 
+  # —— Project Branch Git 对齐检测 ——
+
+  type GitBranchWorktree {
+    path: String!
+    branch: String
+  }
+
+  type GitBranchAlignment {
+    isGitRepo: Boolean!
+    repoRoot: String
+    projectId: ID!
+    targetBranch: String!
+    currentBranch: String
+    dirty: Boolean!
+    branchExists: Boolean!
+    defaultBranch: String!
+    worktrees: [GitBranchWorktree!]!
+    action: String!
+    worktreePath: String
+    commands: [String!]!
+    reason: String!
+    error: String
+  }
+
   # —— Asana 吸纳 P1-17：Rules 触发-条件-动作构建器与规则库 ——
 
   type RuleTrigger {
@@ -4995,6 +5019,8 @@ export const typeDefs = /* GraphQL */ `
     ruleTemplates: [RuleTemplate!]!
     """规则执行活动日志（新 → 旧）。"""
     ruleRuns(ruleId: ID, taskId: ID, limit: Int): [RuleRun!]!
+    """检测当前 git 工作区相对 Project Branch 的对齐状态与建议动作（只读，不自动切换）。"""
+    projectBranchAlignment(projectId: ID!): GitBranchAlignment!
     """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
     projectTemplates: [ProjectTemplateSummary!]!
     """按 id 预览项目模板的配置包（YAML / JSON）。"""

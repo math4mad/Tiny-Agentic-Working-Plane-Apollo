@@ -11,6 +11,8 @@ import {
   projectBranchInfoFromProject,
   projectBranchPromptLines,
 } from '../../src/domain/projectBranch'
+import { gitBranchAlignmentPromptLines } from '../../src/domain/gitBranchAlignment'
+import { detectGitBranchAlignment } from '../gitBranchAlignment'
 import { listActivity, readMemoBody, readReviewBody } from '../activity'
 import { getAttachmentFile, listAttachments } from '../attachments'
 import { readLinkIndex } from '../contextLinks'
@@ -213,8 +215,19 @@ export async function buildAgentContext(
       if (overview.truncated) truncated = true
       lines.push('- 项目概览（Markdown）：', overview.text)
     }
-    const branchLines = projectBranchPromptLines(projectBranchInfoFromProject(project))
-    if (branchLines.length > 0) lines.push(...branchLines)
+    const branchInfo = projectBranchInfoFromProject(project)
+    const branchLines = projectBranchPromptLines(branchInfo)
+    if (branchLines.length > 0) {
+      lines.push(...branchLines)
+      try {
+        const alignment = await detectGitBranchAlignment(branchInfo!)
+        if (alignment.isGitRepo) {
+          lines.push('## Git Branch Alignment', ...gitBranchAlignmentPromptLines(alignment))
+        }
+      } catch {
+        // git 检测失败不阻断上下文构建。
+      }
+    }
   } else {
     lines.push('- 项目：未归属项目')
   }
@@ -393,8 +406,19 @@ export async function buildProjectChatContext(
     if (overview.truncated) truncated = true
     lines.push('- 项目概览（Markdown）：', overview.text)
   }
-  const branchLines = projectBranchPromptLines(projectBranchInfoFromProject(project))
-  if (branchLines.length > 0) lines.push(...branchLines)
+  const branchInfo = projectBranchInfoFromProject(project)
+  const branchLines = projectBranchPromptLines(branchInfo)
+  if (branchLines.length > 0) {
+    lines.push(...branchLines)
+    try {
+      const alignment = await detectGitBranchAlignment(branchInfo!)
+      if (alignment.isGitRepo) {
+        lines.push('## Git Branch Alignment', ...gitBranchAlignmentPromptLines(alignment))
+      }
+    } catch {
+      // git 检测失败不阻断上下文构建。
+    }
+  }
   lines.push('', '（当前对话未关联任务卡；请基于项目上下文与用户消息直接回答。）', '')
 
   lines.push('## 上下文地图', `- 共 ${contextMap.entries.length} 条，按最近更新排序（最多列出 ${MAX_CONTEXT_ENTRIES} 条）`)

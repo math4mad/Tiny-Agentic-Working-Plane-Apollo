@@ -756,6 +756,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ProbeMcpConnector($id: ID!) {\n  probeMcpConnector(id: $id) {\n    allowed\n    denied { name reason }\n    tools { name description inputSchema readOnlyHint }\n  }\n}"
   },
   {
+    "name": "ProjectBranchAlignment",
+    "source": "query ProjectBranchAlignment($projectId: ID!) {\n  projectBranchAlignment(projectId: $projectId) {\n    isGitRepo repoRoot projectId targetBranch currentBranch dirty branchExists defaultBranch\n    worktrees { path branch }\n    action worktreePath commands reason error\n  }\n}"
+  },
+  {
     "name": "ProjectCustomFields",
     "source": "query ProjectCustomFields($projectId: ID!) {\n  projectCustomFields(projectId: $projectId) {\n    id\n    projectId\n    name\n    type\n    options\n    required\n    defaultValue\n    appliesToTypeIds\n    version\n    createdAt\n    updatedAt\n  }\n}"
   },

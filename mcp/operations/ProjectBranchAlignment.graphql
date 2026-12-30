@@ -1,0 +1,7 @@
+query ProjectBranchAlignment($projectId: ID!) {
+  projectBranchAlignment(projectId: $projectId) {
+    isGitRepo repoRoot projectId targetBranch currentBranch dirty branchExists defaultBranch
+    worktrees { path branch }
+    action worktreePath commands reason error
+  }
+}

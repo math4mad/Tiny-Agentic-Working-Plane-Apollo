@@ -7,6 +7,7 @@ import {
   projectBranchInfoFromProject,
   type ProjectBranchInfo,
 } from '../../src/domain/projectBranch'
+import { detectGitBranchAlignment } from '../gitBranchAlignment'
 import { isReviewConclusion } from '../../src/domain/task'
 import type { TaskDraft, TaskPatch } from '../../src/domain/task'
 import {
@@ -2210,6 +2211,16 @@ export const resolvers = {
           url: origin ? `${origin}/content/document/${doc.id}` : null,
         })
       }
+      const branchInfo = projectBranchInfoFromProject(project)
+      let gitAlignment = null
+      if (branchInfo !== null) {
+        try {
+          const alignment = await detectGitBranchAlignment(branchInfo)
+          gitAlignment = alignment.isGitRepo ? alignment : null
+        } catch {
+          gitAlignment = null
+        }
+      }
       return buildTaskAgentPrompt({
         task: {
           id: task.id,
@@ -2227,7 +2238,8 @@ export const resolvers = {
         },
         workspaceId: context.workspaceId,
         projectName: project?.name ?? null,
-        projectBranch: projectBranchInfoFromProject(project),
+        projectBranch: branchInfo,
+        gitAlignment,
         contentUrl: origin ? `${origin}/content/task/${task.id}` : null,
         memos: activity.memos.map((memo) => ({
           title: memo.title,
@@ -3491,6 +3503,22 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    projectBranchAlignment: async (
+      _parent: unknown,
+      args: { projectId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'WORKSPACE_READ')
+      await ensureProjectAccess(context)
+      await requireVisibleProject(args.projectId, context)
+      const org = await getWorkspaceOrg()
+      const project = org.projects.find((item) => item.id === args.projectId)
+      const branchInfo = projectBranchInfoFromProject(project)
+      if (branchInfo === null) {
+        throw new GraphQLError('项目不是 Project Branch', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      return detectGitBranchAlignment(branchInfo)
     },
     rules: async (
       _parent: unknown,
