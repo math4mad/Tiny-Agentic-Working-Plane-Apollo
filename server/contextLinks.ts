@@ -22,7 +22,6 @@ import {
   type LinkType,
 } from '../src/domain/link'
 import {
-  activityEntityUri,
   areaUri,
   attachmentEntityUri,
   documentEntityUri,
@@ -30,9 +29,11 @@ import {
   memoryEntityUri,
   normalizeWorkingPlaneUri,
   parseWorkingPlaneUri,
-  projectUri,
   proposalEntityUri,
   researchEntityUri,
+  scopedActivityUri,
+  scopedProjectUri,
+  scopedTaskUri,
   stageEntityUri,
   taskEntityUri,
 } from '../src/domain/workingPlaneUri'
@@ -137,23 +138,43 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
       listDocuments(),
     ])
 
+  const projectById = new Map(org.projects.map((project) => [project.id, project]))
+  const taskById = new Map(tasks.map((task) => [task.id, task]))
+  const projectUriOf = (projectId: string | null | undefined): string =>
+    projectId ? scopedProjectUri(workspaceId, projectById.get(projectId) ?? null) : ''
+  const taskUriOf = (taskId: string): string => {
+    const task = taskById.get(taskId)
+    if (task === undefined) return taskEntityUri(workspaceId, taskId)
+    const project = task.projectId !== null ? projectById.get(task.projectId) ?? null : null
+    return scopedTaskUri(workspaceId, task.id, project)
+  }
+  const activityUriOf = (
+    taskId: string,
+    activityKind: 'memo' | 'submission' | 'review',
+    id: string,
+  ): string => {
+    const task = taskById.get(taskId)
+    const project = task?.projectId ? projectById.get(task.projectId) ?? null : null
+    return scopedActivityUri(workspaceId, taskId, activityKind, id, project)
+  }
+
   // 1) Tasks：notes 正文引用 + 字段（project / proposal / blockedBy）
   for (const task of tasks) {
-    const source = taskEntityUri(workspaceId, task.id)
+    const source = taskUriOf(task.id)
     addContent(source, task.notes)
-    if (task.projectId !== null) addField(source, projectUri(workspaceId, task.projectId), 'attached_to')
+    if (task.projectId !== null) addField(source, projectUriOf(task.projectId), 'attached_to')
     if (task.proposalId !== null) {
       addField(source, proposalEntityUri(workspaceId, task.proposalId), 'attached_to')
     }
     for (const dependencyId of task.blockedBy) {
-      addField(source, taskEntityUri(workspaceId, dependencyId), 'blocks')
+      addField(source, taskUriOf(dependencyId), 'blocks')
     }
   }
 
   // 2) Activity：正文引用 + 依附任务
   for (const memo of activity.memos) {
-    const source = activityEntityUri(workspaceId, memo.taskId, 'memo', memo.id)
-    addField(source, taskEntityUri(workspaceId, memo.taskId), 'attached_to')
+    const source = activityUriOf(memo.taskId, 'memo', memo.id)
+    addField(source, taskUriOf(memo.taskId), 'attached_to')
     try {
       addContent(source, await readMemoBody(memo.id))
     } catch {
@@ -161,8 +182,8 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
     }
   }
   for (const review of activity.reviews) {
-    const source = activityEntityUri(workspaceId, review.taskId, 'review', review.id)
-    addField(source, taskEntityUri(workspaceId, review.taskId), 'attached_to')
+    const source = activityUriOf(review.taskId, 'review', review.id)
+    addField(source, taskUriOf(review.taskId), 'attached_to')
     try {
       addContent(source, await readReviewBody(review.id))
     } catch {
@@ -170,8 +191,8 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
     }
   }
   for (const submission of activity.submissions) {
-    const source = activityEntityUri(workspaceId, submission.taskId, 'submission', submission.id)
-    addField(source, taskEntityUri(workspaceId, submission.taskId), 'attached_to')
+    const source = activityUriOf(submission.taskId, 'submission', submission.id)
+    addField(source, taskUriOf(submission.taskId), 'attached_to')
     addContent(source, submission.note)
   }
 
@@ -180,13 +201,13 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
     const source = proposalEntityUri(workspaceId, proposal.id)
     addContent(source, proposal.goal)
     if (proposal.projectId.trim().length > 0) {
-      addField(source, projectUri(workspaceId, proposal.projectId), 'attached_to')
+      addField(source, projectUriOf(proposal.projectId), 'attached_to')
     }
   }
 
   // 4) Project / Area：project overview 正文 + area 字段
   for (const project of org.projects) {
-    const source = projectUri(workspaceId, project.id)
+    const source = scopedProjectUri(workspaceId, project)
     addContent(source, project.overview)
     if (project.areaId !== null) addField(source, areaUri(workspaceId, project.areaId), 'attached_to')
   }
@@ -207,7 +228,7 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
       attachment.kind === 'research'
         ? researchEntityUri(workspaceId, attachment.id)
         : attachmentEntityUri(workspaceId, attachment.id)
-    addField(source, projectUri(workspaceId, attachment.projectId), 'attached_to')
+    addField(source, projectUriOf(attachment.projectId), 'attached_to')
     const textLike =
       attachment.kind === 'research' ||
       attachment.kind === 'stage' ||
@@ -253,7 +274,7 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
         addField(source, normalized, 'source')
       }
     } else if (entry.provenance.sourceTaskId !== null) {
-      addField(source, taskEntityUri(workspaceId, entry.provenance.sourceTaskId), 'source')
+      addField(source, taskUriOf(entry.provenance.sourceTaskId), 'source')
     }
   }
 
@@ -262,7 +283,7 @@ async function buildLinksForWorkspace(workspaceId: string): Promise<EntityLink[]
     const source = documentEntityUri(workspaceId, document.id)
     addContent(source, document.body)
     if (document.projectId !== null) {
-      addField(source, projectUri(workspaceId, document.projectId), 'attached_to')
+      addField(source, projectUriOf(document.projectId), 'attached_to')
     }
     if (document.parentId !== null) {
       addField(source, documentEntityUri(workspaceId, document.parentId), 'attached_to')

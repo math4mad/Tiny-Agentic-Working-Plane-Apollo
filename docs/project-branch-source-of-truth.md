@@ -23,3 +23,17 @@
 - **Prompt 注入**：`taskAgentPrompt` 与 Agent 运行上下文在分支信息的 `## Project Branch` 后追加 `## Git Branch Alignment`（当前/目标分支、dirty、建议 action、worktreePath、建议命令与原因），仅当当前工作区是 Git 仓库时输出。
 - **服务端 Runtime 边界评估**：服务端 Agent Runtime 工具（read/write/search/run_command/CLI）当前固定以 workspace root 为 cwd（`server/agent/workspace.ts` 的 `getWorkspaceRoot()`），且路径校验禁止越出 workspace root；因此服务端 Runtime 暂不能自动「进入 worktree 目录」。本地 coding Agent 可通过命令执行对齐；后续若需服务端 Runtime 自动切换，应实现 per-run agent worktree root（AsyncLocalStorage 覆盖工具根目录，同时保留越界/敏感目录安全边界），作为独立任务评估。
 - **测试**：`tests/server/gitBranchAlignment.test.ts` 2 项通过（纯函数计划；真实 git 仓库检测 + GraphQL 查询/worktree 优先/main 项目拒绝）。
+
+## 3. 分支语义 URI（main → branch → task）
+
+- **规范格式**：
+  - 分支项目：`workingplane://workspace/<ws>/project/<mainId>/branch/<branchId>`
+  - 分支任务：`workingplane://workspace/<ws>/project/<mainId>/branch/<branchId>/task/<taskId>`
+  - 分支活动：`.../task/<taskId>/<memo|submission|review>/<id>`
+  - main 项目/任务保持既有旧格式（`.../project/<id>`、`.../task/<id>`）；同时兼容解析 main 任务语义别名 `.../project/<mainId>/task/<taskId>` 与全部旧格式（`.../task/<taskId>`、`.../project/<branchProjectId>`）。
+- **领域模块**：`src/domain/workingPlaneUri.ts` 新增 `ProjectBranchInfo` 解析字段（`mainProjectId / branchId`）、`branchProjectUri / projectTaskUri / branchTaskUri`、`scopedProjectUri / scopedTaskUri / scopedActivityUri`（按项目 `kind=branch` + `parentProjectId` 生成规范路径），`parseWorkingPlaneUri` / `formatEntityUri` / `normalizeWorkingPlaneUri` / `toWebPath` 同步支持；`toWebPath` 对分支 URI 缺省使用 `branchId` 映射现有 `/projects/<branchProjectId>` 路由。
+- **生成与解析联动**：
+  - GraphQL `Project.uri` / `Task.uri` 对 branch 实体返回语义 URI（Task.uri 异步加载 org 判断所属项目）；
+  - `resolveEntity` 同时接受语义 URI 与旧 URI，并返回 `projectBranch`；分支语义 URI 的 `id` 仍为分支 projectId / taskId，保持既有按 id 解析与权限校验；
+  - `contextLinks` 的 task/project/activity source/target 使用规范语义 URI，`taskAgentPrompt` 反链查询与上下文 seed、`server/agent/context.ts` titleByUri、`server/content.ts`、`server/search.ts`、`TaskDetail` EntityLinksPanel 同步。
+- **测试**：`tests/server/branchSemanticUri.test.ts` 2 项通过（parse/format/normalize 与 legacy 兼容；GraphQL Project/Task uri、resolveEntity、contextLinks 语义 URI）。

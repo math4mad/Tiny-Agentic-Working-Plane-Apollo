@@ -24,8 +24,9 @@ import {
   documentEntityUri,
   proposalEntityUri,
   researchEntityUri,
+  scopedActivityUri,
+  scopedTaskUri,
   stageEntityUri,
-  taskEntityUri,
 } from '../src/domain/workingPlaneUri'
 import type { PublicAgent } from './agents'
 import type { PublicUser } from './auth'
@@ -41,6 +42,7 @@ import { readTasks } from './storage'
 import { agentCanAccessProject, canViewTask } from './taskAccess'
 import { getTask } from './tasks'
 import { workspaceInfo } from './storage'
+import { getWorkspaceOrg } from './workspaceOrg'
 import { withRequestWorkspace } from './workspaces'
 
 export class ContentNotFoundError extends Error {
@@ -127,10 +129,13 @@ async function renderTaskMarkdown(
   origin: string,
   workspaceId: string,
 ): Promise<{ markdown: string; title: string; uri: string }> {
+  const org = await getWorkspaceOrg()
+  const project = task.projectId !== null ? org.projects.find((item) => item.id === task.projectId) ?? null : null
+  const taskUriCanonical = scopedTaskUri(workspaceId, task.id, project)
   const lines: string[] = []
   lines.push(`# ${task.title}`, '')
   lines.push(`> 站内内容链接：${contentAbsoluteUrl(origin, 'task', task.id)}`)
-  lines.push(`> 工作区 URI：${taskEntityUri(workspaceId, task.id)}`)
+  lines.push(`> 工作区 URI：${taskUriCanonical}`)
   for (const line of taskMetaLines(task)) lines.push(`> ${line}`)
   if (task.projectId !== null) lines.push(`> 所属项目：${task.projectId}`)
   lines.push('', '## 任务备注', '', rewriteWorkingPlaneLinks(clipSection(task.notes), origin))
@@ -141,7 +146,7 @@ async function renderTaskMarkdown(
     for (const memo of activity.memos) {
       lines.push('', `### ${memo.title}`, '')
       lines.push(
-        `> 作者：${memo.actor.name}（${memo.actor.kind}） · 时间：${memo.createdAt} · URI：${taskEntityUri(workspaceId, task.id)}/memo/${memo.id}`,
+        `> 作者：${memo.actor.name}（${memo.actor.kind}） · 时间：${memo.createdAt} · URI：${scopedActivityUri(workspaceId, task.id, 'memo', memo.id, project)}`,
       )
       let body = ''
       try {
@@ -181,7 +186,7 @@ async function renderTaskMarkdown(
       )
     }
   }
-  return { markdown: `${lines.join('\n')}\n`, title: task.title, uri: taskEntityUri(workspaceId, task.id) }
+  return { markdown: `${lines.join('\n')}\n`, title: task.title, uri: taskUriCanonical }
 }
 
 async function renderProposalMarkdown(

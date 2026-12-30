@@ -71,7 +71,7 @@ import { VIEW_META } from '@/domain/views'
 import { PRIORITY_META, STATUS_META } from '@/lib/taskMeta'
 import { copyToClipboard, taskMarkdownLink, taskUri } from '@/lib/taskLink'
 import { contentUrlFor, copyContentContext } from '@/lib/contentLink'
-import { taskEntityUri } from '@/domain/workingPlaneUri'
+import { scopedTaskUri } from '@/domain/workingPlaneUri'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { todoActions } from '@/store/todoSlice'
@@ -978,7 +978,7 @@ export function TaskDetail({
           <TaskAcceptancePanel task={task} />
 
           <EntityLinksPanel
-            uri={taskEntityUri(workspaceId, task.id)}
+            uri={scopedTaskUri(workspaceId, task.id, projects.find((project) => project.id === task.projectId) ?? null)}
             title={task.title}
             className="mx-1.5"
           />

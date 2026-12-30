@@ -17,7 +17,7 @@ import { createProject } from '../../server/workspaceOrg'
 import { createProjectBranch } from '../../server/projectBranches'
 import { createTask } from '../../server/tasks'
 import { rebuildLinksIndex } from '../../server/contextLinks'
-import { activityEntityUri, projectUri, taskEntityUri } from '../../src/domain/workingPlaneUri'
+import { activityEntityUri, branchTaskUri, projectUri, taskEntityUri } from '../../src/domain/workingPlaneUri'
 import { typeDefs } from '../../server/graphql/schema'
 import { resolvers } from '../../server/graphql/resolvers'
 import type { GraphQLContext } from '../../server/context'
@@ -104,7 +104,7 @@ describe('ResolveEntity / LinkEntity projectBranch field', () => {
     await rebuildLinksIndex()
     const links = await runGql(
       `query($uri: String!) { entityLinks(uri: $uri) { source { uri kind ${BRANCH_FIELDS} } target { uri kind ${BRANCH_FIELDS} } } }`,
-      { uri: taskEntityUri(workspaceId, branchTaskId) },
+      { uri: branchTaskUri(workspaceId, mainProjectId, branchProjectId, branchTaskId) },
     )
     expect(links.errors).toBeUndefined()
     const projectLink = links.data?.entityLinks.find((link: any) => link.target.kind === 'project')

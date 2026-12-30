@@ -15,7 +15,8 @@ import { listStage } from './repo'
 import { readTasks } from './storage'
 import { canViewTask } from './taskAccess'
 import { listAgentRunRecords } from './agent/runs'
-import { taskEntityUri } from '../src/domain/workingPlaneUri'
+import { scopedTaskUri } from '../src/domain/workingPlaneUri'
+import { getWorkspaceOrg } from './workspaceOrg'
 
 export const SEARCH_KINDS = [
   'task',
@@ -77,7 +78,7 @@ export async function searchWorkspace(
   if (query.length === 0) return []
   const limit = Math.min(100, Math.max(1, Math.trunc(limitInput ?? 30)))
 
-  const [tasks, proposals, research, stages, documents, runs, experts] = await Promise.all([
+  const [tasks, proposals, research, stages, documents, runs, experts, org] = await Promise.all([
     readTasks(),
     listProposals(),
     listResearch(),
@@ -89,7 +90,9 @@ export async function searchWorkspace(
           role !== null ? listExpertsForRole(role) : Promise.resolve([]),
         )
       : readAllExperts().then((items) => items.filter((expert) => expert.enabled)),
+    getWorkspaceOrg(),
   ])
+  const projectById = new Map(org.projects.map((project) => [project.id, project]))
 
   const results: SearchResult[] = []
   const visibleTaskIds = new Set<string>()
@@ -107,7 +110,11 @@ export async function searchWorkspace(
         id: task.id,
         title: task.title,
         subtitle: clipText(`${task.status} · ${task.priority}${task.tags.length > 0 ? ` · ${task.tags.join(' ')}` : ''} · ${task.notes}`),
-        uri: taskEntityUri(context.workspaceId, task.id),
+        uri: scopedTaskUri(
+          context.workspaceId,
+          task.id,
+          task.projectId !== null ? projectById.get(task.projectId) ?? null : null,
+        ),
         score,
         projectId: task.projectId,
       })

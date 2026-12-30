@@ -93,7 +93,8 @@ import {
   memoryEntityUri,
   normalizeWorkingPlaneUri,
   parseWorkingPlaneUri,
-  projectUri,
+  scopedProjectUri,
+  scopedTaskUri,
   stageEntityUri,
   taskEntityUri,
   toWebPath,
@@ -1928,8 +1929,11 @@ export const resolvers = {
       areaUri(context.workspaceId, area.id),
   },
   Project: {
-    uri: (project: { id: string }, _args: unknown, context: GraphQLContext) =>
-      projectUri(context.workspaceId, project.id),
+    uri: (
+      project: { id: string; kind?: string | null; parentProjectId?: string | null },
+      _args: unknown,
+      context: GraphQLContext,
+    ) => scopedProjectUri(context.workspaceId, project),
     kind: (project: { kind?: string }) => project.kind ?? 'main',
     parentProjectId: (project: { parentProjectId?: string | null }) =>
       project.parentProjectId ?? null,
@@ -1959,8 +1963,12 @@ export const resolvers = {
     trackedMinutes: (task: Task) => trackedMinutesForTask(task.id),
     relations: (task: Task) => listTaskRelations(task.id),
     branchMeta: (task: Task) => task.branchMeta ?? null,
-    uri: (task: Task, _args: unknown, context: GraphQLContext) =>
-      taskEntityUri(context.workspaceId, task.id),
+    uri: async (task: Task, _args: unknown, context: GraphQLContext) => {
+      if (task.projectId === null) return taskEntityUri(context.workspaceId, task.id)
+      const org = await getWorkspaceOrg()
+      const project = org.projects.find((item) => item.id === task.projectId) ?? null
+      return scopedTaskUri(context.workspaceId, task.id, project)
+    },
   },
   Initiative: {
     projects: async (
@@ -2181,13 +2189,14 @@ export const resolvers = {
       requirePrincipal(context, 'TASKS_READ')
       const task = await requireVisibleTask(args.taskId, context)
       const origin = context.req !== null ? requestOrigin(context.req) : null
-      const [activity, backlinks, runs, org] = await Promise.all([
+      const org = await getWorkspaceOrg()
+      const project = task.projectId ? org.projects.find((item) => item.id === task.projectId) ?? null : null
+      const taskUriCanonical = scopedTaskUri(context.workspaceId, task.id, project)
+      const [activity, backlinks, runs] = await Promise.all([
         listActivity(task.id),
-        listBacklinks(taskEntityUri(context.workspaceId, task.id)),
+        listBacklinks(taskUriCanonical),
         listAllAgentRunRecordsFiltered({ taskId: task.id, limit: 5 }),
-        getWorkspaceOrg(),
       ])
-      const project = task.projectId ? org.projects.find((item) => item.id === task.projectId) : null
       const documents: Array<{ id: string; title: string; kind: string; url?: string | null }> = []
       const seenDocIds = new Set<string>()
       await ensureProjectAccess(context)

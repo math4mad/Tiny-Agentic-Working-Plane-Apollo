@@ -548,7 +548,7 @@ Agent 治理补充：
 - `tests/server/projectBranches.test.ts`：分支创建 + 配置克隆 + 任务复制/溯源/映射、空分支与选中任务、同名/非法参数、abandon 幂等与 main 不受影响、GraphQL 字段与权限、guest/commenter 继承、旧项目归一化、配置克隆映射。
 
 **与设计草稿的差异（阶段 1 说明）**
-- 分支 URI 当前沿用 `workingplane://workspace/<ws>/project/<branchProjectId>`（分支自身 `projectId`），尚未使用 `.../project/<mainId>/branch/<branchId>` 语义路径；后续阶段可加别名/规范 URI。
+- 分支 URI 已补充语义路径 `workingplane://workspace/<ws>/project/<mainId>/branch/<branchId>` 与分支任务 `.../task/<taskId>`（见 `docs/project-branch-source-of-truth.md` 第 3 节）；旧 `project/<branchProjectId>` / `task/<taskId>` 路径继续兼容解析，main 项目/任务 URI 保持不变。
 - 分支项目独立拥有克隆后的任务类型 / 自定义字段 / 工作流设置；SavedView / Triage 规则 / Automation / Documents / Milestones / Cycles / Modules 的复制或合并留待后续阶段。
 - 分支复制时清空 milestone / cycle / module / proposal 引用；合并/回滚语义（阶段 2）尚未实现。
 

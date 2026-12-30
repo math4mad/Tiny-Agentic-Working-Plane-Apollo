@@ -23,8 +23,8 @@ import { readTasks, workspaceInfo } from '../storage'
 import { getWorkspaceOrg } from '../workspaceOrg'
 import {
   parseWorkingPlaneUri,
-  projectUri,
-  taskEntityUri,
+  scopedProjectUri,
+  scopedTaskUri,
 } from '../../src/domain/workingPlaneUri'
 
 /** 单条协作记录 / 单篇 Research 正文的最大字符数。 */
@@ -97,9 +97,13 @@ async function buildRelatedContextSection(
   ])
   const taskMap = new Map(tasks.map((task) => [task.id, task]))
   const titleByUri = new Map(options.titleByUri)
-  for (const task of tasks) titleByUri.set(taskEntityUri(workspaceId, task.id), task.title)
+  const projectById = new Map(org.projects.map((project) => [project.id, project]))
+  for (const task of tasks) {
+    const project = task.projectId !== null ? projectById.get(task.projectId) ?? null : null
+    titleByUri.set(scopedTaskUri(workspaceId, task.id, project), task.title)
+  }
   for (const proposal of proposals) titleByUri.set(`workingplane://workspace/${encodeURIComponent(workspaceId)}/proposal/${encodeURIComponent(proposal.id)}`, proposal.title)
-  for (const project of org.projects) titleByUri.set(projectUri(workspaceId, project.id), project.name)
+  for (const project of org.projects) titleByUri.set(scopedProjectUri(workspaceId, project), project.name)
   for (const attachment of attachments) {
     titleByUri.set(
       `workingplane://workspace/${encodeURIComponent(workspaceId)}/${attachment.kind === 'research' ? 'research' : 'attachment'}/${encodeURIComponent(attachment.id)}`,
@@ -344,7 +348,7 @@ export async function buildAgentContext(
 
   const titleByUri = new Map(contextMap.entries.map((entry) => [entry.uri, entry.title]))
   const related = await buildRelatedContextSection(
-    taskEntityUri(workspaceId, task.id),
+    scopedTaskUri(workspaceId, task.id, project ?? null),
     workspaceId,
     { currentTaskId: task.id, titleByUri },
   )
@@ -468,7 +472,7 @@ export async function buildProjectChatContext(
 
   const titleByUri = new Map(contextMap.entries.map((entry) => [entry.uri, entry.title]))
   const related = await buildRelatedContextSection(
-    projectUri(workspaceId, project.id),
+    scopedProjectUri(workspaceId, project),
     workspaceId,
     { currentTaskId: null, titleByUri },
   )

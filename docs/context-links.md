@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | Workspace | `workingplane://workspace/<workspaceId>` | `/` |
 | Area | `workingplane://workspace/<ws>/area/<id>` | 无独立路由（返回 `null`，展示 URI） |
-| Project | `workingplane://workspace/<ws>/project/<id>` | `/projects/<id>` |
+| Project | `workingplane://workspace/<ws>/project/<id>`（branch 项目：`.../project/<mainId>/branch/<branchId>`） | `/projects/<id>`（branch 使用 branchProjectId） |
 | Proposal | `workingplane://workspace/<ws>/proposal/<id>` | `/projects/<projectId>?tab=proposals&proposal=<id>` |
-| Task | `workingplane://workspace/<ws>/task/<id>` | `/projects/<projectId>?task=<id>&tab=board` |
+| Task | `workingplane://workspace/<ws>/task/<id>`（branch 任务：`.../project/<mainId>/branch/<branchId>/task/<taskId>`） | `/projects/<projectId>?task=<id>&tab=board` |
 | Activity | `workingplane://workspace/<ws>/task/<taskId>/<memo\|submission\|review>/<id>` | `/projects/<projectId>?task=<taskId>&tab=board&activity=<id>` |
 | Research | `workingplane://workspace/<ws>/research/<id>`（旧报告与 research 附件通用） | `/projects/<projectId>?tab=research&research=<id>` |
 | Stage | `workingplane://workspace/<ws>/stage/<encodeURIComponent(name)>` | 附件场景由项目页 `?tab=stage` 承接；仓库文档无独立路由 |

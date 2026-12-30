@@ -45,6 +45,17 @@ export interface ParsedEntityUri {
   taskId?: string
   /** 仅 kind='activity'：memo / submission / review。 */
   activityKind?: ActivityUriKind
+  /** 语义项目路径中的 main 项目 id（`project/<mainId>` 形式）。 */
+  mainProjectId?: string
+  /** 分支项目 id（`.../branch/<branchId>` 形式；等价于分支 projectId）。 */
+  branchId?: string
+}
+
+/** 生成项目 / 任务 URI 时的最小项目上下文。 */
+export interface ProjectUriScope {
+  id: string
+  kind?: string | null
+  parentProjectId?: string | null
 }
 
 function enc(value: string): string {
@@ -71,6 +82,65 @@ export function projectUri(workspaceId: string, id: string): string {
   return `${workspaceUri(workspaceId)}/project/${enc(id)}`
 }
 
+/** 分支项目稳定 URI：`workingplane://workspace/<ws>/project/<mainId>/branch/<branchId>`。 */
+export function branchProjectUri(
+  workspaceId: string,
+  mainProjectId: string,
+  branchProjectId: string,
+): string {
+  return `${projectUri(workspaceId, mainProjectId)}/branch/${enc(branchProjectId)}`
+}
+
+/** main 项目任务语义 URI 别名：`workingplane://workspace/<ws>/project/<mainId>/task/<taskId>`。 */
+export function projectTaskUri(workspaceId: string, mainProjectId: string, taskId: string): string {
+  return `${projectUri(workspaceId, mainProjectId)}/task/${enc(taskId)}`
+}
+
+/** 分支任务稳定 URI：`workingplane://workspace/<ws>/project/<mainId>/branch/<branchId>/task/<taskId>`。 */
+export function branchTaskUri(
+  workspaceId: string,
+  mainProjectId: string,
+  branchProjectId: string,
+  taskId: string,
+): string {
+  return `${branchProjectUri(workspaceId, mainProjectId, branchProjectId)}/task/${enc(taskId)}`
+}
+
+/** 按项目类型生成规范项目 URI：branch 项目使用 main→branch 语义路径，main 项目保持旧路径。 */
+export function scopedProjectUri(
+  workspaceId: string,
+  project: ProjectUriScope | null | undefined,
+): string {
+  if (
+    project !== null &&
+    project !== undefined &&
+    project.kind === 'branch' &&
+    typeof project.parentProjectId === 'string' &&
+    project.parentProjectId.trim().length > 0
+  ) {
+    return branchProjectUri(workspaceId, project.parentProjectId, project.id)
+  }
+  return projectUri(workspaceId, project?.id ?? '')
+}
+
+/** 按所属项目生成规范任务 URI：branch 任务使用 main→branch 语义路径；main 任务保持旧路径。 */
+export function scopedTaskUri(
+  workspaceId: string,
+  taskId: string,
+  project: ProjectUriScope | null | undefined,
+): string {
+  if (
+    project !== null &&
+    project !== undefined &&
+    project.kind === 'branch' &&
+    typeof project.parentProjectId === 'string' &&
+    project.parentProjectId.trim().length > 0
+  ) {
+    return branchTaskUri(workspaceId, project.parentProjectId, project.id, taskId)
+  }
+  return taskEntityUri(workspaceId, taskId)
+}
+
 export function proposalEntityUri(workspaceId: string, id: string): string {
   return `${workspaceUri(workspaceId)}/proposal/${enc(id)}`
 }
@@ -84,8 +154,40 @@ export function activityEntityUri(
   taskId: string,
   activityKind: ActivityUriKind,
   id: string,
+  scope?: { mainProjectId?: string | null; branchId?: string | null } | null,
 ): string {
+  const mainProjectId = scope?.mainProjectId ?? null
+  const branchId = scope?.branchId ?? null
+  if (mainProjectId !== null && branchId !== null) {
+    return `${branchTaskUri(workspaceId, mainProjectId, branchId, taskId)}/${activityKind}/${enc(id)}`
+  }
+  if (mainProjectId !== null) {
+    return `${projectTaskUri(workspaceId, mainProjectId, taskId)}/${activityKind}/${enc(id)}`
+  }
   return `${taskEntityUri(workspaceId, taskId)}/${activityKind}/${enc(id)}`
+}
+
+/** 按所属项目生成规范活动 URI（branch 活动使用 main→branch→task 语义路径）。 */
+export function scopedActivityUri(
+  workspaceId: string,
+  taskId: string,
+  activityKind: ActivityUriKind,
+  id: string,
+  project: ProjectUriScope | null | undefined,
+): string {
+  if (
+    project !== null &&
+    project !== undefined &&
+    project.kind === 'branch' &&
+    typeof project.parentProjectId === 'string' &&
+    project.parentProjectId.trim().length > 0
+  ) {
+    return activityEntityUri(workspaceId, taskId, activityKind, id, {
+      mainProjectId: project.parentProjectId,
+      branchId: project.id,
+    })
+  }
+  return activityEntityUri(workspaceId, taskId, activityKind, id)
 }
 
 export function researchEntityUri(workspaceId: string, id: string): string {
@@ -127,16 +229,26 @@ export function formatEntityUri(parsed: ParsedEntityUri): string {
       parsed.taskId ?? '',
       parsed.activityKind ?? 'memo',
       parsed.id,
+      { mainProjectId: parsed.mainProjectId ?? null, branchId: parsed.branchId ?? null },
     )
   }
   switch (parsed.kind) {
     case 'area':
       return areaUri(parsed.workspaceId, parsed.id)
     case 'project':
+      if (parsed.mainProjectId !== undefined && parsed.branchId !== undefined) {
+        return branchProjectUri(parsed.workspaceId, parsed.mainProjectId, parsed.branchId)
+      }
       return projectUri(parsed.workspaceId, parsed.id)
     case 'proposal':
       return proposalEntityUri(parsed.workspaceId, parsed.id)
     case 'task':
+      if (parsed.mainProjectId !== undefined && parsed.branchId !== undefined) {
+        return branchTaskUri(parsed.workspaceId, parsed.mainProjectId, parsed.branchId, parsed.id)
+      }
+      if (parsed.mainProjectId !== undefined) {
+        return projectTaskUri(parsed.workspaceId, parsed.mainProjectId, parsed.id)
+      }
       return taskEntityUri(parsed.workspaceId, parsed.id)
     case 'research':
       return researchEntityUri(parsed.workspaceId, parsed.id)
@@ -170,15 +282,56 @@ export function parseWorkingPlaneUri(raw: string): ParsedEntityUri | null {
   const segments = rawSegments.map((segment) => dec(segment))
   if (segments.some((segment) => segment === null || segment.length === 0)) return null
   const parts = segments as string[]
-  // 仅 `workingplane://workspace/`（无 workspaceId）等残缺 URI 在尾部斜杠裁剪后只剩一段。
   if (parts.length < 2) return null
   const workspaceId = parts[1]
   if (workspaceId.length === 0) return null
-  if (parts.length === 2) {
-    return { workspaceId, kind: 'workspace', id: workspaceId }
+  if (parts.length === 2) return { workspaceId, kind: 'workspace', id: workspaceId }
+  const rest = parts.slice(2)
+  const isActivityKind = (value: string): value is ActivityUriKind =>
+    (ACTIVITY_URI_KINDS as readonly string[]).includes(value)
+  if (rest[0] === 'project') {
+    if (rest.length < 2) return null
+    const mainProjectId = rest[1]
+    if (rest.length === 2) return { workspaceId, kind: 'project', id: mainProjectId }
+    if (rest[2] === 'branch') {
+      if (rest.length === 4) {
+        return { workspaceId, kind: 'project', id: rest[3], mainProjectId, branchId: rest[3] }
+      }
+      if (rest[4] === 'task') {
+        if (rest.length === 6) {
+          return { workspaceId, kind: 'task', id: rest[5], mainProjectId, branchId: rest[3] }
+        }
+        if (rest.length === 8 && isActivityKind(rest[6])) {
+          return {
+            workspaceId,
+            kind: 'activity',
+            taskId: rest[5],
+            activityKind: rest[6],
+            id: rest[7],
+            mainProjectId,
+            branchId: rest[3],
+          }
+        }
+      }
+      return null
+    }
+    if (rest[2] === 'task') {
+      if (rest.length === 4) return { workspaceId, kind: 'task', id: rest[3], mainProjectId }
+      if (rest.length === 6 && isActivityKind(rest[4])) {
+        return {
+          workspaceId,
+          kind: 'activity',
+          taskId: rest[3],
+          activityKind: rest[4],
+          id: rest[5],
+          mainProjectId,
+        }
+      }
+    }
+    return null
   }
-  if (parts.length === 4) {
-    const kind = parts[2]
+  if (rest.length === 2) {
+    const kind = rest[0]
     const allowed: readonly EntityUriKind[] = [
       'area',
       'project',
@@ -193,17 +346,15 @@ export function parseWorkingPlaneUri(raw: string): ParsedEntityUri | null {
       'document',
     ]
     if (!(allowed as readonly string[]).includes(kind)) return null
-    return { workspaceId, kind: kind as EntityUriKind, id: parts[3] }
+    return { workspaceId, kind: kind as EntityUriKind, id: rest[1] }
   }
-  if (parts.length === 6 && parts[2] === 'task') {
-    const activityKind = parts[4]
-    if (!(ACTIVITY_URI_KINDS as readonly string[]).includes(activityKind)) return null
+  if (rest.length === 4 && rest[0] === 'task' && isActivityKind(rest[2])) {
     return {
       workspaceId,
       kind: 'activity',
-      taskId: parts[3],
-      activityKind: activityKind as ActivityUriKind,
-      id: parts[5],
+      taskId: rest[1],
+      activityKind: rest[2],
+      id: rest[3],
     }
   }
   return null
@@ -236,14 +387,18 @@ export interface WebPathContext {
 export function toWebPath(raw: string, context: WebPathContext = {}): string | null {
   const parsed = parseWorkingPlaneUri(raw)
   if (parsed === null) return null
-  const projectId = context.projectId?.trim()
+  const projectId =
+    context.projectId?.trim() ||
+    parsed.branchId ||
+    (parsed.kind === 'project' ? parsed.id : parsed.mainProjectId) ||
+    ''
   const projectPath = (search: string): string =>
-    `/projects/${encodeURIComponent(projectId as string)}${search}`
+    `/projects/${encodeURIComponent(projectId)}${search}`
   switch (parsed.kind) {
     case 'workspace':
       return '/'
     case 'project':
-      return `/projects/${encodeURIComponent(parsed.id)}`
+      return `/projects/${encodeURIComponent(parsed.branchId ?? parsed.id)}`
     case 'area':
       return null
     case 'task': {

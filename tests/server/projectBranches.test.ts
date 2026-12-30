@@ -293,7 +293,7 @@ describe('Project Branch container', () => {
       parentProjectId: projectId,
       name: 'feature-gql',
     })
-    expect(branch.uri).toContain(`/project/${branch.id}`)
+    expect(branch.uri).toContain(`/project/${projectId}/branch/${branch.id}`)
     expect(branch.branch.status).toBe('active')
 
     const branches = await runGql(
