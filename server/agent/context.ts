@@ -7,6 +7,10 @@
 import { readFile } from 'node:fs/promises'
 import type { Task } from '../../src/domain/task'
 import type { Project } from '../../src/domain/workspace'
+import {
+  projectBranchInfoFromProject,
+  projectBranchPromptLines,
+} from '../../src/domain/projectBranch'
 import { listActivity, readMemoBody, readReviewBody } from '../activity'
 import { getAttachmentFile, listAttachments } from '../attachments'
 import { readLinkIndex } from '../contextLinks'
@@ -209,6 +213,8 @@ export async function buildAgentContext(
       if (overview.truncated) truncated = true
       lines.push('- 项目概览（Markdown）：', overview.text)
     }
+    const branchLines = projectBranchPromptLines(projectBranchInfoFromProject(project))
+    if (branchLines.length > 0) lines.push(...branchLines)
   } else {
     lines.push('- 项目：未归属项目')
   }
@@ -387,6 +393,8 @@ export async function buildProjectChatContext(
     if (overview.truncated) truncated = true
     lines.push('- 项目概览（Markdown）：', overview.text)
   }
+  const branchLines = projectBranchPromptLines(projectBranchInfoFromProject(project))
+  if (branchLines.length > 0) lines.push(...branchLines)
   lines.push('', '（当前对话未关联任务卡；请基于项目上下文与用户消息直接回答。）', '')
 
   lines.push('## 上下文地图', `- 共 ${contextMap.entries.length} 条，按最近更新排序（最多列出 ${MAX_CONTEXT_ENTRIES} 条）`)

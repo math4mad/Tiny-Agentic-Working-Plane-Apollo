@@ -863,3 +863,70 @@ export function normalizeRollbackRecord(raw: unknown): RollbackRecord | null {
     resultRevisionId: item.resultRevisionId,
   }
 }
+
+/** 对外解析结果（ResolveEntity / LinkEntity / Agent prompt）使用的 Project Branch 元信息。 */
+export interface ProjectBranchInfo {
+  /** 分支项目 id（Project.id；与 branchId 相同）。 */
+  projectId: string
+  /** 主线（main）项目 id。 */
+  mainProjectId: string
+  /** 分支项目 id（语义别名；等价于 projectId）。 */
+  branchId: string
+  /** 分支名称（例如 feature/Asana）。 */
+  name: string
+  /** 分支 slug。 */
+  slug: string
+  /** 分支状态。 */
+  status: string
+  /** 建议对齐的 git 分支名（与分支名称相同）。 */
+  gitBranch: string
+}
+
+export interface ProjectBranchInfoProject {
+  id: string
+  kind?: string | null
+  parentProjectId?: string | null
+  branch?: { name: string; slug: string; status: string } | null
+}
+
+/** 从项目元数据推导 Project Branch 信息；main 项目返回 null。 */
+export function projectBranchInfoFromProject(
+  project: ProjectBranchInfoProject | null | undefined,
+): ProjectBranchInfo | null {
+  if (
+    project === null ||
+    project === undefined ||
+    project.kind !== 'branch' ||
+    typeof project.parentProjectId !== 'string' ||
+    project.parentProjectId.length === 0 ||
+    project.branch === null ||
+    project.branch === undefined
+  ) {
+    return null
+  }
+  return {
+    projectId: project.id,
+    mainProjectId: project.parentProjectId,
+    branchId: project.id,
+    name: project.branch.name,
+    slug: project.branch.slug,
+    status: project.branch.status,
+    gitBranch: project.branch.name,
+  }
+}
+
+/** 统一的分支对齐系统规则（AGENTS.md / taskAgentPrompt / Agent context 共用）。 */
+export const PROJECT_BRANCH_SOURCE_OF_TRUTH_RULE =
+  '访问 workingplane 资源时，以解析结果中的 projectBranch 为唯一依据：若当前 git 工作区不在该分支，先对齐再继续——该分支已有 worktree 则进入其目录，否则 checkout（不存在则从默认分支创建）。不要用 git 现状反推或质疑项目分支；git 只是项目分支的执行态投影。'
+
+/** 生成 Agent prompt 中的 Project Branch 段落行（main 项目返回空数组）。 */
+export function projectBranchPromptLines(info: ProjectBranchInfo | null | undefined): string[] {
+  if (info === null || info === undefined) return []
+  return [
+    `- Project Branch: ${info.name}（${info.status}）`,
+    `- Main Project ID: ${info.mainProjectId}`,
+    `- Branch Project ID: ${info.branchId}`,
+    `- Git Branch: ${info.gitBranch}`,
+    `- Branch Rule: ${PROJECT_BRANCH_SOURCE_OF_TRUTH_RULE}`,
+  ]
+}

@@ -72,3 +72,14 @@ Tiny-Agentic-Working-Plane 的技术中将状态管理替换为 apollo-server, a
 ## Markdown 信息块（infographic blocks）
 
 本应用前端 `MarkdownView` 支持围栏代码块 info string `stats`（`值 | 说明`）、`cards`（`标题 | 正文` 或 `图标 | 标题 | 正文`）、`callout`（可选 `# 标题` + 正文）、`progress`（`标签 | 百分比`）渲染块级信息。在任务备注、Memo、Review、评论、项目文档需要结构化呈现时优先使用；不要写原始 HTML 或引入外部 CSS / 字体，格式错误会自动回退普通代码块。语法、图标白名单与限制见 `docs/markdown-infographic.md`；人工测试文档在项目 `project-working-plane` 的 Documents《Markdown Infographic 渲染测试》。
+
+---
+
+## Project Branch 作为事实的源头
+
+访问 Working Plane 资源时，以解析结果中的 `projectBranch` 为唯一依据：若当前 git 工作区不在该分支，先对齐再继续——该分支已有 worktree 则进入其目录，否则 checkout（不存在则从默认分支创建）。不要用 git 现状反推或质疑项目分支；git 只是项目分支的执行态投影。
+
+- `resolveEntity` / `entityLinks` / `entityBacklinks` 返回的 `projectBranch` 包含 `mainProjectId / branchId / name / slug / status / gitBranch`；`gitBranch` 即应对齐的 git 分支名。
+- 对齐优先级：① 进入该分支已有 worktree；② 无 worktree 且当前工作区干净时 checkout；③ 本地无该分支时从默认分支创建。
+- 当前工作区有未提交修改、或目标分支已被其他 worktree 占用时，不要强行 checkout；应进入已有 worktree 或新建 worktree。
+- 本地 Agent 需要实际切换目录；服务端 Agent Runtime 的工具仍受 workspace root 路径边界保护，worktree 自动切换属于后续独立的 per-run worktree root 能力。

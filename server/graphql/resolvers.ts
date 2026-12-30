@@ -3,6 +3,10 @@ import { GraphQLError, GraphQLScalarType, Kind, type ValueNode } from 'graphql'
 // @ts-ignore graphql-upload 18 仅带 JSDoc 类型；部分 TS 组合不会采用 vendor.d.ts 的 ambient 声明
 import GraphQLUpload from 'graphql-upload/GraphQLUpload.mjs'
 import { emptyTaskEngagement, type Task, type TaskEngagement } from '../../src/domain/task'
+import {
+  projectBranchInfoFromProject,
+  type ProjectBranchInfo,
+} from '../../src/domain/projectBranch'
 import { isReviewConclusion } from '../../src/domain/task'
 import type { TaskDraft, TaskPatch } from '../../src/domain/task'
 import {
@@ -1399,15 +1403,7 @@ function toExpertPermissionsInput(
   return out
 }
 
-interface ProjectBranchInfoView {
-  projectId: string
-  mainProjectId: string
-  branchId: string
-  name: string
-  slug: string
-  status: string
-  gitBranch: string
-}
+type ProjectBranchInfoView = ProjectBranchInfo
 
 interface ResolvedLinkEntityInternal {
   uri: string
@@ -1422,38 +1418,10 @@ interface ResolvedLinkEntityInternal {
   hidden: boolean
 }
 
-function branchInfoFromProject(project: {
-  id: string
-  kind?: string | null
-  parentProjectId?: string | null
-  branch?: { name: string; slug: string; status: string } | null
-} | null | undefined): ProjectBranchInfoView | null {
-  if (
-    project === null ||
-    project === undefined ||
-    project.kind !== 'branch' ||
-    typeof project.parentProjectId !== 'string' ||
-    project.parentProjectId.length === 0 ||
-    project.branch === null ||
-    project.branch === undefined
-  ) {
-    return null
-  }
-  return {
-    projectId: project.id,
-    mainProjectId: project.parentProjectId,
-    branchId: project.id,
-    name: project.branch.name,
-    slug: project.branch.slug,
-    status: project.branch.status,
-    gitBranch: project.branch.name,
-  }
-}
-
 async function projectBranchForId(projectId: string | null | undefined): Promise<ProjectBranchInfoView | null> {
   if (typeof projectId !== 'string' || projectId.length === 0) return null
   const org = await getWorkspaceOrg()
-  return branchInfoFromProject(org.projects.find((item) => item.id === projectId))
+  return projectBranchInfoFromProject(org.projects.find((item) => item.id === projectId))
 }
 
 function publicLinkEntity(entity: ResolvedLinkEntityInternal) {
@@ -1540,7 +1508,7 @@ async function resolveLinkEntityInternal(
       exists: true,
       dangling: false,
       webPath: toWebPath(normalized, { projectId: project.id }),
-      projectBranch: branchInfoFromProject(project),
+      projectBranch: projectBranchInfoFromProject(project),
     }
   }
   if (kind === 'proposal') {
@@ -2259,6 +2227,7 @@ export const resolvers = {
         },
         workspaceId: context.workspaceId,
         projectName: project?.name ?? null,
+        projectBranch: projectBranchInfoFromProject(project),
         contentUrl: origin ? `${origin}/content/task/${task.id}` : null,
         memos: activity.memos.map((memo) => ({
           title: memo.title,

@@ -6,6 +6,11 @@
  * - 默认 8000 字符预算，超限按 section 截断并标记 `[truncated]`；
  * - 不调用 LLM / 外部服务，纯确定性文本生成。
  */
+import {
+  PROJECT_BRANCH_SOURCE_OF_TRUTH_RULE,
+  type ProjectBranchInfo,
+} from './projectBranch'
+
 export const DEFAULT_AGENT_PROMPT_MAX_CHARS = 8000
 
 export interface AgentPromptTask {
@@ -67,6 +72,8 @@ export interface AgentPromptRun {
 export interface TaskAgentPromptInput {
   task: AgentPromptTask
   workspaceId: string
+  /** 任务所属 Project Branch 元信息（main 项目为 null/undefined）。 */
+  projectBranch?: ProjectBranchInfo | null
   projectName?: string | null
   taskUrl?: string | null
   contentUrl?: string | null
@@ -113,6 +120,19 @@ export function buildTaskAgentPrompt(input: TaskAgentPromptInput): string {
   if (input.contentUrl) header.push(`- Content URL: ${input.contentUrl}`)
 
   const sections: string[] = [header.join('\n')]
+  if (input.projectBranch) {
+    const branch = input.projectBranch
+    sections.push(
+      [
+        '## Project Branch',
+        `- Project Branch: ${branch.name}（${branch.status}）`,
+        `- Main Project: ${branch.mainProjectId}`,
+        `- Branch Project: ${branch.branchId}`,
+        `- Git Branch: ${branch.gitBranch}`,
+        `- Rule: ${PROJECT_BRANCH_SOURCE_OF_TRUTH_RULE}`,
+      ].join('\n'),
+    )
+  }
   if (task.notes.trim().length > 0) {
     sections.push(`## Notes / Requirements\n\n${clipSection(task.notes.trim(), 3000)}`)
   }
