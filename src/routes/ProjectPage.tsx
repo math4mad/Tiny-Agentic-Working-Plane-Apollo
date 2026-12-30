@@ -6,7 +6,9 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type DragEvent,
   type ReactNode,
@@ -167,6 +169,14 @@ export function ProjectPage() {
   const [childParentTask, setChildParentTask] = useState<Task | null>(null)
   /** 看板中已展开的关联卡片堆（以顶层父卡 id 为 key）。 */
   const [expandedTaskStacks, setExpandedTaskStacks] = useState<Set<string>>(() => new Set())
+  /** 看板列纵向滚动位置：避免验收 / 更新任务触发重排或 layout 动画时滚回顶部。 */
+  const boardColumnRefs = useRef<Partial<Record<TaskStatus, HTMLDivElement | null>>>({})
+  const boardScrollTops = useRef<Record<TaskStatus, number>>({
+    open: 0,
+    in_progress: 0,
+    review: 0,
+    completed: 0,
+  })
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [proposalsLoaded, setProposalsLoaded] = useState(false)
   const [milestones, setMilestones] = useState<Milestone[]>([])
@@ -301,19 +311,6 @@ export function ProjectPage() {
     [proposals],
   )
 
-  if (!project) {
-    return (
-      <main className="flex flex-1 flex-col items-center justify-center gap-3">
-        <p className="text-sm text-muted-foreground">{t('项目不存在或已被删除')}</p>
-        <Button asChild variant="outline">
-          <Link to="/$view" params={{ view: 'today' }} search={{}}>
-            {t('返回今天')}
-          </Link>
-        </Button>
-      </main>
-    )
-  }
-
   const projectTasks = tasksForProject(tasks, projectId)
   // 任务状态 / 版本 / 验收结论变化时重新派生 Review 队列（完成或验收后自动更新视图）。
   const reviewQueueRefreshKey = projectTasks
@@ -330,6 +327,10 @@ export function ProjectPage() {
   const summary = summarizeProject(projectTasks)
   // 方案一：关联卡组按跨状态聚合归属看板列，避免中间态把整组拆散到不同列。
   const boardStacksByStatus = groupStatusStacksByStatus(activeTasks)
+  // 看板列内容变化签名（任务状态 / 版本 / 排序字段变化时触发滚动位置恢复）。
+  const boardLayoutSignature = activeTasks
+    .map((task) => `${task.id}:${task.status}:${task.version}:${task.parentId ?? ''}:${task.pinned ? 1 : 0}:${task.dueDate ?? ''}:${task.bucket}`)
+    .join('|')
   const selectedTask = search.task ? tasks.find((task) => task.id === search.task) : undefined
   const requestedTab = toTabId(search.tab)
   const proposalDeepLink =
@@ -352,6 +353,32 @@ export function ProjectPage() {
   const effectiveViewState: TaskViewQueryState = {
     ...viewState,
     layout: layoutFromTab,
+  }
+
+  // 验收 / 状态更新会触发看板重渲染与 layout 动画；在 DOM 提交后恢复各列滚动位置，
+  // 配合列容器上的 motion `layoutScroll` 防止待评审栏滚回顶部。
+  useLayoutEffect(() => {
+    if (tab !== 'board') return
+    for (const status of ['open', 'in_progress', 'review', 'completed'] as const) {
+      const element = boardColumnRefs.current[status]
+      const saved = boardScrollTops.current[status]
+      if (element !== null && element !== undefined && Math.abs(element.scrollTop - saved) > 0.5) {
+        element.scrollTop = saved
+      }
+    }
+  }, [tab, boardLayoutSignature])
+
+  if (!project) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-3">
+        <p className="text-sm text-muted-foreground">{t('项目不存在或已被删除')}</p>
+        <Button asChild variant="outline">
+          <Link to="/$view" params={{ view: 'today' }} search={{}}>
+            {t('返回今天')}
+          </Link>
+        </Button>
+      </main>
+    )
   }
 
   const openTask = (id: string): void => {
@@ -751,7 +778,10 @@ export function ProjectPage() {
                 onToggleStack={toggleTaskStack}
               />
             ) : (
-              <section className="board-scroll mt-2 min-h-0 flex-1 overflow-x-auto px-5 pb-4">
+              <motion.section
+                layoutScroll
+                className="board-scroll mt-2 min-h-0 flex-1 overflow-x-auto px-5 pb-4"
+              >
                 <div className="flex h-full gap-3">
                   {COLUMNS.map((column) => {
                     const allStacks = boardStacksByStatus[column.status]
@@ -824,7 +854,16 @@ export function ProjectPage() {
                             {columnTaskCount}
                           </span>
                         </div>
-                        <div className="board-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-0.5 pr-2 pb-2 pl-0.5">
+                        <motion.div
+                          layoutScroll
+                          ref={(element) => {
+                            boardColumnRefs.current[column.status] = element
+                          }}
+                          onScroll={(event) => {
+                            boardScrollTops.current[column.status] = event.currentTarget.scrollTop
+                          }}
+                          className="board-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-0.5 pr-2 pb-2 pl-0.5"
+                        >
                           {column.status === 'open' && (
                             <button
                               type="button"
@@ -890,12 +929,12 @@ export function ProjectPage() {
                                 : t('展开其余 {{n}} 项', { n: columnTaskCount - visibleTaskCount })}
                             </button>
                           )}
-                        </div>
+                        </motion.div>
                       </div>
                     )
                   })}
                 </div>
-              </section>
+              </motion.section>
             )}
             </Suspense>
           </motion.div>
