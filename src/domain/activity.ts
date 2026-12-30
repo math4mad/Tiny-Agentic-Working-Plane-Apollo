@@ -72,6 +72,8 @@ export interface TaskAcceptance {
   evidence: string
   /** 关联提交 / commit（如 58fe8b5）；可为 null。 */
   commit: string | null
+  /** 关联的关键决策证据 id（KDEC-1；可选，旧记录为空数组）。 */
+  decisionIds?: string[]
   reviewer: Actor
   createdAt: string
 }

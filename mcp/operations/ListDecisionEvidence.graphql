@@ -1,0 +1,30 @@
+query ListDecisionEvidence($taskId: ID!) {
+  taskDecisionEvidence(taskId: $taskId) {
+      id
+      workspaceId
+      taskId
+      runId
+      role
+      actorName
+      modelId
+      seqStart
+      seqEnd
+      kind
+      title
+      claim
+      alternatives { option rejectedReason }
+      evidence { kind ref label excerpt contentHash semanticLinkConfirmedBy strength verifiedBy observedAt }
+      uncertainty { source level remediable action note }
+      impact { reversibility blastRadius touches }
+      verification { question method status checkedBy checkedAt }
+      provenance { assertedBy generator modelId promptVersion }
+      crossRoleConfirmations { role runId verdict note }
+      surfaced
+      surfacedReason
+      humanVerdict
+      humanNote
+      version
+      createdAt
+      updatedAt
+  }
+}

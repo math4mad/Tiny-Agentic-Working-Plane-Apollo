@@ -513,12 +513,15 @@ export function resolveEvidenceRefs(
   const seen = new Set<string>()
   for (const raw of rawRefs) {
     if (seen.has(raw.ref)) continue
-    const anchor = byRef.get(raw.ref)
+    // 允许 file:path#L1-L20 这类带行号 / 片段的引用匹配基础锚点 file:path。
+    const anchor =
+      byRef.get(raw.ref) ??
+      (raw.ref.includes('#') ? byRef.get(raw.ref.split('#')[0] ?? '') : undefined)
     if (anchor === undefined) {
       droppedRefs.push(raw.ref)
       continue
     }
-    seen.add(raw.ref)
+    seen.add(anchor.ref)
     evidence.push({
       kind: anchor.kind,
       ref: anchor.ref,
@@ -936,5 +939,5 @@ export function normalizeStoredKeyDecisionEvidence(raw: unknown): KeyDecisionEvi
 
 /** 外部 MCP 来源的 provenance.generator 必须带 `mcp:<agentName>` 前缀。 */
 export function isValidExternalGenerator(generator: string): boolean {
-  return /^mcp:[^\s]+$/.test(generator.trim())
+  return /^mcp:.+$/.test(generator.trim())
 }

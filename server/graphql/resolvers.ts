@@ -515,6 +515,14 @@ import {
   updateWorkloadCapacity,
 } from '../workload'
 import { listReviewQueue } from '../reviewQueue'
+import {
+  createDecisionEvidence,
+  getDecisionEvidence,
+  listDecisionEvidenceForRun,
+  listDecisionEvidenceForTask,
+  updateDecisionEvidence,
+} from '../decisionEvidence'
+import type { DecisionProvenance } from '../../src/domain/keyDecision'
 import { searchWorkspace } from '../search'
 import {
   addDocumentComment,
@@ -2317,6 +2325,24 @@ export const resolvers = {
       await requireVisibleTask(args.taskId, context)
       const activity = await listActivity(args.taskId)
       return activity.acceptances
+    },
+    taskDecisionEvidence: async (
+      _parent: unknown,
+      args: { taskId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'ACTIVITY_READ')
+      await requireVisibleTask(args.taskId, context)
+      return listDecisionEvidenceForTask(args.taskId)
+    },
+    runDecisionEvidence: async (
+      _parent: unknown,
+      args: { runId: string },
+      context: GraphQLContext,
+    ) => {
+      requirePrincipal(context, 'ACTIVITY_READ')
+      const record = await requireVisibleRunRecord(args.runId, context)
+      return listDecisionEvidenceForRun(record.runId)
     },
     memoBody: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
       const principal = requirePrincipal(context, 'ACTIVITY_READ')
@@ -5035,6 +5061,7 @@ export const resolvers = {
           comment?: string | null
           evidence?: string | null
           commit?: string | null
+          decisionIds?: string[] | null
         }
       },
       context: GraphQLContext,
@@ -5052,6 +5079,21 @@ export const resolvers = {
           extensions: { code: 'BAD_USER_INPUT' },
         })
       }
+      const decisionIds = [
+        ...new Set(
+          (args.input.decisionIds ?? [])
+            .map((item) => (typeof item === 'string' ? item.trim() : ''))
+            .filter((item) => item.length > 0),
+        ),
+      ]
+      for (const decisionId of decisionIds) {
+        const decision = await getDecisionEvidence(decisionId)
+        if (decision === null || decision.taskId !== task.id) {
+          throw new GraphQLError('关联的关键决策证据不存在或不属于该任务', {
+            extensions: { code: 'BAD_USER_INPUT' },
+          })
+        }
+      }
       let acceptance
       try {
         acceptance = await createTaskAcceptance({
@@ -5061,6 +5103,7 @@ export const resolvers = {
           evidence: args.input.evidence ?? '',
           commit: args.input.commit ?? null,
           reviewer: context.actor,
+          decisionIds,
         })
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
@@ -5096,10 +5139,90 @@ export const resolvers = {
         targetType: 'task',
         targetId: task.id,
         workspaceId: context.workspaceId,
-        detail: `conclusion=${acceptance.conclusion}; commit=${acceptance.commit ?? '-'}`,
+        detail: `conclusion=${acceptance.conclusion}; commit=${acceptance.commit ?? '-'}; decisions=${acceptance.decisionIds?.length ?? 0}`,
       })
       await publishActivityChange('ACCEPTANCE_CREATED', task.id)
       await publishTaskChange('UPDATED', updated)
+      return updated
+    },
+    createDecisionEvidence: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof createDecisionEvidence>[0] },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
+      const task = await requireTaskCapability(args.input.taskId, context, 'write_activity')
+      let created
+      try {
+        const provenanceDefaults: Partial<DecisionProvenance> =
+          context.agent !== null
+            ? {
+                assertedBy: 'model',
+                generator: `mcp:${context.agent.name}`,
+                modelId: args.input.modelId ?? context.agent.modelId ?? null,
+              }
+            : {
+                assertedBy: 'human',
+                generator:
+                  typeof (args.input.provenance as { generator?: unknown } | undefined)
+                    ?.generator === 'string'
+                    ? ((args.input.provenance as { generator: string }).generator)
+                    : 'human',
+                modelId: args.input.modelId ?? null,
+              }
+        created = await createDecisionEvidence(args.input, {
+          provenanceDefaults,
+          requireMcpGenerator: context.agent !== null,
+        })
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'key_decision.created',
+        targetType: 'task',
+        targetId: task.id,
+        workspaceId: context.workspaceId,
+        detail: `id=${created.id}; run=${created.runId}; kind=${created.kind}; surfaced=${created.surfaced}; generator=${created.provenance.generator}`,
+      })
+      return created
+    },
+    updateDecisionEvidence: async (
+      _parent: unknown,
+      args: { input: Parameters<typeof updateDecisionEvidence>[0] },
+      context: GraphQLContext,
+    ) => {
+      const principal = requirePrincipal(context, 'ACTIVITY_WRITE')
+      if (context.user === null) {
+        throw new GraphQLError('只有 Human 可以对关键决策证据作出裁定', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      const existing = await getDecisionEvidence(args.input.id)
+      if (existing === null) {
+        throw new GraphQLError('关键决策证据不存在或已被删除', {
+          extensions: { code: 'BAD_USER_INPUT' },
+        })
+      }
+      const task = await requireTaskCapability(existing.taskId, context, 'write_activity')
+      let updated
+      try {
+        updated = await updateDecisionEvidence(args.input)
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause)
+        if (message.includes('版本冲突')) {
+          throw new GraphQLError(message, { extensions: { code: 'CONFLICT' } })
+        }
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'key_decision.updated',
+        targetType: 'task',
+        targetId: task.id,
+        workspaceId: context.workspaceId,
+        detail: `id=${updated.id}; verdict=${updated.humanVerdict}; surfaced=${updated.surfaced}; version=${updated.version}`,
+      })
       return updated
     },
     createTaskComment: async (

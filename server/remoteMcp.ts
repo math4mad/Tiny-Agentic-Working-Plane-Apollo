@@ -74,6 +74,7 @@ const HUMAN_ONLY_TOOLS = new Set<string>([
   'RollbackProjectMerge',
   'RestoreProjectSnapshot',
   'MergeBranchProjectConfig',
+  'UpdateDecisionEvidence',
 ])
 
 const WRITE_SCOPES: readonly AgentScope[] = ['TASKS_WRITE', 'ACTIVITY_WRITE', 'WORKSPACE_WRITE']
@@ -122,6 +123,8 @@ const ACTIVITY_READ_TOOLS = new Set([
   'ReadReviewBody',
   'GetTaskAcceptances',
   'ListTaskComments',
+  'ListDecisionEvidence',
+  'ListRunDecisionEvidence',
 ])
 const WORKSPACE_READ_TOOLS = new Set([
   'ListWorkspaceOrg',
@@ -250,6 +253,7 @@ const ACTIVITY_WRITE_TOOLS = new Set([
   'CreateTaskComment',
   'UpdateTaskComment',
   'DeleteTaskComment',
+  'CreateDecisionEvidence',
 ])
 const BOTH_RUN_SCOPES_TOOLS = new Set([
   'RunDelegatedAgent',

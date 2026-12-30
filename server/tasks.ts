@@ -32,6 +32,7 @@ import { deleteActivityForTask, listActivity } from './activity'
 import { appendAuditEvent, listAuditEvents } from './audit'
 import { deleteTaskEngagement } from './taskEngagement'
 import { deleteTaskCommentsForTask } from './taskComments'
+import { deleteDecisionEvidenceForTask } from './decisionEvidence'
 import { enqueue, readTasks, workspaceInfo, writeTasks } from './storage'
 import { evaluateTriageRulesForInput, resolveInitialTriageFields } from './triage'
 import { cleanupTaskRelations } from './taskRelations'
@@ -553,6 +554,7 @@ export async function deleteTask(id: TaskId): Promise<void> {
   await deleteActivityForTask(id)
   await deleteTaskEngagement(id)
   await deleteTaskCommentsForTask(id)
+  await deleteDecisionEvidenceForTask(id)
   await cleanupTaskRelations(id)
   await deleteWorklogsForTask(id)
 }

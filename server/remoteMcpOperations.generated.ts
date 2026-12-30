@@ -92,6 +92,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "mutation CreateDashboard($input: CreateDashboardInput!) {\n  createDashboard(input: $input) {\n    id name description projectId createdBy createdAt updatedAt version\n    widgets { id title type metric groupBy projectId }\n  }\n}"
   },
   {
+    "name": "CreateDecisionEvidence",
+    "source": "mutation CreateDecisionEvidence($input: CreateDecisionEvidenceInput!) {\n  createDecisionEvidence(input: $input) {\n      id\n      workspaceId\n      taskId\n      runId\n      role\n      actorName\n      modelId\n      seqStart\n      seqEnd\n      kind\n      title\n      claim\n      alternatives { option rejectedReason }\n      evidence { kind ref label excerpt contentHash semanticLinkConfirmedBy strength verifiedBy observedAt }\n      uncertainty { source level remediable action note }\n      impact { reversibility blastRadius touches }\n      verification { question method status checkedBy checkedAt }\n      provenance { assertedBy generator modelId promptVersion }\n      crossRoleConfirmations { role runId verdict note }\n      surfaced\n      surfacedReason\n      humanVerdict\n      humanNote\n      version\n      createdAt\n      updatedAt\n  }\n}"
+  },
+  {
     "name": "CreateDocument",
     "source": "mutation CreateDocument($input: CreateDocumentInput!) {\n  createDocument(input: $input) {\n    id\n    scope\n    projectId\n    parentId\n    title\n    body\n    tags\n    visibility\n    visibleUserIds\n    templateId\n    version\n    createdAt\n    updatedAt\n    createdBy\n    updatedBy\n    shareToken\n    uri\n    comments { id authorId authorName body createdAt }\n  }\n}"
   },
@@ -596,6 +600,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ListAutomations {\n  automations {\n    id\n    name\n    description\n    projectId\n    enabled\n    role\n    expertId\n    instructions\n    aiStep { action outputTarget fieldId }\n    version\n    createdBy\n    createdAt\n    updatedAt\n    lastRunAt\n    lastRunId\n    lastScheduledFor\n    trigger { type cron timezone event filters { projectId fromStatus toStatus priority tag } }\n    capabilities { allowedTools approvalPolicy allowedModels }\n  }\n}"
   },
   {
+    "name": "ListDecisionEvidence",
+    "source": "query ListDecisionEvidence($taskId: ID!) {\n  taskDecisionEvidence(taskId: $taskId) {\n      id\n      workspaceId\n      taskId\n      runId\n      role\n      actorName\n      modelId\n      seqStart\n      seqEnd\n      kind\n      title\n      claim\n      alternatives { option rejectedReason }\n      evidence { kind ref label excerpt contentHash semanticLinkConfirmedBy strength verifiedBy observedAt }\n      uncertainty { source level remediable action note }\n      impact { reversibility blastRadius touches }\n      verification { question method status checkedBy checkedAt }\n      provenance { assertedBy generator modelId promptVersion }\n      crossRoleConfirmations { role runId verdict note }\n      surfaced\n      surfacedReason\n      humanVerdict\n      humanNote\n      version\n      createdAt\n      updatedAt\n  }\n}"
+  },
+  {
     "name": "ListDocumentVersions",
     "source": "query ListDocumentVersions($documentId: ID!) {\n  documentVersions(documentId: $documentId) {\n    documentId\n    version\n    title\n    body\n    updatedBy\n    updatedAt\n  }\n}"
   },
@@ -670,6 +678,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "ListRollbackRecords",
     "source": "query ListRollbackRecords($projectId: ID!) {\n  rollbackRecords(projectId: $projectId) {\n    id\n    targetProjectId\n    targetMergeId\n    targetRevisionId\n    mode\n    inverseChanges\n    conflicts\n    forced\n    reason\n    requestedBy\n    approvedBy\n    appliedBy\n    appliedAt\n    resultRevisionId\n  }\n}"
+  },
+  {
+    "name": "ListRunDecisionEvidence",
+    "source": "query ListRunDecisionEvidence($runId: ID!) {\n  runDecisionEvidence(runId: $runId) {\n      id\n      workspaceId\n      taskId\n      runId\n      role\n      actorName\n      modelId\n      seqStart\n      seqEnd\n      kind\n      title\n      claim\n      alternatives { option rejectedReason }\n      evidence { kind ref label excerpt contentHash semanticLinkConfirmedBy strength verifiedBy observedAt }\n      uncertainty { source level remediable action note }\n      impact { reversibility blastRadius touches }\n      verification { question method status checkedBy checkedAt }\n      provenance { assertedBy generator modelId promptVersion }\n      crossRoleConfirmations { role runId verdict note }\n      surfaced\n      surfacedReason\n      humanVerdict\n      humanNote\n      version\n      createdAt\n      updatedAt\n  }\n}"
   },
   {
     "name": "ListSavedViews",
@@ -1034,6 +1046,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateDashboard",
     "source": "mutation UpdateDashboard($input: UpdateDashboardInput!) {\n  updateDashboard(input: $input) {\n    id name description projectId createdBy createdAt updatedAt version\n    widgets { id title type metric groupBy projectId }\n  }\n}"
+  },
+  {
+    "name": "UpdateDecisionEvidence",
+    "source": "mutation UpdateDecisionEvidence($input: UpdateDecisionEvidenceInput!) {\n  updateDecisionEvidence(input: $input) {\n      id\n      workspaceId\n      taskId\n      runId\n      role\n      actorName\n      modelId\n      seqStart\n      seqEnd\n      kind\n      title\n      claim\n      alternatives { option rejectedReason }\n      evidence { kind ref label excerpt contentHash semanticLinkConfirmedBy strength verifiedBy observedAt }\n      uncertainty { source level remediable action note }\n      impact { reversibility blastRadius touches }\n      verification { question method status checkedBy checkedAt }\n      provenance { assertedBy generator modelId promptVersion }\n      crossRoleConfirmations { role runId verdict note }\n      surfaced\n      surfacedReason\n      humanVerdict\n      humanNote\n      version\n      createdAt\n      updatedAt\n  }\n}"
   },
   {
     "name": "UpdateDocument",

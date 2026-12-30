@@ -477,6 +477,8 @@ export const typeDefs = /* GraphQL */ `
     comment: String!
     evidence: String!
     commit: String
+    """关联的关键决策证据（KDEC）id 列表；旧记录为空数组。"""
+    decisionIds: [ID!]!
     reviewer: Actor!
     createdAt: String!
   }
@@ -585,6 +587,313 @@ export const typeDefs = /* GraphQL */ `
     evidence: String
     """关联 commit / 提交标识（如 58fe8b5，≤120 字符）。"""
     commit: String
+    """可选：关联本次验收涉及的关键决策证据（KDEC）id 列表。"""
+    decisionIds: [ID!]
+  }
+
+  # —— 关键决策证据卡（KDEC）——
+
+  enum KeyDecisionKind {
+    decision
+    assumption
+    uncertainty
+    verification
+    blocker
+    constraint
+  }
+
+  enum KeyDecisionUncertaintySource {
+    evidence_missing
+    ambiguity
+    capability_limit
+    conflicting_evidence
+    policy_constraint
+    unknown
+  }
+
+  enum KeyDecisionUncertaintyLevel {
+    low
+    medium
+    high
+  }
+
+  enum KeyDecisionUncertaintyAction {
+    answer
+    clarify
+    retrieve
+    tool
+    deliberate
+    abstain
+    escalate
+  }
+
+  enum KeyDecisionEvidenceStrength {
+    existence
+    support
+  }
+
+  enum KeyDecisionVerificationLevel {
+    tool_verified
+    model_asserted
+    human_confirmed
+  }
+
+  enum KeyDecisionSemanticLinkConfirmation {
+    validator
+    reviewer
+    human
+    unconfirmed
+  }
+
+  enum KeyDecisionEvidenceRefKind {
+    event
+    file_change
+    file_slice
+    command
+    test_result
+    approval
+    citation
+    commit
+    task_field
+    research
+    attachment
+    human_input
+  }
+
+  enum KeyDecisionSurfacedReason {
+    necessity_check
+    risk_signal
+    constraint
+    tradeoff_decision
+    human_flag
+    unresolved
+    low_risk_folded
+  }
+
+  enum KeyDecisionHumanVerdict {
+    pending
+    accepted
+    needs_more
+    rejected
+  }
+
+  enum KeyDecisionImpactReversibility {
+    easy
+    hard
+    irreversible
+  }
+
+  enum KeyDecisionImpactBlastRadius {
+    low
+    medium
+    high
+  }
+
+  enum KeyDecisionVerificationStatus {
+    pending
+    passed
+    failed
+    not_applicable
+  }
+
+  enum KeyDecisionVerificationChecker {
+    tool
+    human
+    reviewer
+  }
+
+  enum KeyDecisionProvenanceAssertedBy {
+    model
+    tool
+    human
+  }
+
+  enum KeyDecisionCrossRoleVerdict {
+    confirmed
+    conflicted
+  }
+
+  """关键决策证据引用（strength / verifiedBy 由服务端锚点判定，客户端不可自封）。"""
+  type KeyDecisionEvidenceRef {
+    kind: KeyDecisionEvidenceRefKind!
+    ref: String!
+    label: String!
+    excerpt: String
+    contentHash: String
+    semanticLinkConfirmedBy: KeyDecisionSemanticLinkConfirmation!
+    strength: KeyDecisionEvidenceStrength!
+    verifiedBy: KeyDecisionVerificationLevel!
+    observedAt: String
+  }
+
+  type KeyDecisionAlternative {
+    option: String!
+    rejectedReason: String!
+  }
+
+  type KeyDecisionUncertainty {
+    source: KeyDecisionUncertaintySource!
+    level: KeyDecisionUncertaintyLevel!
+    remediable: Boolean!
+    action: KeyDecisionUncertaintyAction!
+    note: String
+  }
+
+  type KeyDecisionImpact {
+    reversibility: KeyDecisionImpactReversibility!
+    blastRadius: KeyDecisionImpactBlastRadius!
+    touches: [String!]!
+  }
+
+  type KeyDecisionVerification {
+    question: String!
+    method: String
+    status: KeyDecisionVerificationStatus!
+    checkedBy: KeyDecisionVerificationChecker
+    checkedAt: String
+  }
+
+  type KeyDecisionProvenance {
+    assertedBy: KeyDecisionProvenanceAssertedBy!
+    generator: String!
+    modelId: String
+    promptVersion: String
+  }
+
+  type KeyDecisionCrossRoleConfirmation {
+    role: String!
+    runId: ID!
+    verdict: KeyDecisionCrossRoleVerdict!
+    note: String
+  }
+
+  """关键决策证据卡（KDEC）：决策 / 声明 + 证据锚点 + 不确定性 + 验证问题。"""
+  type KeyDecisionEvidence {
+    id: ID!
+    workspaceId: ID!
+    taskId: ID!
+    runId: ID!
+    role: String!
+    actorName: String!
+    modelId: String
+    seqStart: Int
+    seqEnd: Int
+    kind: KeyDecisionKind!
+    title: String!
+    claim: String!
+    alternatives: [KeyDecisionAlternative!]!
+    evidence: [KeyDecisionEvidenceRef!]!
+    uncertainty: KeyDecisionUncertainty!
+    impact: KeyDecisionImpact!
+    verification: KeyDecisionVerification!
+    provenance: KeyDecisionProvenance!
+    crossRoleConfirmations: [KeyDecisionCrossRoleConfirmation!]!
+    surfaced: Boolean!
+    surfacedReason: KeyDecisionSurfacedReason
+    humanVerdict: KeyDecisionHumanVerdict!
+    humanNote: String
+    version: Int!
+    createdAt: String!
+    updatedAt: String!
+  }
+
+  input KeyDecisionAlternativeInput {
+    option: String!
+    rejectedReason: String
+  }
+
+  input KeyDecisionEvidenceRefInput {
+    kind: KeyDecisionEvidenceRefKind
+    ref: String!
+    label: String
+    excerpt: String
+    semanticLinkConfirmedBy: KeyDecisionSemanticLinkConfirmation
+  }
+
+  input KeyDecisionUncertaintyInput {
+    source: KeyDecisionUncertaintySource
+    level: KeyDecisionUncertaintyLevel
+    remediable: Boolean
+    action: KeyDecisionUncertaintyAction
+    note: String
+  }
+
+  input KeyDecisionImpactInput {
+    reversibility: KeyDecisionImpactReversibility
+    blastRadius: KeyDecisionImpactBlastRadius
+    touches: [String!]
+  }
+
+  input KeyDecisionVerificationInput {
+    question: String
+    method: String
+    status: KeyDecisionVerificationStatus
+    checkedBy: KeyDecisionVerificationChecker
+    checkedAt: String
+  }
+
+  input KeyDecisionProvenanceInput {
+    assertedBy: KeyDecisionProvenanceAssertedBy
+    generator: String
+    modelId: String
+    promptVersion: String
+  }
+
+  input KeyDecisionCrossRoleConfirmationInput {
+    role: String!
+    runId: ID!
+    verdict: KeyDecisionCrossRoleVerdict!
+    note: String
+  }
+
+  input CreateDecisionEvidenceInput {
+    taskId: ID!
+    runId: ID!
+    role: String
+    actorName: String
+    modelId: String
+    seqStart: Int
+    seqEnd: Int
+    kind: KeyDecisionKind
+    title: String!
+    claim: String!
+    alternatives: [KeyDecisionAlternativeInput!]
+    evidence: [KeyDecisionEvidenceRefInput!]
+    uncertainty: KeyDecisionUncertaintyInput
+    impact: KeyDecisionImpactInput
+    verification: KeyDecisionVerificationInput
+    provenance: KeyDecisionProvenanceInput
+    humanVerdict: KeyDecisionHumanVerdict
+    humanNote: String
+    crossRoleConfirmations: [KeyDecisionCrossRoleConfirmationInput!]
+  }
+
+  input UpdateDecisionVerificationInput {
+    question: String
+    method: String
+    status: KeyDecisionVerificationStatus
+    checkedBy: KeyDecisionVerificationChecker
+    checkedAt: String
+  }
+
+  input UpdateDecisionUncertaintyInput {
+    source: KeyDecisionUncertaintySource
+    level: KeyDecisionUncertaintyLevel
+    remediable: Boolean
+    action: KeyDecisionUncertaintyAction
+    note: String
+  }
+
+  input UpdateDecisionEvidenceInput {
+    id: ID!
+    expectedVersion: Int
+    humanVerdict: KeyDecisionHumanVerdict
+    humanNote: String
+    surfaced: Boolean
+    surfacedReason: KeyDecisionSurfacedReason
+    verification: UpdateDecisionVerificationInput
+    uncertainty: UpdateDecisionUncertaintyInput
+    semanticLinkConfirmedBy: KeyDecisionSemanticLinkConfirmation
   }
 
   # —— 工作区 / 上下文地图 / 研究报告 ——
@@ -4813,6 +5122,10 @@ export const typeDefs = /* GraphQL */ `
     taskComments(taskId: ID!, limit: Int, cursor: String): TaskCommentPage!
     """读取某个任务的审查/验收记录（独立于普通评论；需 ACTIVITY_READ + 任务可见）。"""
     taskAcceptances(taskId: ID!): [TaskAcceptance!]!
+    """读取任务的关键决策证据卡（需 ACTIVITY_READ + 任务可见）。"""
+    taskDecisionEvidence(taskId: ID!): [KeyDecisionEvidence!]!
+    """读取某次运行的关键决策证据卡（需 ACTIVITY_READ + 运行可见）。"""
+    runDecisionEvidence(runId: ID!): [KeyDecisionEvidence!]!
     """读取备忘录正文。"""
     memoBody(id: ID!): String!
     """读取评论正文。"""
@@ -5144,6 +5457,10 @@ export const typeDefs = /* GraphQL */ `
     createReview(input: ReviewCreateInput!): Review!
     """提交任务验收/审查记录（通过/驳回 + 意见 + 证据 + commit）；更新任务验收字段并写入时间轴。"""
     submitTaskAcceptance(input: SubmitTaskAcceptanceInput!): Task!
+    """新建关键决策证据卡（Agent / 运行时写入；需 ACTIVITY_WRITE + 任务可见）。"""
+    createDecisionEvidence(input: CreateDecisionEvidenceInput!): KeyDecisionEvidence!
+    """更新关键决策证据卡（Human 裁定 / 核验 / surfaced；需 ACTIVITY_WRITE + 任务可见）。"""
+    updateDecisionEvidence(input: UpdateDecisionEvidenceInput!): KeyDecisionEvidence!
     """新建任务级评论（需 ACTIVITY_WRITE + 任务可见；支持一层回复）。"""
     createTaskComment(input: CreateTaskCommentInput!): TaskComment!
     """更新任务评论（仅作者或工作区管理员；支持 expectedVersion 乐观锁）。"""

@@ -550,6 +550,9 @@ type TaskAcceptance {
   comment: String!
   evidence: String!
   commit: String
+
+  """关联的关键决策证据（KDEC）id 列表；旧记录为空数组。"""
+  decisionIds: [ID!]!
   reviewer: Actor!
   createdAt: String!
 }
@@ -667,6 +670,312 @@ input SubmitTaskAcceptanceInput {
 
   """关联 commit / 提交标识（如 58fe8b5，≤120 字符）。"""
   commit: String
+
+  """可选：关联本次验收涉及的关键决策证据（KDEC）id 列表。"""
+  decisionIds: [ID!]
+}
+
+enum KeyDecisionKind {
+  decision
+  assumption
+  uncertainty
+  verification
+  blocker
+  constraint
+}
+
+enum KeyDecisionUncertaintySource {
+  evidence_missing
+  ambiguity
+  capability_limit
+  conflicting_evidence
+  policy_constraint
+  unknown
+}
+
+enum KeyDecisionUncertaintyLevel {
+  low
+  medium
+  high
+}
+
+enum KeyDecisionUncertaintyAction {
+  answer
+  clarify
+  retrieve
+  tool
+  deliberate
+  abstain
+  escalate
+}
+
+enum KeyDecisionEvidenceStrength {
+  existence
+  support
+}
+
+enum KeyDecisionVerificationLevel {
+  tool_verified
+  model_asserted
+  human_confirmed
+}
+
+enum KeyDecisionSemanticLinkConfirmation {
+  validator
+  reviewer
+  human
+  unconfirmed
+}
+
+enum KeyDecisionEvidenceRefKind {
+  event
+  file_change
+  file_slice
+  command
+  test_result
+  approval
+  citation
+  commit
+  task_field
+  research
+  attachment
+  human_input
+}
+
+enum KeyDecisionSurfacedReason {
+  necessity_check
+  risk_signal
+  constraint
+  tradeoff_decision
+  human_flag
+  unresolved
+  low_risk_folded
+}
+
+enum KeyDecisionHumanVerdict {
+  pending
+  accepted
+  needs_more
+  rejected
+}
+
+enum KeyDecisionImpactReversibility {
+  easy
+  hard
+  irreversible
+}
+
+enum KeyDecisionImpactBlastRadius {
+  low
+  medium
+  high
+}
+
+enum KeyDecisionVerificationStatus {
+  pending
+  passed
+  failed
+  not_applicable
+}
+
+enum KeyDecisionVerificationChecker {
+  tool
+  human
+  reviewer
+}
+
+enum KeyDecisionProvenanceAssertedBy {
+  model
+  tool
+  human
+}
+
+enum KeyDecisionCrossRoleVerdict {
+  confirmed
+  conflicted
+}
+
+"""关键决策证据引用（strength / verifiedBy 由服务端锚点判定，客户端不可自封）。"""
+type KeyDecisionEvidenceRef {
+  kind: KeyDecisionEvidenceRefKind!
+  ref: String!
+  label: String!
+  excerpt: String
+  contentHash: String
+  semanticLinkConfirmedBy: KeyDecisionSemanticLinkConfirmation!
+  strength: KeyDecisionEvidenceStrength!
+  verifiedBy: KeyDecisionVerificationLevel!
+  observedAt: String
+}
+
+type KeyDecisionAlternative {
+  option: String!
+  rejectedReason: String!
+}
+
+type KeyDecisionUncertainty {
+  source: KeyDecisionUncertaintySource!
+  level: KeyDecisionUncertaintyLevel!
+  remediable: Boolean!
+  action: KeyDecisionUncertaintyAction!
+  note: String
+}
+
+type KeyDecisionImpact {
+  reversibility: KeyDecisionImpactReversibility!
+  blastRadius: KeyDecisionImpactBlastRadius!
+  touches: [String!]!
+}
+
+type KeyDecisionVerification {
+  question: String!
+  method: String
+  status: KeyDecisionVerificationStatus!
+  checkedBy: KeyDecisionVerificationChecker
+  checkedAt: String
+}
+
+type KeyDecisionProvenance {
+  assertedBy: KeyDecisionProvenanceAssertedBy!
+  generator: String!
+  modelId: String
+  promptVersion: String
+}
+
+type KeyDecisionCrossRoleConfirmation {
+  role: String!
+  runId: ID!
+  verdict: KeyDecisionCrossRoleVerdict!
+  note: String
+}
+
+"""关键决策证据卡（KDEC）：决策 / 声明 + 证据锚点 + 不确定性 + 验证问题。"""
+type KeyDecisionEvidence {
+  id: ID!
+  workspaceId: ID!
+  taskId: ID!
+  runId: ID!
+  role: String!
+  actorName: String!
+  modelId: String
+  seqStart: Int
+  seqEnd: Int
+  kind: KeyDecisionKind!
+  title: String!
+  claim: String!
+  alternatives: [KeyDecisionAlternative!]!
+  evidence: [KeyDecisionEvidenceRef!]!
+  uncertainty: KeyDecisionUncertainty!
+  impact: KeyDecisionImpact!
+  verification: KeyDecisionVerification!
+  provenance: KeyDecisionProvenance!
+  crossRoleConfirmations: [KeyDecisionCrossRoleConfirmation!]!
+  surfaced: Boolean!
+  surfacedReason: KeyDecisionSurfacedReason
+  humanVerdict: KeyDecisionHumanVerdict!
+  humanNote: String
+  version: Int!
+  createdAt: String!
+  updatedAt: String!
+}
+
+input KeyDecisionAlternativeInput {
+  option: String!
+  rejectedReason: String
+}
+
+input KeyDecisionEvidenceRefInput {
+  kind: KeyDecisionEvidenceRefKind
+  ref: String!
+  label: String
+  excerpt: String
+  semanticLinkConfirmedBy: KeyDecisionSemanticLinkConfirmation
+}
+
+input KeyDecisionUncertaintyInput {
+  source: KeyDecisionUncertaintySource
+  level: KeyDecisionUncertaintyLevel
+  remediable: Boolean
+  action: KeyDecisionUncertaintyAction
+  note: String
+}
+
+input KeyDecisionImpactInput {
+  reversibility: KeyDecisionImpactReversibility
+  blastRadius: KeyDecisionImpactBlastRadius
+  touches: [String!]
+}
+
+input KeyDecisionVerificationInput {
+  question: String
+  method: String
+  status: KeyDecisionVerificationStatus
+  checkedBy: KeyDecisionVerificationChecker
+  checkedAt: String
+}
+
+input KeyDecisionProvenanceInput {
+  assertedBy: KeyDecisionProvenanceAssertedBy
+  generator: String
+  modelId: String
+  promptVersion: String
+}
+
+input KeyDecisionCrossRoleConfirmationInput {
+  role: String!
+  runId: ID!
+  verdict: KeyDecisionCrossRoleVerdict!
+  note: String
+}
+
+input CreateDecisionEvidenceInput {
+  taskId: ID!
+  runId: ID!
+  role: String
+  actorName: String
+  modelId: String
+  seqStart: Int
+  seqEnd: Int
+  kind: KeyDecisionKind
+  title: String!
+  claim: String!
+  alternatives: [KeyDecisionAlternativeInput!]
+  evidence: [KeyDecisionEvidenceRefInput!]
+  uncertainty: KeyDecisionUncertaintyInput
+  impact: KeyDecisionImpactInput
+  verification: KeyDecisionVerificationInput
+  provenance: KeyDecisionProvenanceInput
+  humanVerdict: KeyDecisionHumanVerdict
+  humanNote: String
+  crossRoleConfirmations: [KeyDecisionCrossRoleConfirmationInput!]
+}
+
+input UpdateDecisionVerificationInput {
+  question: String
+  method: String
+  status: KeyDecisionVerificationStatus
+  checkedBy: KeyDecisionVerificationChecker
+  checkedAt: String
+}
+
+input UpdateDecisionUncertaintyInput {
+  source: KeyDecisionUncertaintySource
+  level: KeyDecisionUncertaintyLevel
+  remediable: Boolean
+  action: KeyDecisionUncertaintyAction
+  note: String
+}
+
+input UpdateDecisionEvidenceInput {
+  id: ID!
+  expectedVersion: Int
+  humanVerdict: KeyDecisionHumanVerdict
+  humanNote: String
+  surfaced: Boolean
+  surfacedReason: KeyDecisionSurfacedReason
+  verification: UpdateDecisionVerificationInput
+  uncertainty: UpdateDecisionUncertaintyInput
+  semanticLinkConfirmedBy: KeyDecisionSemanticLinkConfirmation
 }
 
 type WorkspaceInfo {
@@ -2137,6 +2446,12 @@ type NotificationPreference {
   """0 = 即时发送；>0 = 聚合摘要间隔（分钟，默认 5，最大 60）。"""
   digestMinutes: Int!
   mutedKinds: [String!]!
+
+  """静默时段开始（HH:mm，本地时间）；为空表示未启用。"""
+  quietHoursStart: String
+
+  """静默时段结束（HH:mm，本地时间）；为空表示未启用。"""
+  quietHoursEnd: String
   updatedAt: String!
 }
 
@@ -2145,6 +2460,8 @@ input UpdateNotificationPreferenceInput {
   emailAddress: String
   digestMinutes: Int
   mutedKinds: [String!]
+  quietHoursStart: String
+  quietHoursEnd: String
 }
 
 type AuditForwarder {
@@ -2631,6 +2948,30 @@ enum EntityLinkOrigin {
   field
 }
 
+"""Project Branch 元信息（仅当实体属于 / 本身是 branch 项目时返回）。"""
+type ProjectBranchInfo {
+  """分支项目 id（Project.id；与 branchId 相同）。"""
+  projectId: ID!
+
+  """主线（main）项目 id。"""
+  mainProjectId: ID!
+
+  """分支项目 id（语义别名；等价于 projectId）。"""
+  branchId: ID!
+
+  """分支名称（例如 feature/Asana）。"""
+  name: String!
+
+  """分支 slug。"""
+  slug: String!
+
+  """分支状态：active / merge_requested / merged / reverted / abandoned。"""
+  status: String!
+
+  """建议对齐的 git 分支名（与分支名称相同）。"""
+  gitBranch: String!
+}
+
 """链接指向 / 来源实体摘要（不可见或不存在时 title/summary 为 null）。"""
 type LinkEntity {
   uri: String!
@@ -2641,6 +2982,9 @@ type LinkEntity {
   exists: Boolean!
   dangling: Boolean!
   webPath: String
+
+  """当前实体所属 / 本身 Project Branch 信息；main 项目实体为 null。"""
+  projectBranch: ProjectBranchInfo
 }
 
 """一条实体间链接（出链 / 反链通用）。"""
@@ -3030,6 +3374,39 @@ input UpdateProjectCustomFieldInput {
   expectedVersion: Int
 }
 
+type ProjectTemplateSummary {
+  id: String!
+  name: String!
+  category: String!
+  icon: String!
+  description: String!
+  highlights: [String!]!
+  estimateSystem: String!
+  starterTaskCount: Int!
+  savedViewCount: Int!
+  skillCount: Int!
+  workflowSummary: String!
+}
+
+type ProjectTemplatePreview {
+  template: ProjectTemplateSummary!
+  package: JSON!
+  yaml: String!
+  json: String!
+}
+
+input CreateProjectFromTemplateInput {
+  templateId: String!
+  name: String
+  description: String
+  areaId: ID
+}
+
+type CreateProjectFromTemplateResult {
+  project: Project!
+  importResult: JSON!
+}
+
 type ProjectUpdate {
   id: ID!
   projectId: ID!
@@ -3055,6 +3432,700 @@ input UpdateProjectUpdateInput {
   expectedVersion: Int
 }
 
+"""AI / 确定性聚合生成的项目状态更新草稿（不写入存储，可编辑后发布）。"""
+type ProjectUpdateDraft {
+  projectId: ID!
+  health: ProjectHealth!
+  body: String!
+  highlights: [String!]!
+  generatedAt: String!
+  source: String!
+  stats: JSON!
+}
+
+type ProjectUpdateReminder {
+  projectId: ID!
+  enabled: Boolean!
+  cron: String!
+  timezone: String!
+  lastReminderKey: String
+  lastRemindedAt: String
+  updatedAt: String!
+}
+
+input UpdateProjectUpdateReminderInput {
+  projectId: ID!
+  enabled: Boolean
+  cron: String
+  timezone: String
+}
+
+type GitBranchWorktree {
+  path: String!
+  branch: String
+}
+
+type GitBranchAlignment {
+  isGitRepo: Boolean!
+  repoRoot: String
+  projectId: ID!
+  targetBranch: String!
+  currentBranch: String
+  dirty: Boolean!
+  branchExists: Boolean!
+  defaultBranch: String!
+  worktrees: [GitBranchWorktree!]!
+  action: String!
+  worktreePath: String
+  commands: [String!]!
+  reason: String!
+  error: String
+}
+
+type RuleTrigger {
+  event: String!
+  fromStatus: String
+  toStatus: String
+  priority: String
+  tag: String
+}
+
+input RuleTriggerInput {
+  event: String!
+  fromStatus: String
+  toStatus: String
+  priority: String
+  tag: String
+}
+
+type RuleCondition {
+  statuses: [String!]!
+  priorities: [String!]!
+  tags: [String!]!
+  projectId: ID
+  query: String
+}
+
+input RuleConditionInput {
+  statuses: [String!]
+  priorities: [String!]
+  tags: [String!]
+  projectId: ID
+  query: String
+}
+
+type RuleAction {
+  type: String!
+  value: String
+  fieldId: ID
+  fieldValue: String
+}
+
+input RuleActionInput {
+  type: String!
+  value: String
+  fieldId: ID
+  fieldValue: String
+}
+
+type Rule {
+  id: ID!
+  name: String!
+  description: String!
+  projectId: ID
+  trigger: RuleTrigger!
+  conditions: RuleCondition!
+  actions: [RuleAction!]!
+  enabled: Boolean!
+  templateId: ID
+  createdBy: ID!
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+}
+
+input CreateRuleInput {
+  name: String!
+  description: String
+  projectId: ID
+  trigger: RuleTriggerInput!
+  conditions: RuleConditionInput
+  actions: [RuleActionInput!]!
+  enabled: Boolean
+  templateId: ID
+}
+
+input UpdateRuleInput {
+  id: ID!
+  expectedVersion: Int
+  name: String
+  description: String
+  projectId: ID
+  trigger: RuleTriggerInput
+  conditions: RuleConditionInput
+  actions: [RuleActionInput!]
+  enabled: Boolean
+}
+
+type RuleTemplate {
+  id: ID!
+  name: String!
+  description: String!
+  icon: String!
+  trigger: RuleTrigger!
+  conditions: RuleCondition!
+  actions: [RuleAction!]!
+}
+
+input CreateRuleFromTemplateInput {
+  templateId: ID!
+  projectId: ID
+}
+
+type RuleRun {
+  id: ID!
+  ruleId: ID!
+  ruleName: String!
+  taskId: ID!
+  event: String!
+  actionsApplied: Int!
+  errors: [String!]!
+  summary: String!
+  createdAt: String!
+}
+
+type TaskRecurrenceTemplate {
+  title: String!
+  notes: String!
+  projectId: ID
+  priority: String!
+  tags: [String!]!
+  assigneeId: ID
+}
+
+type TaskRecurrence {
+  id: ID!
+  name: String!
+  cron: String!
+  timezone: String!
+  frequency: String!
+  template: TaskRecurrenceTemplate!
+  enabled: Boolean!
+  nextRunAt: String
+  lastRunAt: String
+  lastCreatedTaskId: ID
+  createdBy: ID!
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+}
+
+input TaskRecurrenceTemplateInput {
+  title: String!
+  notes: String
+  projectId: ID
+  priority: String
+  tags: [String!]
+  assigneeId: ID
+}
+
+input CreateTaskRecurrenceInput {
+  name: String
+  frequency: String
+  cron: String
+  timezone: String
+  template: TaskRecurrenceTemplateInput!
+  enabled: Boolean
+  startAt: String
+}
+
+input UpdateTaskRecurrenceInput {
+  id: ID!
+  expectedVersion: Int
+  name: String
+  frequency: String
+  cron: String
+  timezone: String
+  template: TaskRecurrenceTemplateInput
+  enabled: Boolean
+  nextRunAt: String
+}
+
+type RunTaskRecurrenceResult {
+  recurrence: TaskRecurrence!
+  taskId: ID!
+}
+
+type MeetingSuggestion {
+  id: ID!
+  title: String!
+  notes: String!
+  priority: String!
+  assigneeHint: String
+  sourceLine: String!
+}
+
+type MeetingCapture {
+  id: ID!
+  projectId: ID!
+  title: String!
+  transcript: String!
+  suggestions: [MeetingSuggestion!]!
+  acceptedSuggestionIds: [ID!]!
+  createdTaskIds: [ID!]!
+  createdBy: ID!
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+}
+
+input ExtractMeetingCaptureInput {
+  projectId: ID!
+  title: String
+  transcript: String!
+}
+
+input AcceptMeetingSuggestionsInput {
+  captureId: ID!
+  suggestionIds: [ID!]
+}
+
+type AcceptMeetingSuggestionsResult {
+  capture: MeetingCapture!
+  createdTaskIds: [ID!]!
+}
+
+type RecordFieldDef {
+  id: ID!
+  name: String!
+  type: String!
+  options: [String!]!
+  required: Boolean!
+}
+
+type RecordTable {
+  id: ID!
+  name: String!
+  description: String!
+  fields: [RecordFieldDef!]!
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+}
+
+type RecordRow {
+  id: ID!
+  tableId: ID!
+  values: JSON!
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+}
+
+input RecordFieldInput {
+  id: ID
+  name: String!
+  type: String
+  options: [String!]
+  required: Boolean
+}
+
+input CreateRecordTableInput {
+  name: String!
+  description: String
+  fields: [RecordFieldInput!]!
+}
+
+input UpdateRecordTableInput {
+  id: ID!
+  expectedVersion: Int
+  name: String
+  description: String
+  fields: [RecordFieldInput!]
+}
+
+input CreateRecordInput {
+  tableId: ID!
+  values: JSON!
+}
+
+input UpdateRecordInput {
+  id: ID!
+  values: JSON!
+  expectedVersion: Int
+}
+
+type RecordImportResult {
+  imported: Int!
+  errors: [String!]!
+}
+
+type TimelineBar {
+  taskId: ID!
+  title: String!
+  status: String!
+  priority: String!
+  projectId: ID
+  assigneeId: ID
+  startDate: String!
+  endDate: String!
+  dueDate: String
+  milestoneId: ID
+  isOverdue: Boolean!
+  dependencies: [ID!]!
+  blockedByOpen: [ID!]!
+}
+
+type TimelineEdge {
+  fromTaskId: ID!
+  toTaskId: ID!
+  crossProject: Boolean!
+}
+
+type TimelineMilestone {
+  id: ID!
+  title: String!
+  targetDate: String
+  projectId: ID!
+  progressPercent: Int!
+}
+
+type TimelineReport {
+  generatedAt: String!
+  startDate: String
+  endDate: String
+  today: String!
+  bars: [TimelineBar!]!
+  edges: [TimelineEdge!]!
+  milestones: [TimelineMilestone!]!
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+  changes_requested
+}
+
+enum ApprovalDecision {
+  approved
+  rejected
+  changes_requested
+}
+
+type ApprovalDecisionRecord {
+  id: ID!
+  actorId: ID!
+  actorName: String!
+  decision: ApprovalDecision!
+  comment: String!
+  createdAt: String!
+}
+
+type Approval {
+  id: ID!
+  taskId: ID!
+  projectId: ID
+  title: String!
+  description: String!
+  status: ApprovalStatus!
+  requestedBy: ID!
+  requestedByName: String!
+  approverIds: [ID!]!
+  dueDate: String
+  decisions: [ApprovalDecisionRecord!]!
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+}
+
+input RequestTaskApprovalInput {
+  taskId: ID!
+  title: String
+  description: String
+  approverIds: [ID!]
+  dueDate: String
+}
+
+type ProofingAnnotation {
+  id: ID!
+  taskId: ID!
+  projectId: ID
+  attachmentId: ID!
+  page: Int!
+  x: Float!
+  y: Float!
+  width: Float!
+  height: Float!
+  comment: String!
+  authorId: ID!
+  authorName: String!
+  commentId: ID
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+}
+
+input CreateAttachmentAnnotationInput {
+  taskId: ID!
+  attachmentId: ID!
+  page: Int
+  x: Float!
+  y: Float!
+  width: Float!
+  height: Float!
+  comment: String!
+}
+
+input UpdateAttachmentAnnotationInput {
+  id: ID!
+  expectedVersion: Int
+  page: Int
+  x: Float
+  y: Float
+  width: Float
+  height: Float
+  comment: String
+}
+
+type DashboardWidget {
+  id: ID!
+  title: String!
+  type: String!
+  metric: String!
+  groupBy: String!
+  projectId: ID
+}
+
+type Dashboard {
+  id: ID!
+  name: String!
+  description: String!
+  projectId: ID
+  widgets: [DashboardWidget!]!
+  createdBy: ID!
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+}
+
+input DashboardWidgetInput {
+  id: ID
+  title: String
+  type: String
+  metric: String
+  groupBy: String
+  projectId: ID
+}
+
+input CreateDashboardInput {
+  name: String!
+  description: String
+  projectId: ID
+  widgets: [DashboardWidgetInput!]
+}
+
+input UpdateDashboardInput {
+  id: ID!
+  expectedVersion: Int
+  name: String
+  description: String
+  projectId: ID
+  widgets: [DashboardWidgetInput!]
+}
+
+type DashboardSeriesPoint {
+  label: String!
+  value: Float!
+}
+
+type DashboardWidgetData {
+  widgetId: ID!
+  title: String!
+  type: String!
+  metric: String!
+  groupBy: String!
+  total: Float!
+  series: [DashboardSeriesPoint!]!
+}
+
+type DashboardData {
+  generatedAt: String!
+  dashboardId: ID!
+  name: String!
+  widgets: [DashboardWidgetData!]!
+}
+
+enum GoalStatus {
+  draft
+  active
+  paused
+  completed
+}
+
+enum GoalPriority {
+  high
+  medium
+  low
+}
+
+type KeyResult {
+  id: ID!
+  title: String!
+  current: Float!
+  target: Float!
+  unit: String!
+  percent: Int!
+}
+
+type Goal {
+  id: ID!
+  title: String!
+  description: String!
+  status: GoalStatus!
+  priority: GoalPriority!
+  ownerId: ID
+  periodStart: String
+  periodEnd: String
+  parentId: ID
+  projectIds: [ID!]!
+  milestoneIds: [ID!]!
+  initiativeIds: [ID!]!
+  keyResults: [KeyResult!]!
+  progress: Int!
+  createdBy: ID!
+  createdAt: String!
+  updatedAt: String!
+  version: Int!
+}
+
+input KeyResultInput {
+  id: ID
+  title: String!
+  current: Float
+  target: Float!
+  unit: String
+}
+
+input CreateGoalInput {
+  title: String!
+  description: String
+  status: GoalStatus
+  priority: GoalPriority
+  ownerId: ID
+  periodStart: String
+  periodEnd: String
+  parentId: ID
+  projectIds: [ID!]
+  milestoneIds: [ID!]
+  initiativeIds: [ID!]
+  keyResults: [KeyResultInput!]
+}
+
+input UpdateGoalInput {
+  id: ID!
+  expectedVersion: Int
+  title: String
+  description: String
+  status: GoalStatus
+  priority: GoalPriority
+  ownerId: ID
+  periodStart: String
+  periodEnd: String
+  parentId: ID
+  projectIds: [ID!]
+  milestoneIds: [ID!]
+  initiativeIds: [ID!]
+  keyResults: [KeyResultInput!]
+}
+
+type PortfolioProjectSummary {
+  projectId: ID!
+  name: String!
+  areaId: ID
+  areaName: String
+  kind: String!
+  parentProjectId: ID
+  health: ProjectHealth
+  progressPercent: Int!
+  totalTasks: Int!
+  doneTasks: Int!
+  activeTasks: Int!
+  overdueTasks: Int!
+  highPriorityTasks: Int!
+  milestoneCount: Int!
+  milestonesDone: Int!
+  trackedMinutes: Int!
+  estimateMinutes: Int!
+  loadMinutes: Int!
+  latestUpdateAt: String
+  latestUpdateBody: String
+}
+
+type PortfolioReport {
+  generatedAt: String!
+  initiativeId: ID
+  projectCount: Int!
+  totalTasks: Int!
+  doneTasks: Int!
+  overdueTasks: Int!
+  totalTrackedMinutes: Int!
+  totalEstimateMinutes: Int!
+  projects: [PortfolioProjectSummary!]!
+}
+
+enum WorkloadTone {
+  ok
+  near
+  over
+}
+
+type WorkloadTaskItem {
+  taskId: ID!
+  title: String!
+  status: TaskStatus!
+  priority: TaskPriority!
+  dueDate: String
+  projectId: ID
+  estimate: String
+  trackedMinutes: Int!
+}
+
+type WorkloadRow {
+  assigneeId: String!
+  assigneeName: String!
+  taskCount: Int!
+  openTaskCount: Int!
+  overdueCount: Int!
+  dueThisWeek: Int!
+  trackedMinutes: Int!
+  estimateMinutes: Int!
+  loadMinutes: Int!
+  capacityMinutes: Int!
+  utilizationPercent: Int!
+  tone: WorkloadTone!
+  tasks: [WorkloadTaskItem!]!
+}
+
+type WorkloadReport {
+  generatedAt: String!
+  from: String
+  to: String
+  totalTrackedMinutes: Int!
+  rows: [WorkloadRow!]!
+}
+
+type WorkloadCapacity {
+  defaultWeeklyHours: Float!
+  memberWeeklyHours: JSON!
+  updatedAt: String!
+}
+
+input UpdateWorkloadCapacityInput {
+  defaultWeeklyHours: Float
+  memberWeeklyHours: JSON
+}
+
 enum NotificationKind {
   task_assigned
   task_claimed
@@ -3068,6 +4139,8 @@ enum NotificationKind {
   agent_run_completed
   agent_run_failed
   agent_budget_alert
+  intake_form_submitted
+  project_update_reminder
 }
 
 enum NotificationPriority {
@@ -3092,6 +4165,8 @@ type Notification {
   createdAt: String!
   readAt: String
   snoozedUntil: String
+  archivedAt: String
+  bookmarkedAt: String
 }
 
 input InboxFilterInput {
@@ -3104,6 +4179,15 @@ input InboxFilterInput {
 
   """按通知类型过滤（如 comment_mention / comment_created）。"""
   kind: NotificationKind
+
+  """仅看已收藏通知。"""
+  bookmarkedOnly: Boolean
+
+  """仅看已归档通知（默认隐藏已归档）。"""
+  archivedOnly: Boolean
+
+  """包含已归档通知。"""
+  includeArchived: Boolean
 }
 
 type InboxChange {
@@ -3320,6 +4404,19 @@ enum IntakeFieldType {
   select
   checkbox
   number
+  file
+}
+
+type IntakeFieldShowIf {
+  fieldKey: String!
+  operator: String!
+  value: JSON
+}
+
+input IntakeFieldShowIfInput {
+  fieldKey: String!
+  operator: String
+  value: JSON
 }
 
 type IntakeFormField {
@@ -3330,6 +4427,9 @@ type IntakeFormField {
   placeholder: String
   options: [String!]!
   maxLength: Int!
+
+  """条件显示（分支逻辑）；null 表示始终显示。"""
+  showIf: IntakeFieldShowIf
 }
 
 input IntakeFormFieldInput {
@@ -3340,6 +4440,7 @@ input IntakeFormFieldInput {
   placeholder: String
   options: [String!]
   maxLength: Int
+  showIf: IntakeFieldShowIfInput
 }
 
 """外部 Intake Form（包含管理端 token；公开端点 /intake/<token> 不经过 GraphQL 鉴权）。"""
@@ -3353,6 +4454,18 @@ type IntakeForm {
   title: String!
   description: String!
   fields: [IntakeFormField!]!
+
+  """提交成功后展示的确认文案。"""
+  confirmationMessage: String!
+
+  """品牌化配置：强调色 / 背景色 / Logo 文案（仅允许安全颜色与文本）。"""
+  branding: JSON!
+
+  """是否允许 iframe 嵌入公开表单（控制 CSP frame-ancestors）。"""
+  embedEnabled: Boolean!
+
+  """嵌入片段（未开启嵌入时为空字符串）。"""
+  embedSnippet: String!
   enabled: Boolean!
   turnstileRequired: Boolean!
   createdAt: String!
@@ -3368,6 +4481,9 @@ input CreateIntakeFormInput {
   title: String!
   description: String
   fields: [IntakeFormFieldInput!]
+  confirmationMessage: String
+  branding: JSON
+  embedEnabled: Boolean
   enabled: Boolean
   turnstileRequired: Boolean
 }
@@ -3379,6 +4495,9 @@ input UpdateIntakeFormInput {
   title: String
   description: String
   fields: [IntakeFormFieldInput!]
+  confirmationMessage: String
+  branding: JSON
+  embedEnabled: Boolean
   enabled: Boolean
   turnstileRequired: Boolean
 }
@@ -3669,6 +4788,18 @@ input AutomationCapabilitiesInput {
   allowedModels: [String!]
 }
 
+type AutomationAiStep {
+  action: String!
+  outputTarget: String!
+  fieldId: ID
+}
+
+input AutomationAiStepInput {
+  action: String!
+  outputTarget: String
+  fieldId: ID
+}
+
 type Automation {
   id: ID!
   name: String!
@@ -3679,6 +4810,7 @@ type Automation {
   role: String!
   expertId: ID
   instructions: String!
+  aiStep: AutomationAiStep
   capabilities: AutomationCapabilities!
   version: Int!
   createdBy: ID!
@@ -3698,6 +4830,7 @@ input CreateAutomationInput {
   role: String
   expertId: ID
   instructions: String!
+  aiStep: AutomationAiStepInput
   capabilities: AutomationCapabilitiesInput
 }
 
@@ -3711,6 +4844,7 @@ input UpdateAutomationInput {
   role: String
   expertId: ID
   instructions: String
+  aiStep: AutomationAiStepInput
   capabilities: AutomationCapabilitiesInput
   expectedVersion: Int
 }
@@ -4204,6 +5338,12 @@ type Query {
   """读取某个任务的审查/验收记录（独立于普通评论；需 ACTIVITY_READ + 任务可见）。"""
   taskAcceptances(taskId: ID!): [TaskAcceptance!]!
 
+  """读取任务的关键决策证据卡（需 ACTIVITY_READ + 任务可见）。"""
+  taskDecisionEvidence(taskId: ID!): [KeyDecisionEvidence!]!
+
+  """读取某次运行的关键决策证据卡（需 ACTIVITY_READ + 运行可见）。"""
+  runDecisionEvidence(runId: ID!): [KeyDecisionEvidence!]!
+
   """读取备忘录正文。"""
   memoBody(id: ID!): String!
 
@@ -4445,6 +5585,90 @@ type Query {
   """项目的健康更新列表（新 → 旧）。"""
   projectUpdates(projectId: ID!): [ProjectUpdate!]!
 
+  """生成项目状态更新草稿（确定性聚合可见任务/里程碑/历史更新；不落盘）。"""
+  projectUpdateDraft(projectId: ID!): ProjectUpdateDraft!
+
+  """读取项目状态更新提醒设置。"""
+  projectUpdateReminder(projectId: ID!): ProjectUpdateReminder!
+
+  """Workload / Capacity 只读报告（按成员聚合；严格遵守任务可见性与项目角色）。"""
+  workload(from: String, to: String, projectId: ID): WorkloadReport!
+
+  """Portfolio / Program 只读组合视图（按项目可见性与 canViewTask 聚合）。"""
+  portfolio(initiativeId: ID, projectIds: [ID!]): PortfolioReport!
+
+  """Goals / OKR 列表（按项目可见性过滤；可按 projectId 过滤）。"""
+  goals(projectId: ID): [Goal!]!
+
+  """按 id 读取 Goal（遵守项目可见性）。"""
+  goal(id: ID!): Goal
+
+  """自定义 Reporting Dashboard 列表（遵守项目可见性）。"""
+  dashboards(projectId: ID): [Dashboard!]!
+
+  """按 id 读取 Dashboard（遵守项目可见性）。"""
+  dashboard(id: ID!): Dashboard
+
+  """计算 Dashboard 图表数据（可见任务聚合）。"""
+  dashboardData(id: ID!): DashboardData
+
+  """任务的全部业务审批（独立于 TaskAcceptance）。"""
+  taskApprovals(taskId: ID!): [Approval!]!
+
+  """按 id 读取业务审批。"""
+  approval(id: ID!): Approval
+
+  """附件（图片/PDF）的全部 Proofing 区域批注。"""
+  attachmentAnnotations(attachmentId: ID!): [ProofingAnnotation!]!
+
+  """项目时间线（甘特条/依赖边/里程碑；只读，遵守可见性）。"""
+  projectTimeline(projectId: ID!): TimelineReport!
+
+  """组合时间线（跨项目依赖，遵守可见性与项目范围）。"""
+  portfolioTimeline(projectIds: [ID!]): TimelineReport!
+
+  """Workspace 级 Record 表列表。"""
+  recordTables: [RecordTable!]!
+
+  """按 id 读取 Record 表。"""
+  recordTable(id: ID!): RecordTable
+
+  """某张 Record 表的全部记录（新 → 旧）。"""
+  records(tableId: ID!): [RecordRow!]!
+
+  """会议捕获记录列表（可按项目过滤）。"""
+  meetingCaptures(projectId: ID): [MeetingCapture!]!
+
+  """按 id 读取会议捕获。"""
+  meetingCapture(id: ID!): MeetingCapture
+
+  """循环任务规则列表（可按项目过滤）。"""
+  taskRecurrences(projectId: ID): [TaskRecurrence!]!
+
+  """Rules 列表（可按项目过滤）。"""
+  rules(projectId: ID): [Rule!]!
+
+  """按 id 读取 Rule。"""
+  rule(id: ID!): Rule
+
+  """内置规则模板库。"""
+  ruleTemplates: [RuleTemplate!]!
+
+  """规则执行活动日志（新 → 旧）。"""
+  ruleRuns(ruleId: ID, taskId: ID, limit: Int): [RuleRun!]!
+
+  """检测当前 git 工作区相对 Project Branch 的对齐状态与建议动作（只读，不自动切换）。"""
+  projectBranchAlignment(projectId: ID!): GitBranchAlignment!
+
+  """内置项目模板列表（Project Templates / Workflow Bundles 画廊）。"""
+  projectTemplates: [ProjectTemplateSummary!]!
+
+  """按 id 预览项目模板的配置包（YAML / JSON）。"""
+  projectTemplate(id: String!): ProjectTemplatePreview
+
+  """工作区 Workload 容量配置（默认周工时 + 成员覆盖）。"""
+  workloadCapacity: WorkloadCapacity!
+
   """任务级 Agent 会话摘要（delegate + 最近运行状态 / 运行列表；遵守任务可见性）。"""
   taskAgentSession(taskId: ID!): TaskAgentSession!
 
@@ -4621,6 +5845,12 @@ type Mutation {
 
   """提交任务验收/审查记录（通过/驳回 + 意见 + 证据 + commit）；更新任务验收字段并写入时间轴。"""
   submitTaskAcceptance(input: SubmitTaskAcceptanceInput!): Task!
+
+  """新建关键决策证据卡（Agent / 运行时写入；需 ACTIVITY_WRITE + 任务可见）。"""
+  createDecisionEvidence(input: CreateDecisionEvidenceInput!): KeyDecisionEvidence!
+
+  """更新关键决策证据卡（Human 裁定 / 核验 / surfaced；需 ACTIVITY_WRITE + 任务可见）。"""
+  updateDecisionEvidence(input: UpdateDecisionEvidenceInput!): KeyDecisionEvidence!
 
   """新建任务级评论（需 ACTIVITY_WRITE + 任务可见；支持一层回复）。"""
   createTaskComment(input: CreateTaskCommentInput!): TaskComment!
@@ -4920,6 +6150,106 @@ type Mutation {
   """删除项目健康更新（需 WORKSPACE_WRITE）。"""
   deleteProjectUpdate(id: ID!): Boolean!
 
+  """更新项目状态更新提醒设置（cron + 时区；写审计 project_update.reminder_updated）。"""
+  updateProjectUpdateReminder(input: UpdateProjectUpdateReminderInput!): ProjectUpdateReminder!
+
+  """更新工作区 Workload 容量配置（默认周工时 + 成员覆盖；写审计 workload.capacity_updated）。"""
+  updateWorkloadCapacity(input: UpdateWorkloadCapacityInput!): WorkloadCapacity!
+
+  """从内置项目模板一键创建项目并应用配置（仅 Human 工作区所有者 / 管理员）。"""
+  createProjectFromTemplate(input: CreateProjectFromTemplateInput!): CreateProjectFromTemplateResult!
+
+  """创建 Goal（仅 Human 工作区所有者 / 管理员；审计 goal.created）。"""
+  createGoal(input: CreateGoalInput!): Goal!
+
+  """更新 Goal（支持 expectedVersion；仅 Human 工作区所有者 / 管理员；审计 goal.updated）。"""
+  updateGoal(input: UpdateGoalInput!): Goal!
+
+  """删除 Goal（子目标解除父级；仅 Human 工作区所有者 / 管理员；审计 goal.deleted）。"""
+  deleteGoal(id: ID!): Boolean!
+
+  """创建自定义 Reporting Dashboard（需 WORKSPACE_WRITE；审计 dashboard.created）。"""
+  createDashboard(input: CreateDashboardInput!): Dashboard!
+
+  """更新自定义 Reporting Dashboard（支持 expectedVersion；审计 dashboard.updated）。"""
+  updateDashboard(input: UpdateDashboardInput!): Dashboard!
+
+  """删除自定义 Reporting Dashboard（审计 dashboard.deleted）。"""
+  deleteDashboard(id: ID!): Boolean!
+
+  """为任务发起业务审批（需 TASKS_WRITE + 任务可见；审计 approval.requested）。"""
+  requestTaskApproval(input: RequestTaskApprovalInput!): Approval!
+
+  """
+  对业务审批做出决定（approved / rejected / changes_requested；审计 approval.decided）。
+  """
+  decideTaskApproval(id: ID!, decision: ApprovalDecision!, comment: String): Approval!
+
+  """创建图片/PDF 附件的 Proofing 区域批注，并可同时写入任务评论（需 ACTIVITY_WRITE）。"""
+  createAttachmentAnnotation(input: CreateAttachmentAnnotationInput!): ProofingAnnotation!
+
+  """更新 Proofing 区域批注（作者或工作区管理员；支持 expectedVersion）。"""
+  updateAttachmentAnnotation(input: UpdateAttachmentAnnotationInput!): ProofingAnnotation!
+
+  """删除 Proofing 区域批注（作者或工作区管理员）。"""
+  deleteAttachmentAnnotation(id: ID!): Boolean!
+
+  """
+  时间线拖拽改期：校验前置/后续依赖截止日并更新任务 dueDate（需 TASKS_WRITE；审计 task.timeline_rescheduled）。
+  """
+  rescheduleTimelineTask(taskId: ID!, dueDate: String, expectedVersion: Int): Task!
+
+  """创建 Record 表（需 WORKSPACE_WRITE；审计 record_table.created）。"""
+  createRecordTable(input: CreateRecordTableInput!): RecordTable!
+
+  """更新 Record 表（支持 expectedVersion；审计 record_table.updated）。"""
+  updateRecordTable(input: UpdateRecordTableInput!): RecordTable!
+
+  """删除 Record 表及其记录（审计 record_table.deleted）。"""
+  deleteRecordTable(id: ID!): Boolean!
+
+  """新建 Record 行（校验字段类型与 task_reference；审计 record.created）。"""
+  createRecord(input: CreateRecordInput!): RecordRow!
+
+  """更新 Record 行（支持 expectedVersion；审计 record.updated）。"""
+  updateRecord(input: UpdateRecordInput!): RecordRow!
+
+  """删除 Record 行（审计 record.deleted）。"""
+  deleteRecord(id: ID!): Boolean!
+
+  """从 CSV 导入记录（首行表头匹配字段名/id；审计 record.imported）。"""
+  importRecordsCsv(tableId: ID!, csv: String!): RecordImportResult!
+
+  """从会议记录提取建议任务（确定性解析；不直接创建任务；审计 meeting.capture_created）。"""
+  extractMeetingCapture(input: ExtractMeetingCaptureInput!): MeetingCapture!
+
+  """确认会议建议任务并创建（幂等；审计 meeting.tasks_created）。"""
+  acceptMeetingSuggestions(input: AcceptMeetingSuggestionsInput!): AcceptMeetingSuggestionsResult!
+
+  """创建循环任务规则（审计 task_recurrence.created）。"""
+  createTaskRecurrence(input: CreateTaskRecurrenceInput!): TaskRecurrence!
+
+  """更新循环任务规则（支持 expectedVersion；审计 task_recurrence.updated）。"""
+  updateTaskRecurrence(input: UpdateTaskRecurrenceInput!): TaskRecurrence!
+
+  """删除循环任务规则（审计 task_recurrence.deleted）。"""
+  deleteTaskRecurrence(id: ID!): Boolean!
+
+  """立即执行一次循环任务规则（创建下一次任务并推进 nextRunAt；审计 task_recurrence.run）。"""
+  runTaskRecurrence(id: ID!): RunTaskRecurrenceResult!
+
+  """创建 Rule（需 WORKSPACE_WRITE；审计 rule.created）。"""
+  createRule(input: CreateRuleInput!): Rule!
+
+  """从规则模板创建 Rule（审计 rule.created）。"""
+  createRuleFromTemplate(input: CreateRuleFromTemplateInput!): Rule!
+
+  """更新 Rule（支持 expectedVersion；审计 rule.updated）。"""
+  updateRule(input: UpdateRuleInput!): Rule!
+
+  """删除 Rule（审计 rule.deleted）。"""
+  deleteRule(id: ID!): Boolean!
+
   """运行当前任务被委派的专家，并返回 AgentRunResult（需任务已委派 expert；外部 Agent 由 MCP/API 认领）。"""
   runDelegatedAgent(input: RunDelegatedAgentInput!): AgentRunResult!
 
@@ -4931,6 +6261,21 @@ type Mutation {
 
   """设置通知稍后提醒时间（ISO 时间；过去时间或空字符串表示取消 snooze）。"""
   snoozeNotification(id: ID!, until: String!): Notification!
+
+  """归档 / 取消归档通知（仅当前用户自己的通知）。"""
+  archiveNotification(id: ID!, archived: Boolean = true): Notification!
+
+  """收藏 / 取消收藏通知（仅当前用户自己的通知）。"""
+  bookmarkNotification(id: ID!, bookmarked: Boolean = true): Notification!
+
+  """批量归档（清空收件箱）；onlyRead=true 时仅归档已读通知。"""
+  archiveAllNotifications(onlyRead: Boolean = false): Int!
+
+  """从通知直接回复关联任务评论（复用 TaskComment @提及/通知/审计链路）。"""
+  replyToNotification(id: ID!, body: String!, parentCommentId: ID): TaskComment!
+
+  """从通知一键创建跟进任务（默认归属通知所属项目与来源任务）。"""
+  createFollowUpTaskFromNotification(id: ID!, title: String, notes: String): Task!
 
   """订阅任务：后续该任务的事件会进入当前用户 Inbox。"""
   subscribeTask(taskId: ID!): Boolean!

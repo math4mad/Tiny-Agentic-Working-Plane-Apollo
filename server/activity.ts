@@ -153,6 +153,9 @@ async function readIndex(): Promise<ActivityIndex> {
             typeof acceptance.commit === 'string' && acceptance.commit.length > 0
               ? acceptance.commit
               : null,
+          decisionIds: Array.isArray(acceptance.decisionIds)
+            ? acceptance.decisionIds.filter((item): item is string => typeof item === 'string')
+            : [],
         }))
       : [],
   }
@@ -399,11 +402,20 @@ export async function createTaskAcceptance(input: {
   evidence?: string | null
   commit?: string | null
   reviewer: Actor
+  decisionIds?: string[] | null
 }): Promise<TaskAcceptance> {
   if (!isReviewConclusion(input.conclusion)) throw new Error('验收结论不合法（approved / changes_requested）')
   const comment = (input.comment ?? '').trim()
   const evidence = (input.evidence ?? '').trim()
   const commit = (input.commit ?? '').trim()
+  const decisionIds = [
+    ...new Set(
+      (input.decisionIds ?? [])
+        .map((item) => (typeof item === 'string' ? item.trim() : ''))
+        .filter((item) => item.length > 0),
+    ),
+  ]
+  if (decisionIds.length > 100) throw new Error('关联的关键决策证据不能超过 100 条')
   if (comment.length > 2000) throw new Error('审查意见不能超过 2000 个字符')
   if (evidence.length > 5000) throw new Error('检查项 / 证据不能超过 5000 个字符')
   if (commit.length > 120) throw new Error('commit 标识不能超过 120 个字符')
@@ -417,6 +429,7 @@ export async function createTaskAcceptance(input: {
       comment,
       evidence,
       commit: commit.length > 0 ? commit : null,
+      decisionIds,
       reviewer: {
         kind: input.reviewer.kind,
         name: input.reviewer.name.trim(),
