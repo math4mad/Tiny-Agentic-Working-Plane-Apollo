@@ -110,7 +110,10 @@ import { fetchProjectModules } from '@/api/modules'
 import { fetchProjectCycles } from '@/api/cycles'
 import { recordTaskClick } from '@/api/taskEngagement'
 import { isProjectTabId, type ProjectTabId } from '@/domain/projectTabs'
-import { groupIntoStacks, stackRootOf, type CardStack as CardStackData } from '@/domain/cardStack'
+import {
+  groupStatusStacksByStatus,
+  type StatusCardStack,
+} from '@/domain/cardStack'
 import {
   applyTaskView,
   parseTaskViewSearch,
@@ -121,12 +124,11 @@ import type { Milestone } from '@/domain/milestone'
 import type { Module } from '@/domain/module'
 import type { Cycle } from '@/domain/cycle'
 import {
-  groupBoardTasks,
   proposalProgress,
   type Proposal,
 } from '@/domain/proposal'
 import type { Task, TaskStatus } from '@/domain/task'
-import { groupTasksByStatus, summarizeProject, tasksForProject } from '@/domain/workspace'
+import { summarizeProject, tasksForProject } from '@/domain/workspace'
 import { STATUS_META } from '@/lib/taskMeta'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
@@ -326,7 +328,8 @@ export function ProjectPage() {
     (task) => task.bucket !== 'pending' || task.status === 'completed',
   )
   const summary = summarizeProject(projectTasks)
-  const groups = groupTasksByStatus(activeTasks)
+  // 方案一：关联卡组按跨状态聚合归属看板列，避免中间态把整组拆散到不同列。
+  const boardStacksByStatus = groupStatusStacksByStatus(activeTasks)
   const selectedTask = search.task ? tasks.find((task) => task.id === search.task) : undefined
   const requestedTab = toTabId(search.tab)
   const proposalDeepLink =
@@ -491,19 +494,36 @@ export function ProjectPage() {
     />
   )
 
-  // 同一列里的父卡 + 子卡折叠为 Wallet 风格的关联卡片堆，点击展开整堆。
-  const renderTaskStack = (stack: CardStackData<Task>): ReactNode => (
-    <CardStack
-      key={`stack:${stack.root.id}`}
-      stackId={`task:${stack.root.id}`}
-      count={1 + stack.children.length}
-      expanded={expandedTaskStacks.has(stack.root.id)}
-      onToggle={(next) => toggleTaskStack(stack.root.id, next)}
-      front={renderTaskCard(stack.root)}
-    >
-      {stack.children.map(renderTaskCard)}
-    </CardStack>
-  )
+  // 关联卡组作为容器卡渲染：整组位于聚合状态列，子卡保留各自状态并在堆内展开/操作。
+  const renderTaskStack = (stack: StatusCardStack<Task>): ReactNode => {
+    const allTasks = [stack.root, ...stack.children]
+    const meta =
+      stack.stats.total > 1
+        ? `${stack.stats.completed}/${stack.stats.total} ${tText('完成')}`
+        : undefined
+    const statusSummary = [
+      stack.stats.byStatus.open > 0 ? `${stack.stats.byStatus.open} ${tText('待办')}` : null,
+      stack.stats.byStatus.in_progress > 0 ? `${stack.stats.byStatus.in_progress} ${tText('进行中')}` : null,
+      stack.stats.byStatus.review > 0 ? `${stack.stats.byStatus.review} ${tText('待评审')}` : null,
+      stack.stats.byStatus.completed > 0 ? `${stack.stats.byStatus.completed} ${tText('已完成')}` : null,
+    ]
+      .filter((item): item is string => item !== null)
+      .join(' · ')
+    return (
+      <div key={`stack:${stack.root.id}`} title={`${tText('关联卡组')}：${statusSummary}`}>
+        <CardStack
+          stackId={`task:${stack.root.id}`}
+          count={allTasks.length}
+          expanded={expandedTaskStacks.has(stack.root.id)}
+          onToggle={(next) => toggleTaskStack(stack.root.id, next)}
+          front={renderTaskCard(stack.root)}
+          meta={meta}
+        >
+          {stack.children.map(renderTaskCard)}
+        </CardStack>
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-w-0 flex-1">
@@ -734,17 +754,44 @@ export function ProjectPage() {
               <section className="board-scroll mt-2 min-h-0 flex-1 overflow-x-auto px-5 pb-4">
                 <div className="flex h-full gap-3">
                   {COLUMNS.map((column) => {
-                    const columnTasks = groups[column.status]
-                    const capped =
-                      column.status === 'completed' &&
-                      !doneExpanded &&
-                      columnTasks.length > DONE_PREVIEW
-                    const cards = capped ? columnTasks.slice(0, DONE_PREVIEW) : columnTasks
-                    // 非提案任务的父子关联卡片先归并为卡片堆（缺失父卡时子卡自动成为顶层堆）。
-                    const looseTasks = cards.filter((task) => task.proposalId === null)
-                    const looseStackByRoot = new Map(
-                      groupIntoStacks(looseTasks).map((stack) => [stack.root.id, stack]),
-                    )
+                    const allStacks = boardStacksByStatus[column.status]
+                    const columnTaskCount = allStacks.reduce((sum, stack) => sum + stack.stats.total, 0)
+                    const visibleStacks: StatusCardStack<Task>[] = []
+                    let visibleTaskCount = 0
+                    for (const stack of allStacks) {
+                      if (
+                        column.status === 'completed' &&
+                        !doneExpanded &&
+                        visibleStacks.length > 0 &&
+                        visibleTaskCount + stack.stats.total > DONE_PREVIEW
+                      ) {
+                        break
+                      }
+                      visibleStacks.push(stack)
+                      visibleTaskCount += stack.stats.total
+                    }
+                    const hasHiddenCompleted =
+                      column.status === 'completed' && visibleStacks.length < allStacks.length
+                    // 每列内按根卡 proposalId 聚合提案分组（组内关联卡堆保持整体不拆散）。
+                    const entries: Array<{ key: string; proposalId: string | null; stacks: StatusCardStack<Task>[] }> = []
+                    const proposalEntries = new Map<string, { key: string; proposalId: string | null; stacks: StatusCardStack<Task>[] }>()
+                    for (const stack of visibleStacks) {
+                      const proposalId =
+                        stack.root.proposalId ??
+                        stack.children.find((child) => child.proposalId !== null)?.proposalId ??
+                        null
+                      if (proposalId === null) {
+                        entries.push({ key: `stack:${stack.root.id}`, proposalId: null, stacks: [stack] })
+                        continue
+                      }
+                      const existing = proposalEntries.get(proposalId)
+                      if (existing !== undefined) existing.stacks.push(stack)
+                      else {
+                        const entry = { key: `proposal:${proposalId}`, proposalId, stacks: [stack] }
+                        proposalEntries.set(proposalId, entry)
+                        entries.push(entry)
+                      }
+                    }
                     return (
                       <div
                         key={column.status}
@@ -774,7 +821,7 @@ export function ProjectPage() {
                             {tText(column.label)}
                           </span>
                           <span className="text-[11px] text-muted-foreground/70 tabular-nums">
-                            {columnTasks.length}
+                            {columnTaskCount}
                           </span>
                         </div>
                         <div className="board-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-0.5 pr-2 pb-2 pl-0.5">
@@ -789,25 +836,20 @@ export function ProjectPage() {
                             </button>
                           )}
                           <AnimatePresence initial={false}>
-                            {groupBoardTasks(cards).map((group) => {
-                              if (group.proposalId === null) {
-                                const task = group.tasks[0]
-                                const root = stackRootOf(looseTasks, task.id)
-                                if (root === null || root.id !== task.id) return null
-                                const stack = looseStackByRoot.get(root.id)
-                                return stack !== undefined ? renderTaskStack(stack) : null
+                            {entries.map((entry) => {
+                              if (entry.proposalId === null) {
+                                return renderTaskStack(entry.stacks[0])
                               }
-                              const stacks = groupIntoStacks(group.tasks)
-                              const proposal = proposalMap.get(group.proposalId)
+                              const proposal = proposalMap.get(entry.proposalId)
                               const progress = proposalProgress(
                                 projectTasks.filter(
-                                  (task) => task.proposalId === group.proposalId,
+                                  (task) => task.proposalId === entry.proposalId,
                                 ),
                               )
                               return (
                                 <div
-                                  key={`proposal:${group.proposalId}`}
-                                  data-proposal-group={group.proposalId}
+                                  key={entry.key}
+                                  data-proposal-group={entry.proposalId}
                                   className="rounded-xl border border-dashed border-border/45 bg-muted/10 p-1"
                                 >
                                   <div className="flex items-center gap-1 px-1 pb-1 text-[10px] text-muted-foreground/75">
@@ -820,13 +862,13 @@ export function ProjectPage() {
                                     </span>
                                   </div>
                                   <div className="flex flex-col gap-2">
-                                    {stacks.map(renderTaskStack)}
+                                    {entry.stacks.map(renderTaskStack)}
                                   </div>
                                 </div>
                               )
                             })}
                           </AnimatePresence>
-                          {columnTasks.length === 0 && (
+                          {columnTaskCount === 0 && (
                             <p className="px-1.5 py-8 text-center text-[11px] text-muted-foreground/55">
                               {column.status === 'open'
                                 ? t('拖放卡片到这里')
@@ -837,7 +879,7 @@ export function ProjectPage() {
                                     : t('完成的任务会归档到这里')}
                             </p>
                           )}
-                          {column.status === 'completed' && columnTasks.length > DONE_PREVIEW && (
+                          {hasHiddenCompleted && (
                             <button
                               type="button"
                               onClick={() => setDoneExpanded((value) => !value)}
@@ -845,7 +887,7 @@ export function ProjectPage() {
                             >
                               {doneExpanded
                                 ? t('收起已完成')
-                                : t('展开其余 {{n}} 项', { n: columnTasks.length - DONE_PREVIEW })}
+                                : t('展开其余 {{n}} 项', { n: columnTaskCount - visibleTaskCount })}
                             </button>
                           )}
                         </div>

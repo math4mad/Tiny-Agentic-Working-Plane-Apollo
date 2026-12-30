@@ -8,6 +8,8 @@
  * - 父卡不在当前列表中的卡片会降级为顶层卡，避免子卡"消失"。
  */
 
+import type { TaskStatus } from './task'
+
 /** 可关联卡片的最小形状。 */
 export interface StackableCard {
   id: string
@@ -91,4 +93,78 @@ export function stackRootOf<T extends StackableCard>(
     current = parent
   }
   return current
+}
+
+// —— 方案一：看板关联卡组容器（组聚合状态） ——
+
+
+export const BOARD_STATUSES: readonly TaskStatus[] = ['open', 'in_progress', 'review', 'completed']
+
+export interface CardGroupStats {
+  total: number
+  completed: number
+  byStatus: Record<TaskStatus, number>
+}
+
+/**
+ * 关联卡组聚合状态（容器列归属）：
+ * - 全部完成 → completed（只有全部完成才归档）；
+ * - 否则按 进行中 > 待评审 > 待办 的优先级取存在的最高状态；
+ * - 空组回退 open。
+ */
+export function aggregateCardGroupStatus(
+  tasks: readonly { status: TaskStatus }[],
+): TaskStatus {
+  if (tasks.length === 0) return 'open'
+  if (tasks.every((task) => task.status === 'completed')) return 'completed'
+  if (tasks.some((task) => task.status === 'in_progress')) return 'in_progress'
+  if (tasks.some((task) => task.status === 'review')) return 'review'
+  return 'open'
+}
+
+export function cardGroupStats(tasks: readonly { status: TaskStatus }[]): CardGroupStats {
+  const byStatus: Record<TaskStatus, number> = {
+    open: 0,
+    in_progress: 0,
+    review: 0,
+    completed: 0,
+  }
+  for (const task of tasks) byStatus[task.status] += 1
+  return { total: tasks.length, completed: byStatus.completed, byStatus }
+}
+
+export interface StatusCardStack<T extends StackableCard & { status: TaskStatus }>
+  extends CardStack<T> {
+  aggregateStatus: TaskStatus
+  stats: CardGroupStats
+}
+
+/** 跨状态归并关联卡组：整组按聚合状态归属到看板列，不再按子卡状态拆散。 */
+export function groupIntoStatusStacks<T extends StackableCard & { status: TaskStatus }>(
+  items: readonly T[],
+): StatusCardStack<T>[] {
+  return groupIntoStacks(items).map((stack) => {
+    const all = [stack.root, ...stack.children]
+    return {
+      ...stack,
+      aggregateStatus: aggregateCardGroupStatus(all),
+      stats: cardGroupStats(all),
+    }
+  })
+}
+
+/** 将跨状态卡组按聚合状态分列（列内保持输入顺序）。 */
+export function groupStatusStacksByStatus<T extends StackableCard & { status: TaskStatus }>(
+  items: readonly T[],
+): Record<TaskStatus, StatusCardStack<T>[]> {
+  const columns: Record<TaskStatus, StatusCardStack<T>[]> = {
+    open: [],
+    in_progress: [],
+    review: [],
+    completed: [],
+  }
+  for (const stack of groupIntoStatusStacks(items)) {
+    columns[stack.aggregateStatus].push(stack)
+  }
+  return columns
 }

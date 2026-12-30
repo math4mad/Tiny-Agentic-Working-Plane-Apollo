@@ -77,3 +77,44 @@ describe('task parentId domain fields', () => {
     if (E.isRight(blank)) expect(blank.right.parentId).toBeNull()
   })
 })
+
+import {
+  aggregateCardGroupStatus,
+  cardGroupStats,
+  groupStatusStacksByStatus,
+} from '../../src/domain/cardStack'
+
+describe('board card group aggregate status (方案一)', () => {
+  function statusTask(id: string, status: Task['status'], parentId: string | null = null) {
+    return { id, parentId, status }
+  }
+
+  it('only moves group to completed when all cards completed; otherwise uses priority', () => {
+    expect(aggregateCardGroupStatus([statusTask('a', 'open'), statusTask('b', 'open')])).toBe('open')
+    expect(aggregateCardGroupStatus([statusTask('a', 'open'), statusTask('b', 'review')])).toBe('review')
+    expect(aggregateCardGroupStatus([statusTask('a', 'review'), statusTask('b', 'in_progress')])).toBe('in_progress')
+    expect(aggregateCardGroupStatus([statusTask('a', 'completed'), statusTask('b', 'open')])).toBe('open')
+    expect(aggregateCardGroupStatus([statusTask('a', 'completed'), statusTask('b', 'in_progress')])).toBe('in_progress')
+    expect(aggregateCardGroupStatus([statusTask('a', 'completed'), statusTask('b', 'completed')])).toBe('completed')
+  })
+
+  it('keeps mixed-status parent/children in one aggregate column and reports progress', () => {
+    const columns = groupStatusStacksByStatus([
+      statusTask('parent', 'open'),
+      statusTask('child1', 'review', 'parent'),
+      statusTask('child2', 'open', 'parent'),
+      statusTask('done-parent', 'completed'),
+      statusTask('done-child-open', 'open', 'done-parent'),
+      statusTask('all-done', 'completed'),
+      statusTask('all-done-child', 'completed', 'all-done'),
+    ])
+    expect(columns.open.map((stack) => stack.root.id)).toEqual(['done-parent'])
+    expect(columns.review.map((stack) => stack.root.id)).toEqual(['parent'])
+    expect(columns.completed.map((stack) => stack.root.id)).toEqual(['all-done'])
+    expect(columns.in_progress).toHaveLength(0)
+    const mixed = columns.review[0]
+    expect(mixed.stats).toMatchObject({ total: 3, completed: 0, byStatus: { open: 2, review: 1 } })
+    expect(mixed.children.map((item) => item.id)).toEqual(['child1', 'child2'])
+    expect(cardGroupStats([statusTask('a', 'completed'), statusTask('b', 'completed')]).completed).toBe(2)
+  })
+})

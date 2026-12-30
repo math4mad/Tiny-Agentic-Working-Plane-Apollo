@@ -57,6 +57,8 @@ export interface CardStackProps {
   className?: string
   /** 前卡外层附加类名（用于给无底色列表行补上不透明卡片表面，避免露边透出）。 */
   frontClassName?: string
+  /** 折叠态徽标附加摘要（如组进度「1/3 完成」）；仅多卡堆显示。 */
+  meta?: string
 }
 
 /** 关联卡片堆：点击折叠态卡片展开，点击「收起」还原。 */
@@ -70,6 +72,7 @@ export function CardStack({
   onToggle,
   className,
   frontClassName,
+  meta,
 }: CardStackProps) {
   const { t } = useT()
   const [internalExpanded, setInternalExpanded] = useState(defaultExpanded)
@@ -160,6 +163,9 @@ export function CardStack({
             <span className="pointer-events-none absolute top-1.5 right-1.5 inline-flex h-5 items-center gap-1 rounded-full border border-border/70 bg-background/95 px-1.5 text-[10px] font-medium text-muted-foreground shadow-xs">
               <Layers className="size-2.5" />
               {t('{{n}} 张卡', { n: count })}
+              {meta !== undefined && meta.length > 0 && (
+                <span className="text-foreground/75">· {meta}</span>
+              )}
             </span>
           </motion.button>
         )}
