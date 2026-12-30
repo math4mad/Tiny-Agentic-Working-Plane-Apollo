@@ -6,6 +6,8 @@
  */
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { splitMentionHighlights } from '../domain/mentionHighlight'
+import { parseInfographicBlock, type InfographicBlock } from '../domain/markdownInfographic'
+import { InfographicBlockView } from '@/components/markdown/InfographicBlocks'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 
@@ -17,6 +19,7 @@ type Block =
   | { type: 'list'; ordered: boolean; items: string[] }
   | { type: 'table'; header: string[]; rows: string[][] }
   | { type: 'code'; text: string }
+  | { type: 'infographic'; block: InfographicBlock }
   | { type: 'hr' }
 
 const BLOCK_START = /^(#{1,6}\s|```|>\s?|\s*[-*+]\s+|\s*\d+[.)]\s+|(---|\*\*\*|___)\s*$|\|)/
@@ -50,6 +53,7 @@ function parseBlocks(source: string): Block[] {
     }
 
     if (line.startsWith('```')) {
+      const info = line.slice(3).trim()
       const buffer: string[] = []
       index += 1
       while (index < lines.length && !lines[index].startsWith('```')) {
@@ -57,7 +61,13 @@ function parseBlocks(source: string): Block[] {
         index += 1
       }
       index += 1
-      blocks.push({ type: 'code', text: buffer.join('\n') })
+      // 已知 info string 的围栏块先尝试按 infographic 解析；格式错误或未知类型回退普通代码块。
+      const infographic = info.length > 0 ? parseInfographicBlock(info, buffer) : null
+      if (infographic !== null) {
+        blocks.push({ type: 'infographic', block: infographic })
+      } else {
+        blocks.push({ type: 'code', text: buffer.join('\n') })
+      }
       continue
     }
 
@@ -312,6 +322,14 @@ export function MarkdownView({
               >
                 {block.text}
               </pre>
+            )
+          case 'infographic':
+            return (
+              <InfographicBlockView
+                key={key}
+                block={block.block}
+                renderText={(text, keyPrefix) => renderInline(text, keyPrefix, highlightMentions)}
+              />
             )
           case 'hr':
             return <hr key={key} className="border-border/70" />

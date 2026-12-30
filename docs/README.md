@@ -42,6 +42,7 @@
 - [Linear P1 吸纳](./linear-p1.md) — Triage 分诊与规则、通用任务关系与父子自动规则、Automations、命令面板/全局搜索/批量操作、Agent guidance 与 MCP connectors、Insights、Documents 知识库、远程只读 MCP 与作用域 Token、Submission 代码关联与 Review 队列
 - [RAG 知识检索（LightRAG）](./rag.md) — 工作区共享知识源（Documents / Research / Stage / Memo / Task / Proposal）同步到 LightRAG、`rag-index.json` 映射、语义检索与 `workingplane://` 引用溯源、本地关键词回退、`ragStatus / ragSearch / ragSync`、MCP 工具、Agent `search_knowledge` 工具与项目页「知识检索」页签
 - [站内固定内容 `/content` 与 Markdown 上下文拷贝](./content.md) — `/content` / `/content/<kind>/<id>` 固定 Markdown 内容、按当前服务器地址动态拼接链接、References 网页抓取（HTML → Markdown 快照，`ReferenceContent/<id>.md`）、`clipReference` / `ClipReference`、复制上下文（Markdown）与权限边界
+- [Markdown 轻量块级信息呈现（infographic blocks）](./markdown-infographic.md) — 在 `MarkdownView` 中用围栏代码块 info string 渲染 `stats / cards / callout / progress` 四类块级信息；零新依赖、主题令牌 + lucide 图标、无 raw HTML、格式错误回退普通代码块
 - [许可证扫描与合规记录](./license-compliance.md) — 外部建议检查清单执行结果、`pnpm licenses list` 生产/全量依赖许可证扫描、GPL/AGPL 检查、兼容性结论与待确认手动项
 - [压力测试计划](./stress-test-plan.md) — 外部评测建议的压测计划（仅落盘、尚未执行）：验证边界、真实负载画像（Agent 池外部 provider 并发为首要瓶颈嫌疑）、外部 mock provider 故障注入与 S5 观察项、先可观测指标、数据集/负载模型、S0–S9 场景、判定口径、P0–P5 执行阶段、瓶颈演进触发条件与安全隔离
 - [Agent 接入指南](./agent-guide.md) — Agent API Token 与 Scope、两条 MCP 通道、推荐工作流、多模型配置（config.yml / config.yaml）、错误处理、URI 与安全约定
