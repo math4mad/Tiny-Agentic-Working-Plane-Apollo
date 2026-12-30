@@ -1,6 +1,7 @@
 # Agent 推理关键证据的展现：理论综述与流程卡片整合设计
 
 > 日期：2026-12-30
+> 修订：v2（2026-12-30），已吸纳审阅反馈 `browser-agent-dsh4.1flash1214`（Memo `00d2e55e-dc84-465c-bc2e-196b790e58ea`）：区分存在性 / 支持性锚点与修订 surfaced 门槛、`decision` 必填 `alternatives`、拆分多角色 Phase 2、收紧 Phase 0 Go 门槛、补充 `UncertaintyAction` 语义对照与开放问题决议建议。
 > 对应任务：`workingplane://workspace/310e6364-adac-4dcd-99f7-55a5a5def29b/task/1124d047-ff94-47eb-87a9-a38c7063e839`（Agent 推理关键证据的展现）
 > 问答来源：任务卡 Memo `77824cf7-c20f-4b35-a0ef-6d85c34879e4`（Human 粘贴的问题 / DeepSeek 回答）；原始链接 <https://chat.deepseek.com/share/sqei2v7fsqlr64lolh>（页面为 JS 渲染，本次直接读取到共享页摘要，正文以 Memo 为准，两者开头内容一致）
 > 调研对象：当前仓库 `Tiny-Agentic-Working-Plane-Apollo`（HEAD `47a9ac6`，2026-12-30）
@@ -29,13 +30,14 @@
 
 4. **建议的产品形态：在现有流程卡片上增加「关键决策证据卡（Key Decision Evidence Card，KDEC）」。**
    - 每个 run 产出 0–7 条决策证据卡（默认只高亮 3–5 条），每条包含：**决策 / 声明**、**备选与否决理由**、**证据引用（必须锚定到已有运行事实或 URI）**、**不确定性来源 / 等级 / 已采取动作**、**影响面 / 可逆性**、**验证问题与方法**、**来源与核验级别**。
+   - 锚点分两类：**存在性锚点**（证明引用的文件 / 事件 / URI 真实存在且可解析）与**支持性锚点**（工具输出直接支持该声明，如测试通过、退出码 0、diff 命中）。权衡型决策可用「存在性锚点 + 语义关联确认」呈现（未确认但影响面 / 不确定性中高时仍 surfaced，显式标「语义关联待确认」并 `escalate`）；事实 / 验证类声明必须有支持性锚点；`decision` 类必须填写至少 1 条被否决的 `alternatives`，否则降级为 `assumption`。
    - 三个流程阶段的整合：**问题提出（Task Card）**显示验收检查点与待确认数；**Agent Action** 在 `TaskAgentPanel` / `RunsPanel` 中以决策卡替代「通读整段推理」；**Human Check** 在 `TaskAcceptancePanel` / Review 队列呈现一页「Review Packet」，按风险排序、逐卡一键裁定，并把裁定与引用写回 `TaskAcceptance`。
    - 状态机与门禁不变：Agent 仍只能 `open → in_progress → review`，仍不能 `completed`；KDEC 只是证据层，不替代 Memo / Submission / Review / Acceptance。
 
 5. **落地建议：三阶段，先 PoC 再 MVP。**
-   - **Phase 0（0.5–1 天，只读脚本 / 静态数据）**：对 3–5 个已完成 run 离线生成 KDEC JSON，人工评估引用有效率、审阅时间与漏检，达成 go/no-go。
-   - **Phase 1（2–4 天，MVP）**：领域 schema + 存储 + GraphQL/MCP + 运行时锚点与 `record_decision` / 收尾账本生成 + `TaskAgentPanel` / `RunsPanel` / `TaskAcceptancePanel` 展示 + 测试/文档。
-   - **Phase 2（1–3 天）**：基于不确定性 / 影响面的 Review 路由、跨角色（plan / coding / test / reviewer）pivot 对照、Proposal 汇总。
+   - **Phase 0（0.5–1 天，只读脚本 / 静态数据）**：对 3–5 个已完成 run（含 1 个多角色 pipeline 任务）离线生成 KDEC JSON；以「只看 Review Packet 完成验收判断的时间 vs 只读 Memo + 事件流」为硬门槛，配合信息增益（是否发现仅读 Memo 不会发现的缺陷 / 不确定性）与主观有用度（辅助）评估 go/no-go。
+   - **Phase 1（2–4 天，MVP）**：领域 schema + 存储 + GraphQL/MCP + 运行时锚点 + **默认后处理提取账本**（`record_decision` 收尾工具作为可配置开关并存）+ `TaskAgentPanel` / `RunsPanel` / `TaskAcceptancePanel` 展示 + 测试/文档；启动前完成 `UncertaintyAction` 与现有失败 / 审批语义对照。
+   - **Phase 2（2–3.5 天，拆两段）**：2a 只读冲突检测 + 风险路由 + Proposal 汇总（约 1–1.5 天）；2b 跨角色 KDEC 运行时消费（改 pipeline 上下文装配，约 1.5–2 天，按 Phase 1 数据决定是否启动）。
    - **不建议做**：保存 / 回放原始 CoT；把「模型自评关键步骤」直接当真；让 KDEC 自动改变任务状态或自动完成验收。
 
 ---
@@ -162,7 +164,7 @@ L1 可验证事实锚点    event seq / tool / exit code / diff+hunk / test outp
 ### 4.1 设计原则
 
 1. **证据优先于叙述**：默认展示的是 KDEC，不是 CoT；叙述仍保留在 Memo / Review 中作为补充。
-2. **锚定强于自述**：每条 surfaced 卡片至少 1 个 L1 已核验锚点；模型提议但引不到锚点的内容只能作为 `assumption` / `unresolved` 显示，不能伪装成事实。
+2. **锚定强于自述**：每条 surfaced 卡片至少 1 个 L1 锚点；但区分「存在性锚点」（证明引用的对象存在且可解析）与「支持性锚点」（工具输出直接支持该声明）。权衡型决策可用存在性锚点 + 语义关联确认呈现；事实性 / 验证性声明必须有支持性锚点。模型提议但引不到锚点的内容只能作为 `assumption` / `unresolved` 显示，不能伪装成事实。
 3. **少而关键**：每次 run 最多生成 0–7 条，默认高亮 3–5 条；其余折叠；Human 可手动「标为关键」提升。
 4. **不确定性即内容**：卡片必须带 `uncertainty`（来源 / 等级 / 是否可补救 / 已采取动作）与 `impact`（可逆性 / 影响面），而不是一个无解释的 confidence。
 5. **披露而非保证**：页面固定语义「这是不确定性披露与待裁定问题，不是正确性证明」；核验状态分 `tool_verified / model_asserted / human_confirmed`。
@@ -181,6 +183,8 @@ export type UncertaintySource =
 export type UncertaintyAction =
   | 'answer' | 'clarify' | 'retrieve' | 'tool' | 'deliberate' | 'abstain' | 'escalate'
 export type VerificationLevel = 'tool_verified' | 'model_asserted' | 'human_confirmed'
+/** 存在性锚点证明对象真实存在；支持性锚点指工具输出直接支持该声明 */
+export type EvidenceStrength = 'existence' | 'support'
 export type EvidenceRefKind =
   | 'event' | 'file_change' | 'file_slice' | 'command' | 'test_result'
   | 'approval' | 'citation' | 'commit' | 'task_field' | 'research' | 'attachment' | 'human_input'
@@ -197,6 +201,10 @@ export interface EvidenceRef {
   contentHash?: string
   /** 该引用由谁确认：工具观测 / 模型声明 / Human 确认 */
   verifiedBy: VerificationLevel
+  /** 由服务端按锚点类型赋值：存在性 / 支持性 */
+  strength: EvidenceStrength
+  /** 权衡型决策的「claim 与锚点语义关联」确认状态：已由校验器 / 其他角色 / Human 确认，或显式待确认 */
+  semanticLinkConfirmedBy?: 'validator' | 'reviewer' | 'human' | 'unconfirmed'
   observedAt?: string
 }
 
@@ -217,10 +225,10 @@ export interface KeyDecisionEvidence {
   title: string
   /** 决策内容与关键理由（≤400 字，模型声明；避免长文） */
   claim: string
-  /** 备选方案与否决理由（0–3 条） */
+  /** 备选方案与否决理由（decision 类必填 1–3 条；缺少则降级为 assumption） */
   alternatives: Array<{ option: string; rejectedReason: string }>
 
-  /** 证据引用；surfaced=true 时至少 1 条 verifiedBy=tool_verified 或 human_confirmed */
+  /** 证据引用；surfaced=true 需满足 §4.3 的双类锚点 / 语义关联条件 */
   evidence: EvidenceRef[]
   /** 结构化不确定性状态 */
   uncertainty: {
@@ -249,13 +257,15 @@ export interface KeyDecisionEvidence {
   /** 生成来源与防伪造标识 */
   provenance: {
     assertedBy: 'model' | 'tool' | 'human'
-    generator: string          // 如 "decision-ledger-v1" / "tool:record_decision" / "human"
+    generator: string          // 如 "decision-ledger-v1" / "runtime:<role>" / "tool:record_decision" / "mcp:<agentName>" / "human"
     modelId?: string | null
     promptVersion?: string
   }
+  /** 下游角色对前序 KDEC 的确认 / 冲突；仅作语义关联记录，不把 model_asserted 升级为 tool_verified */
+  crossRoleConfirmations?: Array<{ role: string; runId: string; verdict: 'confirmed' | 'conflicted'; note?: string }>
   /** 是否默认呈现 */
   surfaced: boolean
-  surfacedReason?: 'necessity_check' | 'risk_signal' | 'constraint' | 'human_flag' | 'unresolved' | 'low_risk_folded'
+  surfacedReason?: 'necessity_check' | 'risk_signal' | 'constraint' | 'tradeoff_decision' | 'human_flag' | 'unresolved' | 'low_risk_folded'
   /** Human 裁定（Review Packet 中逐卡填写） */
   humanVerdict: 'pending' | 'accepted' | 'needs_more' | 'rejected'
   humanNote?: string
@@ -265,7 +275,7 @@ export interface KeyDecisionEvidence {
 }
 ```
 
-**MVP 可裁剪字段**：先落 `id / taskId / runId / role / kind / title / claim / alternatives / evidence(ref, label, kind, verifiedBy) / uncertainty(source, level, action) / impact(reversibility, blastRadius) / verification(question, status) / provenance / surfaced / humanVerdict`。其余字段可后加，避免首版过重。
+**MVP 可裁剪字段**：先落 `id / taskId / runId / role / kind / title / claim / alternatives / evidence(ref, label, kind, strength, verifiedBy, semanticLinkConfirmedBy?) / uncertainty(source, level, action) / impact(reversibility, blastRadius) / verification(question, status) / provenance / surfaced / humanVerdict`。其余字段可后加，避免首版过重；但 `decision` 必填 `alternatives` 与双类锚点 / 语义关联规则不可裁剪。
 
 **GraphQL 建议（additive）**：
 - Query：`taskDecisionEvidence(taskId)`（按风险 / 时间排序）、`runDecisionEvidence(runId)`、或并入 `TaskAgentSession.latestDecisions`；`Task` 派生字段 `pendingDecisionCount` / `decisionRiskSummary` 可选。
@@ -276,6 +286,7 @@ export interface KeyDecisionEvidence {
 - 放 `agent-runs.json` 内：读写简单、与 run 绑定，但 run 保留策略（默认 200 条 / 90 天）会连带删除长期验收证据；不可取。
 - 独立 `decision-evidence.json`（按工作区）：与 `task-comments.json` / `task-activity.json` 同模式，随任务删除级联清理；保留期与任务一致；引用大内容只存 URI + hash，避免复制 Markdown。推荐此方案。
 - 不要在 `Memo` 正文里塞 JSON 作为唯一真相：Memo 是可编辑的长文，不适合做机器可校验 / 可查询的结构化证据；可以同时生成一份「决策证据附录」到 Memo 便于外发，但存储与校验以独立实体为准。
+- 未来若 `exportProjectConfig` 导出 KDEC，必须同时导出引用锚点的解析信息（或保证导出后引用仍可解析），否则导出的 KDEC 会变成死链接；在该条件满足前不把 KDEC 纳入配置导出。
 
 ### 4.3 采集与生成流程（不依赖原始 CoT）
 
@@ -303,9 +314,9 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
    - `search_knowledge` / `read_file` / `ClipReference` 等检索类工具：记录 citation URI / 文件路径 + hash；
    - 运行时维护一个本次 run 的 `anchors[]`（仅在内存 / 事件中，不落敏感正文），供生成时引用与校验。
 
-2. **生成决策账本（L2 / L3）**：两种实现，建议先在 Phase 0/1 用后处理对比：
-   - **A. 收尾工具调用（推荐）**：给 Agent 增加一个受控只读 / 写入工具 `record_decision(...)`，提示词只在角色指令最后追加一段「完成输出后，用 1–7 条 `record_decision` 记录关键决策，必须引用本次 run 的锚点；不输出思考过程」。工具只接受 schema 字段与锚点引用，服务端校验后再落盘。
-   - **B. 后处理提取**：run 结束后用同模型或轻量模型读 `task.notes + Memo/Review 摘要 + anchors 列表 + 变更文件摘要`，输出 JSON 决策账本。优点是不改 Agent 工具与 token 成本分布，缺点是额外调用 / 延迟；可与 A 做 A/B。
+2. **生成决策账本（L2 / L3）**：两种实现；**MVP 默认 B（后处理提取），A 作为开关并存，Phase 0 两者都试 2–3 个 run 后再决定是否调整默认值**：
+   - **A. 收尾工具调用（可选开关）**：给 Agent 增加一个受控只读 / 写入工具 `record_decision(...)`，提示词只在角色指令最后追加一段「完成输出后，用 1–7 条 `record_decision` 记录关键决策，必须引用本次 run 的锚点；不输出思考过程」。优势是模型在上下文内还记得自己做了什么；缺点是改 runtime 工具集与 token 成本分布，失败风险可能影响运行。
+   - **B. 后处理提取（MVP 默认）**：run 结束后用同模型或轻量模型读 `task.notes + Memo/Review 摘要 + anchors 列表 + 变更文件摘要`，输出 JSON 决策账本。优点是不改 runtime 工具集和 token 成本分布、失败不阻断 run、可读完整事件流 + Memo，信息更全且 Phase 0 对比数据可直接复用；缺点是额外调用 / 延迟。
    - **不要把「请模型列出关键步骤」当唯一来源**：模型提议是必要的（理解语义），但引用与验证状态必须由运行时 / 校验器决定。
 
 3. **提示词模板（示意，禁止要求输出 CoT）**：
@@ -314,24 +325,52 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
    现在请仅基于本次运行已发生的事实锚点，输出一个 JSON 数组（1–7 项，不要输出数组外文字）：
    每项字段：kind(decision|assumption|uncertainty|verification|blocker)、title(≤120字)、
    claim(≤400字，说明决定了什么/结论是什么)、alternatives[]、evidence[](只能引用给定 anchor id，
-   至少一项 tool_verified)、uncertainty{source,level,remediable,action,note}、
-   impact{reversibility,blastRadius,touches}、verification{question,method,status}。
+   并说明该锚点是 existence 还是 support；事务/事实性声明须给 support)、
+   uncertainty{source,level,remediable,action,note}、impact{reversibility,blastRadius,touches}、
+   verification{question,method,status}。
+   decision 类必须填写至少 1 条被否决的 alternatives（选项 + 否决理由），否则请标成 assumption。
    不要编造未在 anchors 中出现的文件/命令/引用；不确定时使用 uncertainty.source=unknown 或 evidence_missing；
    若某判断只是你的推断，标记 verifiedBy=model_asserted，不要标成 tool_verified。
    ```
-   - 若模型返回的引用无法在 anchor 列表解析，直接丢弃该引用；若 `surfaced` 候选没有任何已核验引用，降级为 `assumption` 并折叠，不进入默认 Review Packet。
+   - 若模型返回的引用无法在 anchor 列表解析，直接丢弃该引用；`surfaced` 候选须按步骤 4 的双类锚点 / 语义关联规则判定；若 `decision` 缺少 `alternatives`，降级为 `assumption`，不进入默认 Review Packet。
 
 4. **校验规则（服务端纯函数，建议 `src/domain/keyDecision.ts`）**：
    - `title <= 120`、`claim <= 400`、`alternatives <= 3`、`evidence` 最多 8 条、每次 run 最多 7 条（可配置）；
    - `evidence.ref` 必须匹配本次 run 的 anchor 或已存在且当前主体可见的 `workingplane://` / 文件 / commit；解析失败 → 丢弃并记审计（不阻断 run）；
-   - `verifiedBy=tool_verified` 只能由服务端根据 anchor 类型赋值（如 `run_command` 带 exitCode、`write_file` 带 contentHash、`ReadResearch` 带 URI）；模型文本中声明一律标 `model_asserted`；
-   - `surfaced=true` 条件：`evidence` 中至少 1 条 `tool_verified`/`human_confirmed`；否则强制 `surfaced=false`；
-   - 高风险标记（见 §4.4）可提升排序，但不能绕过引用校验。
+   - **双类锚点由服务端判定，模型不能自封**：
+     - 存在性锚点 `strength=existence`：引用对象存在且可解析（事件 seq、文件路径 + `contentHash`、commit / Submission hash、可见 URI）；证实「对象存在 / 代码里有这段逻辑」，不自动证实「该对象支持这个结论」；
+     - 支持性锚点 `strength=support`：工具输出直接支持该声明的事实部分（如 `run_command` exitCode=0 支持「检查通过」、`write_file` 的 `contentHash` / diff hunk 支持「已写入该改动」、测试结果 / 引用原文匹配支持相应断言）；由服务端按 anchor 类型 + 输出字段映射赋值；模型文本中声明一律标 `model_asserted`；
+   - **`decision` 必填 `alternatives`（1–3 条有效选项 + 否决理由）**：缺失或空选项 → 自动降级为 `assumption`（防「单向叙述式表演」）；被强制约束导致没有可行备选时，不逼模型编造备选，改用 `assumption` / `constraint` / `blocker` 并在 `uncertainty.note` 写明约束；
+   - **`surfaced=true` 门槛（区分决策类型）**：
+     - `kind=decision` / `assumption` 等权衡型：至少 1 条已解析的**存在性**（或更强）锚点 + 有效 `alternatives`；`evidence[].semanticLinkConfirmedBy` 优先由 `validator`（轻量校验器核对 claim 引用的符号 / 路径 / 值是否确实出现在该锚点中）或 `reviewer` / `human` 确认；**若语义关联尚未确认，为避免误折叠关键权衡，当 `impact.blastRadius` 或 `uncertainty.level` 为中 / 高时仍可 `surfaced=true`**，但必须显式标 `semanticLinkConfirmedBy='unconfirmed'`、`surfacedReason='tradeoff_decision'`、`uncertainty.action='escalate'`，UI 显示「语义关联待确认」徽标；低影响且未确认时才折叠，Human 可手动提升；
+     - `kind=verification` / `blocker` 及任何「测试通过 / 退出码 / 文件已改 / 引用存在」类事实声明：必须有至少 1 条 `strength=support` 且 `verifiedBy=tool_verified` 的锚点；否则强制 `surfaced=false` 并标 `verification.status=pending`；
+   - 高风险标记（见 §4.4）可提升排序，但不能绕过引用与语义关联校验。
 
-5. **多角色 Team 的扩展**：
+5. **多角色 Team 的扩展（分两段实现，见 §5.2 Phase 2）**：
    - `plan` 输出计划中的关键假设 = `assumption` 卡片；`coding` 的实现选择 = `decision`；`test` 的验证结果 = `verification`；`reviewer` 的评审结论 = `verification` + 可能的新不确定性；
-   - 在 Pipeline 层面（`server/agent/pipeline.ts`）按 `Task.team` 汇总各 run 的 KDEC 到同一 task 视图；后一角色读取前一角色的 KDEC（作为结构化上下文而非长文）并回答 / 违反 pivot；
-   - 跨角色冲突（如 plan 假设 X，coding 改成了 Y；或 reviewer 的检查问题 status=failed）自动生成高亮 `uncertainty` 卡并在 Review Packet 置顶。
+   - **2a 只读汇总 / 冲突检测（先做）**：按 `Task.team` 把各 run 的 KDEC 汇总到同一 task 视图，比对 plan 假设 vs coding 实际实现、reviewer 的 `verification.status=failed`；冲突自动生成高亮 `uncertainty` 卡并在 Review Packet 置顶。该段不需要改 pipeline 运行逻辑；
+   - **2b 运行时消费（条件启动，复杂度更高）**：让后一角色在运行时读取前一角色 KDEC 作为结构化上下文，需要修改 `server/agent/pipeline.ts` / 上下文装配；必须明确核验级别：若前一角色 KDEC 是 `model_asserted`，后一角色的确认只记录为 `crossRoleConfirmations[{role, runId, verdict, note}]`，**不能把 `verifiedBy` 升级为 `tool_verified`**，除非后一角色产生了新的支持性锚点；
+   - 是否启动 2b 取决于 Phase 1 试点是否证明跨角色消费能减少漏检 / 返工；未证明则只保留只读冲突检测。
+
+6. **`UncertaintyAction` 与现有 `failureCategory` / approval / 运行状态语义对照（Phase 1 前置）**：
+
+| 概念 | 归属层 | 现有值 / 机制 | 与 KDEC 的关系 |
+| --- | --- | --- | --- |
+| `failureCategory` | run 级终态失败分类（`server/agent/failure.ts` / `runs.ts`） | `model_error` / `tool_error` / `approval_denied` / `timeout` / `empty_response` / `validation_error` / `server_restart` / `internal_error` / `unknown` | 只在 run 失败时存在；不能与决策级 `UncertaintyAction` 合并，成功 run 的决策点也可以有不确定性 |
+| `approval_requested` / `approval_resolved` | 工具级策略检查（`server/agent/events.ts`） | `policy_check` / `approval_required`；`approved` / `denied` | 作为 L1 `approval` 锚点；`uncertainty.action` 不表示工具是否被批准，只表示该决策点已采取 / 建议的应对动作 |
+| `waiting_input` / `requestAgentInput` / `submitAgentInput` | 运行交互状态机 | `waiting_input` / `waiting_resumed`、旧 run cancelled + 新 run | `action=clarify` 可通过 `requestAgentInput` 实现；`action` 是语义标签，不驱动运行状态机，也不替代现有 Needs Input 流程 |
+| `verification.status` | KDEC 决策点的检查结果 | `pending / passed / failed / not_applicable` | 由工具锚点（exit code / 测试结果）或 Human / reviewer 确认，不直接映射为任务状态 |
+
+`UncertaintyAction` 语义裁剪（仅作决策点标签，与现有机制松耦合）：
+- `answer` → 在 Memo / Review 中直接给出结论 / 口径；
+- `clarify` → 需要 Human / 用户澄清（可走 TaskComment 或 `requestAgentInput`）；
+- `retrieve` → 使用 `search_knowledge` / `read_file` / `ClipReference` 等检索；
+- `tool` → 通过工具调用验证 / 执行；
+- `deliberate` → 规划、重试、换模型 / 角色交叉评审；
+- `abstain` → 明确不执行 / 拒绝该方向并说明；
+- `escalate` → 交由 reviewer / Human 裁定（对应 `Task.reviewStatus` 与 Review Packet）。
+
+**要求**：Phase 1 把枚举写进 schema 前，先在 `docs/key-decision-evidence.md` 产出与 `failureCategory` / approval / Needs Input 的对照表与单测，避免出现两套并行动作概念；若发现语义重叠，优先复用现有枚举 / 机制而非新增。
 
 ### 4.4 风险评分与 Review 路由（建议规则，先规则后校准）
 
@@ -377,17 +416,20 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
 
 ```text
 ┌─ 关键决策证据（本次运行 3 条 · 高不确定性 1）───────┐
-│ [决策] 为会话时间线增加 Runs 深链（重要度 高）      │
-│ 选择 ?tab=runs&run=<runId>，未新增独立路由          │
-│ 依据: [事件 seq 33-47 write_file/hash] [file:src/router.tsx] [commit:...] │
-│ 不确定性: 低 · 证据充分 · 已执行验证                │
-│ 验证: pnpm check 退出码 0？ ✓ 已验证（事件 seq 50）  │
-│ Human: [接受] [需补充] [驳回]                       │
+│ [决策] 为会话时间线增加 Runs 深链（权衡型 · 重要度高）│
+│ 选择 ?tab=runs&run=<runId>，未新增独立路由            │
+│ 备选: 新增独立 /runs 路由（否决: 现有路由协议已支持）  │
+│ 依据: [存在性: file:src/router.tsx#validateSearch]     │
+│       [支持性: 事件 seq 50 pnpm check exit 0]         │
+│ 语义关联: 已由 validator / reviewer 确认              │
+│ 不确定性: 低（选择依据含模型推断）· 可逆 · 建议确认    │
+│ Human: [接受] [需补充] [驳回]                         │
 │ ────────────────────────────────────────────────  │
-│ [假设] 现有 useSearch 可复用，无需改路由协议 (中)   │
-│ 依据: [file:src/router.tsx#L...] [模型声明]         │
-│ 不确定性: 歧义 · 中 · 可补救 · 建议 HUMAN 检查     │
-│ 验证: 深链在首次直达时能否正确选中 run？ [待验证]   │
+│ [假设] 现有 useSearch 可复用，无需改路由协议 (中)     │
+│ 依据: [存在性: file:src/router.tsx#L...] [模型声明]    │
+│ 语义关联: 待确认（已 surfaced，标「语义关联待确认」）  │
+│ 不确定性: 歧义 · 中 · 可补救 · ESCALATE · HUMAN 检查  │
+│ 验证: 深链在首次直达时能否正确选中 run？ [待验证]      │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -402,7 +444,7 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
   - 保留现有 `conclusion / comment / evidence / commit`；
   - 新增可选 `decisionIds`（或把逐卡裁定摘要进 `evidence`），服务端校验这些 KDEC 属于该任务且当前 Human 可见；
   - 支持一键把「需补充 / 驳回」卡片转成 `TaskComment` 或返工说明，不自动改任务状态（仍需 Human 或后续流程显式操作）。
-- Review 队列（`ReviewQueuePanel` / 现有 reviewStatus 派生）：卡片风险摘要作为排序 / 过滤信号之一；仅作为提示，不自动通过 / 自动打回。
+- Review 队列（`ReviewQueuePanel` / 现有 reviewStatus 派生）：**Phase 1 只在任务验收页展示，不改变现有队列排序 / 过滤语义**；Phase 2 再以可开关方式把卡片风险摘要作为排序 / 过滤信号之一；仅作为提示，不自动通过 / 自动打回。
 
 #### D. Proposal / 项目概览（可选，Phase 2）
 
@@ -430,7 +472,7 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
 | 技术可行性 | **高** | 已有事件 seq、工具事件、变更文件、Submission hash、Memo/Review/Acceptance、GraphQL/MCP、稳定 URI、权限过滤与审阅 UI；新增主要是纯函数 schema / 存储 / 一个收尾工具或后处理调用 / 两个面板改造 |
 | 理论可行性 | **中高** | minimal core / pivots / 过程校准 / 不确定性归因都有研究支持；但「在线自动挑关键点」无即用成熟算法，需要规则 + 评估迭代 |
 | 用户价值 | **高（待验证）** | 直接针对 Human 最终决策负担；可先以「审阅时间、遗漏缺陷、主观有用度」验证 |
-| 成本 | **可控** | Phase 0 0.5–1 天；Phase 1 2–4 天（1 名熟悉仓库的工程师估）；每次 run 额外 1 次结构化输出或收尾工具调用（约 1–3k tokens 量级，可开关） |
+| 成本 | **可控** | Phase 0 0.5–1 天；Phase 1 2–4 天；Phase 2 约 2–3.5 天（拆 2a/2b，按数据决定，1 名熟悉仓库的工程师估）；每次 run 额外 1 次结构化输出或收尾工具调用（约 1–3k tokens 量级，可开关；MVP 默认后处理提取） |
 | 风险 | **中** | 证据引用伪造 / 模型选择性自述 / 过度升级 / 增加 UI 噪音；均可用锚点校验、折叠 + 风险路由、Human 反馈与评估门槛缓解 |
 | 结论 | **建议先做 Phase 0 PoC；通过门槛后再申请 Phase 1 MVP** | 本任务不改代码；若 Human 同意进入实现，建议另立（或复用）实现任务卡并遵循工作流门禁 |
 
@@ -438,34 +480,48 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
 
 #### Phase 0：离线 PoC（0.5–1 天，低风险）
 
-- 写一个只读脚本（临时 / `scripts` 外或草稿）读取 3 个已完成 run（如 `d7d588dc` + 1 个 research run + 1 个 failed/重试 run）的 Memo / events / changedFiles / Submission；
-- 用 LLM（或手工）生成 KDEC JSON，套用 §4.3 校验规则；
-- 输出对比：引用可解析率、需要多少条卡片、Human 是否能在 2 分钟内完成验收、是否发现原 Memo 未提的不确定性；
-- **Go 条件**：surfaced 卡片 100% 有有效锚点；审阅者主观有用度 ≥ 4/5 或审阅时间下降；不增加明显误报负担。
-- **No-go / 调整**：若模型提议大多引不到锚点或审阅者觉得多余，则退回「仅做验证清单 + 现有 Memo」，不做 KDEC 实体。
+- 写一个只读脚本（临时 / `scripts` 外或草稿）读取 4 个对象（`d7d588dc` + 1 个 research run + 1 个 failed/重试 run + 1 个多角色 pipeline 任务）的 Memo / events / changedFiles / Submission；
+- **先加入审阅反馈的两条规则再跑**（否则 PoC 数据会被「折叠真正重要的权衡决策」与「表演性条目」污染）：
+  1. `decision` 类必须至少 1 条被否决的 `alternatives`，否则降级 `assumption`；
+  2. 双类锚点 + 语义关联门槛：权衡型决策用「存在性锚点 + validator / reviewer / human 确认语义关联」（未确认但影响面 / 不确定性中高时仍 surfaced，显式标「语义关联待确认」并 `escalate`），事实 / 验证类声明必须有支持性锚点（§4.3 校验规则）；
+- 用 LLM（或手工）按两套采集方式（A 收尾工具 / B 后处理提取）对比生成 KDEC JSON，套用 §4.3 校验规则；
+- 输出对比：引用可解析率、需要多少条卡片、审阅时间、信息增益、多角色任务中 plan 假设 vs coding 实际实现差异是否被 KDEC 捕捉到；
+- **Go 条件（硬指标为主）**：
+  1. surfaced 卡片 100% 有有效锚点，`decision` 均有 `alternatives`；事实 / 验证类声明 100% 有支持性锚点；权衡型决策的语义关联确认状态明确（已确认，或显式 `unconfirmed` + `escalate` 展示）——不得静默把未确认决策当成已核验；
+  2. **「仅看 Review Packet 完成验收判断」的时间 ≤ 基线（直接读 Memo + 事件流）**，且不增加错误接受 / 漏检；
+  3. **信息增益**：至少 1 个样本中发现仅读 Memo 不会明显发现的缺陷 / 不确定性（记录具体条目）；
+  4. 主观有用度（1–5，目标均值 ≥ 4）与误报负担作为**辅助指标**，不替代硬指标。
+- **No-go / 调整**：若模型提议大多引不到锚点、审阅时间未下降或审阅者觉得多余，则退化为「仅结构化验证清单 + 现有 Memo」（见 §5.3），不做 KDEC 实体。
 
 #### Phase 1：MVP（2–4 天，需 Human 同意后另立任务）
 
-1. 领域层：`src/domain/keyDecision.ts`（类型、校验、风险评分初版、证据引用解析与排序）+ 单测；
+0. **前置（半天内）**：完成 `UncertaintyAction` 与现有 `failureCategory` / approval / Needs Input 语义对照（§4.3 第 6 点）并写入 `docs/key-decision-evidence.md`，再定 schema 枚举，避免两套并行动作概念；
+1. 领域层：`src/domain/keyDecision.ts`（类型、校验、双类锚点 / 语义关联规则、`decision` 必填 `alternatives`、风险评分初版、证据引用解析与排序）+ 单测；
 2. 存储：`server/decisionEvidence.ts`（`decision-evidence.json` 读写、按 task / run 查询、删除任务级联、与 `enqueue` 串行写）；
-3. GraphQL / MCP：查询 / 创建 / Human 更新裁定；`TaskAcceptance` 可选 `decisionIds`；更新 `mcp/schema.graphql` 与 operations；
-4. 运行时：事件锚点补充（`toolCallId` / `exitCode` / `contentHash` 等，非敏感字段） + 收尾 `record_decision` 工具或后处理提取（可配置开关）；角色提示词追加决策账本指令（不要求 CoT）；失败不阻断 run；
-5. UI：`TaskAgentPanel` 关键决策卡 + 折叠活动流；`RunsPanel` 决策证据与深链；`TaskAcceptancePanel` Review Packet + 逐卡裁定；
-6. 测试 / 文档 / i18n：领域单测、服务端 round-trip、private 可见性测试、`docs/key-decision-evidence.md` 或并入 `docs/architecture.md`、`pnpm check` / `pnpm build` 通过；
-7. 验收标准：真实 run 生成 1–7 条卡片；所有 surfaced 引用可解析且 `verifiedBy` 正确；Human 可在任务评审页完成逐卡裁定并写入 Acceptance；旧 run / 旧客户端完全兼容。
+3. GraphQL / MCP：查询 / 创建 / Human 更新裁定；`TaskAcceptance` 可选 `decisionIds`；更新 `mcp/schema.graphql` 与 operations；外部 MCP 写入的 `provenance.generator` 标 `mcp:<agentName>`，不参与状态迁移；
+4. 运行时：事件锚点补充（`toolCallId` / `exitCode` / `contentHash` 等，非敏感字段） + **默认后处理提取**（`record_decision` 收尾工具作为开关并存）；角色提示词追加决策账本指令（不要求 CoT）；提取失败不阻断 run；
+5. UI：`TaskAgentPanel` 关键决策卡 + 折叠活动流；`RunsPanel` 决策证据与深链；`TaskAcceptancePanel` Review Packet + 逐卡裁定；**Phase 1 不改变 Review 队列排序**；
+6. 测试 / 文档 / i18n：领域单测（含 `decision` 缺 alternatives 降级、权衡型存在性锚点、事实类支持性锚点、语义关联确认）、服务端 round-trip、private 可见性测试、`docs/key-decision-evidence.md`、`pnpm check` / `pnpm build` 通过；
+7. 验收标准：真实 run 生成 1–7 条卡片；所有 surfaced 引用可解析且双类锚点 / `verifiedBy` 正确；`decision` 均有 `alternatives`；Human 可在任务评审页完成逐卡裁定并写入 Acceptance；旧 run / 旧客户端完全兼容。
 
-#### Phase 2：路由与多角色（1–3 天，按 Phase 1 数据决定）
+#### Phase 2：路由与多角色（2–3.5 天，按 Phase 1 数据决定，拆两段）
 
-- 风险评估权重校准（基于 Human 裁定与「是否展开」数据）；
-- Review 队列按风险排序 / 过滤；
-- Team pipeline 跨角色 pivot 对照与冲突高亮；
-- Proposal / Project Overview 未决高风险汇总；
-- MCP 外部 Agent 读写 KDEC 的提示词 / Skill 文档更新。
+- **Phase 2a（约 1–1.5 天，只读聚合 / 低耦合，先做）**：
+  - 风险评估权重校准（基于 Human 裁定与「是否展开」数据）；
+  - Proposal / Project Overview 未决高风险汇总；
+  - **跨角色 KDEC 冲突检测（只读汇总视图）**：比对 plan 假设 vs coding 实际实现、reviewer `verification.status=failed` 等，高亮冲突卡；
+  - Review 队列按风险排序 / 过滤以**可开关**方式启用（默认关闭；Phase 1 仅展示）。
+- **Phase 2b（约 1.5–2 天，条件启动，复杂度较高）**：
+  - **跨角色 KDEC 运行时消费**：让后一角色在运行时读取前一角色 KDEC 作为结构化上下文，需要改 `server/agent/pipeline.ts` 与上下文装配；
+  - 明确核验级别：前一角色 `model_asserted` 的 KDEC 被后一角色确认时，只写 `crossRoleConfirmations`，**不升级为 `tool_verified`**（除非有新的支持性锚点）；
+  - 仅当 Phase 1 / 2a 试点证明跨角色消费能减少漏检 / 返工才启动；否则只保留 2a 只读冲突检测。
+- MCP 外部 Agent 读写 KDEC 的提示词 / Skill 文档更新（含 `provenance.generator=mcp:<agentName>`）。
 
-### 5.3 明确不做 / 停止条件
+### 5.3 明确不做 / 停止条件 / 退化方案
 
 - 不做：保存或展示原始 CoT / 隐藏提示 / 模型内部激活；让 KDEC 自动改变任务状态或自动通过验收；把模型自评的「关键步骤」直接当真；为了「完整」而把全部事件 / 全部 Memo 结构化（工程量与噪音都不可接受）。
-- 若 Phase 0 或 Phase 1 试点发现：审阅者认为卡片只是重复 Memo、漏检真实缺陷、或额外 token / 延迟成本超过收益 → 停止 / 收敛，不继续投入 Phase 2。
+- 若 Phase 0 或 Phase 1 试点发现：审阅者认为卡片只是重复 Memo、漏检真实缺陷、或额外 token / 延迟成本超过收益 → 停止 / 收敛，不继续投入 Phase 2；Phase 2b 未获数据支持则不启动。
+- **退化方案（审阅反馈采纳）**：不是「保留 Memo 完全不动」，而是降级为**「仅结构化验证清单」**——从 Memo / Review 提取 `verification.question` 的待验证问题清单（不带决策语义、备选方案与不确定性归因），作为 Review Packet 的轻量附件展示；实现成本极低，即使 KDEC 完整形态不成立，「减轻 Human 决策负担」仍有部分落点，现有 Memo 与工作流保持不变。
 
 ---
 
@@ -473,15 +529,16 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
 
 | # | 风险 | 具体表现 | 缓解设计 |
 | --- | --- | --- | --- |
-| 1 | 模型自述不忠实 / 美化 | 关键决策账本漏掉真实原因，或把猜测说成已核验 | 引用必须解析到运行时锚点；`verifiedBy` 只能由服务端按锚点类型赋值；模型文本标 `model_asserted`；分子盾：真实 Memo 仍保留、Human 可展开事件流核对 |
+| 1 | 模型自述不忠实 / 美化 | 关键决策账本漏掉真实原因，或把猜测说成已核验 | 引用必须解析到运行时锚点；双类锚点（存在性 / 支持性）与 `verifiedBy` 只能由服务端按锚点类型赋值；模型文本标 `model_asserted`；权衡型决策需语义关联由 validator / reviewer / human 确认；真实 Memo 仍保留、Human 可展开事件流核对 |
 | 2 | 引用伪造 / 过期 | 模型编造文件路径、行号、commit、Research URI | 服务端校验引用白名单（本次 run anchors / 可见 URI）；存 `contentHash` 检测后续变更；无法解析直接丢弃并审计 |
-| 3 | 选择性呈现（只挑对自己有利的证据） | 卡片只列支持结论的证据，隐藏反例 | 字段要求 `alternatives` + `uncertainty.note`；reviewer / test 角色独立生成 verification；可抽样要求 Human 展开完整事件流；评估「漏检率」 |
+| 3 | 选择性呈现（只挑对自己有利的证据） | 卡片只列支持结论的证据，隐藏反例 | `decision` 类**强制至少 1 条被否决的 `alternatives`**（缺失则降级 `assumption`）；字段要求 `uncertainty.note`；reviewer / test 角色独立生成 verification；可抽样要求 Human 展开完整事件流；评估「漏检率」 |
 | 4 | 过度升级 / 信息过载 | 每张卡都标高风险，审阅者重新回到逐条阅读 | 规则初版严格限制 surfaced 数量（3–5）；低风险折叠；以 Human 反馈校准阈值；监控误升级率与忽略率 |
 | 5 | 成本 / 延迟 | 额外 LLM 调用或收尾工具增加 token 与运行时间 | 优先同一收尾步骤 / 工具调用；后处理提取可配置开关与模型分级；按 run 类型采样（简单任务跳过） |
 | 6 | 隐私与权限泄漏 | 证据引用把 private 任务 / 敏感文件内容暴露给无权成员或外部 Agent | 复用 `canViewTask` / 项目角色 / Agent scope 过滤；引用仅存 URI + hash + 短摘录；不存密钥 / 提示词全文 / CoT；private 任务不进入共享摘要 |
 | 7 | 存储与保留期 | KDEC 与事件 / run 保留策略不一致导致证据缺失 | KDEC 独立按任务生命周期保留（不随 run 90 天裁剪）；大内容只存引用；任务删除级联清理 |
 | 8 | Human 责任扩散 | 「系统已标证据」让 Human 误以为可自动通过 | Review Packet 明确「披露 ≠ 正确性保证」；仍必须 Human 执行验收 / 完成；验收记录写明 reviewer、commit、裁定与时间 |
-| 9 | 模型「表演关键步骤」 | 被要求列关键决策时生成看起来合理但无信息量的条目 | 评估时检查引用有效率与信息增益；对无锚点 / 重复 Memo 的卡折叠或丢弃；用户可驳回并反馈 |
+| 9 | 模型「表演关键步骤」 | 被要求列关键决策时生成看起来合理但无信息量的条目 | **事前防御**：`decision` 必须填写至少 1 条被否决的 `alternatives`（单向叙述式条目降级 `assumption` / 折叠）；事实类声明必须有支持性锚点；事后评估检查引用有效率、信息增益与重复 Memo；用户可驳回并反馈 |
+| 10 | 多角色运行时消费复杂度被低估 | 后一角色消费前一角色 KDEC 需改 pipeline 上下文装配；前序 `model_asserted` 被「确认」后可能被误当成已核验 | 拆成 2a（只读冲突检测，先做）与 2b（运行时消费，条件启动）；下游确认只写 `crossRoleConfirmations`，不升级 `verifiedBy`；预算按 2–3.5 天拆段估算 |
 
 ---
 
@@ -489,14 +546,17 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
 
 ### 7.1 离线评测（Phase 0 先用已有数据）
 
-对象：`d7d588dc`（coding，成功，3 文件，Memo 24bec6c3）、1 个 research run（产出 Research 报告）、1 个失败 / 重试 run、1 个多角色 pipeline 任务。
+对象：`d7d588dc`（coding，成功，3 文件，Memo 24bec6c3）、1 个 research run（产出 Research 报告）、1 个失败 / 重试 run、1 个多角色 pipeline 任务（重点观察 plan 假设 vs coding 实际实现差异是否被 KDEC 捕捉到）。
 
 指标：
 - **引用有效率**：KDEC 中 `evidence.ref` 能被当前任务 / run 数据解析的比例（目标：surfaced 卡片 100%）；
+- **双类锚点与语义关联正确性**：surfaced 卡片是否满足存在性 / 支持性门槛；权衡型决策的语义关联是否由 validator / reviewer / human 确认（人工抽样目标 ≥ 95%）；
 - **核验一致性**：`verifiedBy=tool_verified` 是否确实对应工具观测（人工抽样目标 ≥ 95%）；
-- **信息增益**：KDEC 是否包含原 Memo 未明确提及的决策 / 不确定性 / 验证问题（抽样评估）；
-- **覆盖与冗余**： surfaced 数（目标 3–5）与重复率；
-- **审阅模拟**：让熟悉仓库的评审者仅看 Review Packet 完成验收判断，记录时间与遗漏，与直接读 Memo + 事件流对比。
+- **审阅时间（硬指标）**：让熟悉仓库的评审者完成同一批验收判断，对比「仅看 Review Packet」与「直接读 Memo + 事件流」的时间，要求前者 ≤ 基线且不增加错误接受 / 漏检；
+- **信息增益（硬指标）**：是否发现仅读 Memo 不会明显发现的缺陷 / 不确定性（记录具体条目；目标 ≥ 1 样本命中，且不得出现漏检劣化）；
+- **表演性条目过滤**：`decision` 缺 `alternatives` 被降级 / 折叠的比例，以及人工判断为「无信息量」的条目比例；
+- **覆盖与冗余**：surfaced 数（目标 3–5）与重复 Memo 比例；
+- **主观有用度（辅助）**：评审者 1–5 评分，不替代时间与信息增益硬指标。
 
 ### 7.2 在线试点（Phase 1 后）
 
@@ -506,7 +566,7 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
   - **负担**：平均展开卡片数、误升级率（被 Human 驳回的 surfaced 卡片 / 被折叠但 Human 手动展开后认为关键的卡片）；
   - **信任**：评审者主观有用度（1–5）、是否认为「比直接看 Memo 更省力」；
   - **成本**：每次 run 额外 token / 耗时；
-  - 门槛建议（可调整）：引用有效率 = 100%；审阅时间不升反降；主观有用度均值 ≥ 4；漏检不高于对照；成本增幅在预算内（如 < 10% output tokens）。
+  - 门槛建议（可调整）：引用有效率 = 100%；`decision` 均含 `alternatives`；审阅时间不升反降（硬指标）；漏检不高于对照且信息增益命中 ≥ 1 样本；主观有用度均值 ≥ 4（辅助）；成本增幅在预算内（如 < 10% output tokens）。
 
 ### 7.3 实现期测试点（若进入 Phase 1）
 
@@ -521,12 +581,14 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
 
 ## 8. 待 Human 决策的开放问题
 
-1. **采集方式**：优先「收尾工具调用 `record_decision`」还是「run 结束后后处理提取」？（建议 Phase 0 两者都试 2–3 个 run 后定；MVP 先选后处理可最小侵入 runtime。）
-2. **是否允许 Agent 通过 MCP 写 KDEC**：外部 Agent 认领任务时是否也要求产出决策账本？（建议允许但 schema / 引用校验同服务端一致，且作为 Evidence 而非状态迁移依据。）
-3. **Review 路由是否会影响现有 Review 队列排序**：Phase 1 可只展示不排序，Phase 2 再启用排序，避免影响现有工作流。
-4. **KDEC 保留与导出**：是否随 `exportProjectConfig` / 审计导出？是否允许公开分享链接暴露？（建议默认只随任务与审计，不进入公开分享；private 任务严格按可见性。）
-5. **是否扩展到项目 Chat（无任务卡）**：MVP 只做有 `taskId` 的 run；`project:<id>` 的运行暂不生成 KDEC。
-6. **如果 Phase 0 结果不达标**：是否接受退化为「仅结构化验证清单 + 保留现有 Memo」的轻量方案，而不是完全放弃？
+1. **采集方式**：**MVP 默认后处理提取 B**（不改 runtime 工具集和 token 成本分布、失败不阻断、可读完整事件流 + Memo，Phase 0 数据可复用）；收尾工具 `record_decision`（A）作为可配置开关并存；Phase 0 两者各试 2–3 个 run，用真实数据决定是否调整默认值。
+2. **是否允许 Agent 通过 MCP 写 KDEC**：允许，但 schema 与引用校验同服务端一致，且 KDEC 不参与状态迁移；外部 Agent 写入的 `provenance.generator` 必须标 `mcp:<agentName>`（本系统 runtime 用 `runtime:<role>` / `decision-ledger-v1`），便于审计区分「本系统生成」与「外部 Agent 自报」。
+3. **Review 路由是否会影响现有 Review 队列排序**：**Phase 1 只展示不排序**；Phase 2 以可开关方式启用排序 / 过滤，避免改变现有工作流语义。
+4. **KDEC 保留与导出**：默认只随任务与审计，不进入公开分享；private 任务严格按可见性；**若未来 `exportProjectConfig` 导出 KDEC，必须同时导出引用锚点的解析信息（或保证导出后引用仍可解析），否则不导出 KDEC**，避免死链接。
+5. **是否扩展到项目 Chat（无任务卡）**：MVP 只做有 `taskId` 的 run；`project:<id>` 的运行暂不生成 KDEC（无验收流程，KDEC 的「面向裁定」语义没有落点）。
+6. **如果 Phase 0 结果不达标**：退化方案为**「仅结构化验证清单」**——从 Memo / Review 提取 `verification.question` 清单作为 Review Packet 轻量附件（不带决策语义 / 不确定性归因），保留现有 Memo 不变，实现成本极低；而不是完全放弃或原样不动。
+7. **`UncertaintyAction` 与现有概念的关系**：Phase 1 写进 schema 前先按 §4.3 第 6 点完成与 `failureCategory` / approval / Needs Input 的语义对照与单测，语义重叠时优先复用现有枚举 / 机制。
+8. **报告审阅结论**：审阅者（`browser-agent-dsh4.1flash1214`）认可方向可行、可直接作为 Phase 0 输入；进入实现前需把本报告 §4.3 的双类锚点门槛、`decision` 必填 `alternatives`、Phase 0 硬门槛与 `UncertaintyAction` 对照一并纳入 Phase 0 任务范围。
 
 ---
 
@@ -556,10 +618,12 @@ KDEC 入库 → UI（TaskAgentPanel / RunsPanel / TaskAcceptancePanel）→ Huma
 - GraphQL / MCP 相关：`mcp/schema.graphql`（`AgentTraceSpan` ~1719、`AgentRunEvent` ~1757、`AgentRunTrace` ~1732、`agentRunTrace` / `agentRunEvents` ~4303）、`server/graphql/resolvers.ts`
 - 前端：`src/components/task-detail/TaskAgentPanel.tsx`、`src/components/project/RunsPanel.tsx`、`src/components/task-detail/TaskAcceptancePanel.tsx`、`src/components/project/LinearPanels.tsx`（Review 队列相关）
 - 运行时数据快照：`.agentworkingplane/agent-runs.json`（23 条记录）、`.agentworkingplane/agent-run-events.json`（308 条持久事件 / 9 个 run）、`.agentworkingplane/Memo/24bec6c3-303d-40fe-b68c-8269411b7046.md`、`.agentworkingplane/Memo/77824cf7-c20f-4b35-a0ef-6d85c34879e4.md`
+- 审阅反馈：`.agentworkingplane/Memo/00d2e55e-dc84-465c-bc2e-196b790e58ea.md`（`browser-agent-dsh4.1flash1214` 对 v1 报告的补充反馈；v2 已吸纳）
 - 既有文档：`docs/agent-run-lifecycle.md`、`docs/agent-activity-budgets.md`、`docs/interaction-convenience.md`、`docs/expert-assistants.md`、`docs/share-links.md`、`skills/working-plane/SKILL.md`
 
 ### 9.3 说明与限制
 
 - 本报告为设计与可行性调研，未修改任何产品代码或运行时数据（除通过 Working Plane 正常写入本任务 Memo / Submission 与 Research 文件）。
+- 本报告 v2 已吸纳审阅反馈 `00d2e55e-dc84-465c-bc2e-196b790e58ea`（`browser-agent-dsh4.1flash1214`）：重点修订了双类锚点与 surfaced 门槛、`decision` 必填 `alternatives`、Phase 2 拆分与工时、Phase 0 硬门槛、开放问题决议与退化方案；方向结论（可行、先 Phase 0）不变。其中对审阅者 3.1 的 surfaced 门槛做了一处明确化：未确认语义关联的权衡型决策在影响面 / 不确定性为中 / 高时仍可 surfaced，但必须显式标「语义关联待确认」并按 `escalate` 呈现，避免再次把关键权衡折叠掉。
 - 运行时数据为 2026-12-30 快照，任务 / run 数量后续会变化；事件统计仅针对当时 `.agentworkingplane` 默认工作区。
 - 论文结论按 2026-12 检索到的摘要转述；MARC 与校准 provenance 两项因未能独立检索原文，仅作为问答中的概念参考引用。
