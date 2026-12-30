@@ -24,6 +24,7 @@ import {
   Repeat,
   Settings,
   Star,
+  Trash2,
   Archive,
   type LucideIcon,
 } from 'lucide-react'
@@ -436,6 +437,19 @@ export function Sidebar() {
         >
           <Repeat className="size-4 shrink-0 text-primary" strokeWidth={2.2} />
           {!collapsed && <span className="truncate">{tText('Recurring Tasks')}</span>}
+        </Link>
+        <Link
+          to="/trash"
+          title={collapsed ? tText('垃圾箱') : undefined}
+          aria-label={collapsed ? tText('垃圾箱') : undefined}
+          className={cn(
+            'relative flex items-center rounded-[7px] text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
+            collapsed ? 'h-9 w-full justify-center px-0' : 'h-8 gap-2.5 px-2.5 text-[13.5px]',
+            pathname === '/trash' && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+          )}
+        >
+          <Trash2 className="size-4 shrink-0 text-muted-foreground/80" strokeWidth={2.2} />
+          {!collapsed && <span className="truncate">{tText('垃圾箱')}</span>}
         </Link>
 
         <div

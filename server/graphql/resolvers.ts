@@ -516,6 +516,17 @@ import {
 } from '../workload'
 import { listReviewQueue } from '../reviewQueue'
 import {
+  getTrashEntry,
+  getTrashSettings,
+  listTrashEntries,
+  purgeExpiredTrash,
+  purgeTrashEntry,
+  restoreTrashedTask,
+  toTaskTrashEntryView,
+  trashTask,
+  updateTrashSettings,
+} from '../trash'
+import {
   createDecisionEvidence,
   getDecisionEvidence,
   listDecisionEvidenceForRun,
@@ -2317,6 +2328,19 @@ export const resolvers = {
       } catch (cause) {
         throw toGraphQLError(cause, 'BAD_USER_INPUT')
       }
+    },
+    trashTasks: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      await ensureProjectAccess(context)
+      await purgeExpiredTrash()
+      const [entries, settings] = await Promise.all([listTrashEntries(), getTrashSettings()])
+      return entries
+        .filter((entry) => canViewTask(entry.task, context))
+        .map((entry) => toTaskTrashEntryView(entry, settings.retentionDays))
+    },
+    trashSettings: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      requirePrincipal(context, 'TASKS_READ')
+      return getTrashSettings()
     },
     taskAcceptances: async (
       _parent: unknown,
@@ -4907,11 +4931,20 @@ export const resolvers = {
       return task
     },
     deleteTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
-      requirePrincipal(context, 'TASKS_WRITE')
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
       const snapshot = await getTask(args.id)
       if (snapshot !== null) {
         await requireTaskCapability(args.id, context, 'write_task')
-        await deleteTask(args.id)
+        const entry = await trashTask(args.id, context.actor)
+        if (entry === null) throw new GraphQLError('任务不存在或已被删除', { extensions: { code: 'BAD_USER_INPUT' } })
+        await appendAuditEvent({
+          actor: auditActorForPrincipal(context, principal),
+          action: 'task.trashed',
+          targetType: 'task',
+          targetId: args.id,
+          workspaceId: context.workspaceId,
+          detail: `projectId=${snapshot.projectId ?? '-'}; title=${snapshot.title.slice(0, 80)}`,
+        })
         await publishTaskChange('DELETED', snapshot)
         emitWebhookEventSafe({
           event: 'task.deleted',
@@ -4919,10 +4952,98 @@ export const resolvers = {
           data: { task: snapshot, actor: webhookActorFromContext(context) },
         })
       } else {
-        await deleteTask(args.id)
+        const trashed = await getTrashEntry(args.id)
+        // 已在垃圾箱中的任务重复删除视为幂等；真正缺失的任务只清理遗留关联记录。
+        if (trashed === null) await deleteTask(args.id)
       }
       await refreshLinksIndexSafe()
       return true
+    },
+    restoreTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const entry = await getTrashEntry(args.id)
+      if (entry === null) {
+        throw new GraphQLError('垃圾箱中没有该任务', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      await ensureProjectAccess(context)
+      if (!canViewTask(entry.task, context)) {
+        throw new GraphQLError('任务不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      await requireProjectCapability(context, entry.task.projectId, 'write_task')
+      let restored: Task | null
+      try {
+        restored = await restoreTrashedTask(args.id)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      if (restored === null) {
+        throw new GraphQLError('垃圾箱中没有该任务', { extensions: { code: 'BAD_USER_INPUT' } })
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task.restored',
+        targetType: 'task',
+        targetId: restored.id,
+        workspaceId: context.workspaceId,
+        detail: `projectId=${restored.projectId ?? '-'}; version=${restored.version}`,
+      })
+      await publishTaskChange('CREATED', restored)
+      emitWebhookEventSafe({
+        event: 'task.created',
+        projectId: restored.projectId,
+        data: { task: restored, actor: webhookActorFromContext(context) },
+      })
+      await refreshLinksIndexSafe()
+      return restored
+    },
+    purgeTrashTask: async (_parent: unknown, args: { id: string }, context: GraphQLContext) => {
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      const entry = await getTrashEntry(args.id)
+      if (entry === null) return false
+      await ensureProjectAccess(context)
+      if (!canViewTask(entry.task, context)) {
+        throw new GraphQLError('任务不存在或无权访问', { extensions: { code: 'FORBIDDEN' } })
+      }
+      await requireProjectCapability(context, entry.task.projectId, 'write_task')
+      const purged = await purgeTrashEntry(args.id)
+      if (purged === null) return false
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'task.purged',
+        targetType: 'task',
+        targetId: args.id,
+        workspaceId: context.workspaceId,
+        detail: `projectId=${entry.task.projectId ?? '-'}; title=${entry.task.title.slice(0, 80)}`,
+      })
+      return true
+    },
+    updateTrashSettings: async (
+      _parent: unknown,
+      args: { retentionDays: number },
+      context: GraphQLContext,
+    ) => {
+      if (context.user === null) {
+        throw new GraphQLError('只有 Human 工作区成员可以修改垃圾箱保留时间', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      const principal = requirePrincipal(context, 'TASKS_WRITE')
+      let settings
+      try {
+        settings = await updateTrashSettings(args.retentionDays)
+      } catch (cause) {
+        throw toGraphQLError(cause, 'BAD_USER_INPUT')
+      }
+      await appendAuditEvent({
+        actor: auditActorForPrincipal(context, principal),
+        action: 'trash_settings.updated',
+        targetType: 'workspace',
+        targetId: context.workspaceId,
+        workspaceId: context.workspaceId,
+        detail: `retentionDays=${settings.retentionDays}`,
+      })
+      await purgeExpiredTrash()
+      return settings
     },
     createMemo: async (
       _parent: unknown,

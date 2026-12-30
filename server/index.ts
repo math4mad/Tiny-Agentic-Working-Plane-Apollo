@@ -30,6 +30,7 @@ import {
 import { tickAutomations } from './automations'
 import { tickProjectUpdateReminders } from './projectUpdateDraft'
 import { tickTaskRecurrences } from './taskRecurrences'
+import { purgeExpiredTrash } from './trash'
 import { tickWebhookRetries } from './webhooks'
 import { getModelConfigSummary, initModelConfig } from './agent/modelConfig'
 import {
@@ -728,6 +729,10 @@ if (automationIntervalMs > 0) {
             console.log(
               `[task-recurrence] workspace=${record.id} triggered=${recurrences.triggered.length}`,
             )
+          }
+          const trash = await purgeExpiredTrash()
+          if (trash.purged.length > 0) {
+            console.log(`[trash] workspace=${record.id} purged=${trash.purged.length}`)
           }
         })
       }

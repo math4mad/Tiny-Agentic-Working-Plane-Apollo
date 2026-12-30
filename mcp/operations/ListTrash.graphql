@@ -1,0 +1,16 @@
+query ListTrash {
+  trashTasks {
+    id
+    title
+    notes
+    status
+    priority
+    bucket
+    projectId
+    tags
+    deletedAt
+    expiresAt
+    retentionDays
+    deletedBy { kind name modelId }
+  }
+}

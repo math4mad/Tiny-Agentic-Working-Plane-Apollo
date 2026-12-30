@@ -265,6 +265,36 @@ type TaskBranchMeta {
   rolledBackBy: ID
 }
 
+"""任务垃圾箱条目（软删除的任务卡摘要；保留到期后自动永久清理）。"""
+type TaskTrashEntry {
+  """任务 id（原 Task.id）。"""
+  id: ID!
+  title: String!
+  notes: String!
+  status: TaskStatus!
+  priority: TaskPriority!
+  bucket: TaskBucket!
+  projectId: String
+  tags: [String!]!
+
+  """移入垃圾箱时间（ISO）。"""
+  deletedAt: String!
+
+  """到期自动清理时间（ISO；按当前保留天数动态计算）。"""
+  expiresAt: String!
+
+  """当前工作区生效的保留天数（1–365）。"""
+  retentionDays: Int!
+  deletedBy: Actor!
+}
+
+"""工作区垃圾箱保留设置。"""
+type TrashSettings {
+  """删除后保留天数（1–365，默认 30）。"""
+  retentionDays: Int!
+  updatedAt: String!
+}
+
 """实例账号角色：实例所有者 / 实例管理员 / 普通成员。"""
 enum UserRole {
   instance_owner
@@ -5330,6 +5360,12 @@ type Query {
   """按 id 读取单个任务。"""
   task(id: ID!): Task
 
+  """垃圾箱中的任务卡（按删除时间倒序；遵守任务可见性；到期条目会先自动清理）。"""
+  trashTasks: [TaskTrashEntry!]!
+
+  """工作区垃圾箱保留设置（默认 30 天）。"""
+  trashSettings: TrashSettings!
+
   """
   生成面向编码 Agent 的结构化任务 prompt（Markdown；遵守 canViewTask 与预算截断；需 TASKS_READ）。
   """
@@ -5834,8 +5870,17 @@ type Mutation {
   """释放自己认领的任务。"""
   releaseTask(id: ID!): Task!
 
-  """删除任务卡并清理其协作记录。"""
+  """删除任务卡（移入垃圾箱，可在保留期内恢复；需 TASKS_WRITE + 任务可见）。"""
   deleteTask(id: ID!): Boolean!
+
+  """从垃圾箱恢复任务卡（保留关联活动 / 评论 / KDEC 等；需 TASKS_WRITE + 任务可见）。"""
+  restoreTask(id: ID!): Task!
+
+  """永久删除垃圾箱中的任务卡并清理关联记录（需 TASKS_WRITE + 任务可见）。"""
+  purgeTrashTask(id: ID!): Boolean!
+
+  """更新工作区垃圾箱保留天数（1–365；仅 Human 工作区成员）。"""
+  updateTrashSettings(retentionDays: Int!): TrashSettings!
 
   """新建备忘录；actor 取自 GraphQL context。"""
   createMemo(input: MemoCreateInput!): Memo!

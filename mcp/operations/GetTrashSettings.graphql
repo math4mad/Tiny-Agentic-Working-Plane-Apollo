@@ -1,0 +1,6 @@
+query GetTrashSettings {
+  trashSettings {
+    retentionDays
+    updatedAt
+  }
+}

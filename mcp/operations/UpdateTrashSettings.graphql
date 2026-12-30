@@ -1,0 +1,6 @@
+mutation UpdateTrashSettings($retentionDays: Int!) {
+  updateTrashSettings(retentionDays: $retentionDays) {
+    retentionDays
+    updatedAt
+  }
+}

@@ -46,6 +46,8 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | --- | --- | --- |
 | `ListTasks` | Query | 按 `status / bucket / view` 列出任务（含 Team、版本、认领、阻塞数与 `engagement` 互动计数） |
 | `GetTask` | Query | 按 id 读取单个任务（含 `engagement`；Agent 每次调用会自动记一次 Agent 点击 + 一次 Agent 阅读） |
+| `ListTrash` | Query | 读取垃圾箱（任务卡摘要 / deletedAt / expiresAt / deletedBy；需 `TASKS_READ` + 可见性） |
+| `GetTrashSettings` | Query | 读取工作区垃圾箱保留设置（需 `TASKS_READ`） |
 | `GetActivity` | Query | 读取任务的备忘录 / 提交 / 评论 |
 | `ListTaskComments` | Query | 分页读取任务级讨论评论（`taskId / limit / cursor`；时间正序、仅未删除；需 `ACTIVITY_READ`） |
 | `ReadMemoBody` | Query | 读取备忘录 Markdown 正文 |
@@ -86,6 +88,9 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `GetProposal` | Query | 按 id 读取单个提案（含 `uri`：`workingplane://workspace/<workspaceId>/proposal/<proposalId>`） |
 | `CreateProposal` / `UpdateProposal` / `DeleteProposal` | Mutation | 新建 / 更新 / 删除提案（删除时保留任务并解除归属） |
 | `DeleteTask` | Mutation | 删除任务并联动清理协作记录 |
+| `RestoreTask` | Mutation | 从垃圾箱恢复任务（保留关联协作记录；需 `TASKS_WRITE` + 任务可见） |
+| `PurgeTrashTask` | Mutation | 永久删除垃圾箱中的任务并清理关联记录（需 `TASKS_WRITE` + 任务可见） |
+| `UpdateTrashSettings` | Mutation | 更新垃圾箱保留天数（1–365；仅 Human 成员，Agent 远程 MCP 不暴露） |
 | `CreateMemo` | Mutation | 添加备忘录 |
 | `CreateSubmission` | Mutation | 记录提交（hash / machine / note） |
 | `CreateReview` | Mutation | 添加评论 |
@@ -136,8 +141,8 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 
 | Scope | 允许操作 |
 | --- | --- |
-| `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`ListSavedViews`、`GetTaskAgentSession`、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`memories / memory`、`entityLinks / entityBacklinks / resolveEntity`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta`、`ragStatus / ragSearch`（MCP `RagStatus / RagSearch`） |
-| `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`CreateSavedView / UpdateSavedView / DeleteSavedView`、`RunDelegatedAgent`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`）、受控 `CreateMemory / RememberMemory`（仅带来源的非常驻 lesson/background；更新/删除/规则需 Human） |
+| `TASKS_READ` | `ListTasks / GetTask / ListTrash / GetTrashSettings`、`taskChanged` 订阅、`ListSavedViews`、`GetTaskAgentSession`、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`memories / memory`、`entityLinks / entityBacklinks / resolveEntity`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta`、`ragStatus / ragSearch`（MCP `RagStatus / RagSearch`） |
+| `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask / RestoreTask / PurgeTrashTask`、`CreateSavedView / UpdateSavedView / DeleteSavedView`、`RunDelegatedAgent`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`）、受控 `CreateMemory / RememberMemory`（仅带来源的非常驻 lesson/background；更新/删除/规则需 Human） |
 | `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody / GetTaskAcceptances / ListTaskComments / ListDecisionEvidence / ListRunDecisionEvidence`、`activityChanged` / `taskCommentChanged` 订阅（含 `acceptances`） |
 | `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity / CreateTaskComment / UpdateTaskComment / DeleteTaskComment / CreateDecisionEvidence`、`SubmitTaskAcceptance`（另需 `TASKS_WRITE`，支持 `decisionIds`）；`UpdateDecisionEvidence` 仅 Human |
 | `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users / attachments / referenceEntries / retroEntries / proposals / ProjectMilestones / ListProjectUpdates / stages / gitTree / readme` |

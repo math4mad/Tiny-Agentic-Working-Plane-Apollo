@@ -75,6 +75,7 @@ const HUMAN_ONLY_TOOLS = new Set<string>([
   'RestoreProjectSnapshot',
   'MergeBranchProjectConfig',
   'UpdateDecisionEvidence',
+  'UpdateTrashSettings',
 ])
 
 const WRITE_SCOPES: readonly AgentScope[] = ['TASKS_WRITE', 'ACTIVITY_WRITE', 'WORKSPACE_WRITE']
@@ -111,6 +112,8 @@ const TASK_READ_TOOLS = new Set([
   'SearchWorkspace',
   'GetInsights',
   'ListReviewQueue',
+  'ListTrash',
+  'GetTrashSettings',
   'ListTriageQueue',
   'TaskRelations',
   'RagStatus',
@@ -224,6 +227,8 @@ const TASK_WRITE_TOOLS = new Set([
   'UpdateRule',
   'DeleteRule',
   'DeleteTask',
+  'RestoreTask',
+  'PurgeTrashTask',
   'SubmitTaskForReview',
   'CreateSavedView',
   'UpdateSavedView',

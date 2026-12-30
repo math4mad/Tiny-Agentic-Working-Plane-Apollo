@@ -36,6 +36,9 @@ const NotificationsPage = lazy(() =>
 const ProjectPage = lazy(() =>
   import('@/routes/ProjectPage').then((module) => ({ default: module.ProjectPage })),
 )
+const TrashPage = lazy(() =>
+  import('@/routes/TrashPage').then((module) => ({ default: module.TrashPage })),
+)
 
 /** 路由懒加载的过渡占位，避免整页空白。 */
 function lazyRoute(Component: LazyExoticComponent<ComponentType>) {
@@ -191,7 +194,13 @@ const recurringRoute = createRoute({
   component: lazyRoute(RecurringPage),
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, viewRoute, projectRoute, notificationsRoute, workloadRoute, templatesRoute, portfolioRoute, goalsRoute, dashboardsRoute, recordsRoute, meetingsRoute, recurringRoute])
+const trashRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/trash',
+  component: lazyRoute(TrashPage),
+})
+
+const routeTree = rootRoute.addChildren([indexRoute, viewRoute, projectRoute, notificationsRoute, workloadRoute, templatesRoute, portfolioRoute, goalsRoute, dashboardsRoute, recordsRoute, meetingsRoute, recurringRoute, trashRoute])
 
 /** 全局唯一的路由实例，`main.tsx` 与组件内的 navigate 共用。 */
 export const router = createRouter({

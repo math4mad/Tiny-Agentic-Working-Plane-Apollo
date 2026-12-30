@@ -19,6 +19,7 @@ import type { Project } from '@/domain/workspace'
 import { researchUri as buildResearchUri } from '@/domain/research'
 import { useT } from '@/i18n'
 import { SettingsSection } from './SettingsShared'
+import { TrashSettingsSection } from './TrashSettingsSection'
 import { WorkspaceAgentAdminGate } from './WorkspaceAgentAdminSection'
 import { WorkspacesSection } from './WorkspacesSection'
 import { CopyUri, ResearchDialog } from './WorkspaceParts'
@@ -149,6 +150,8 @@ export function WorkspaceSettings() {
           {error ?? t('读取工作区失败')}
         </div>
       )}
+
+      <TrashSettingsSection />
 
       {info !== null && (
         <SettingsSection

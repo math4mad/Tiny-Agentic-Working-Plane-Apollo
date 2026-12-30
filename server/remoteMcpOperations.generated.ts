@@ -536,6 +536,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query GetTaskType($id: ID!) {\n  taskType(id: $id) {\n    id\n    projectId\n    name\n    icon\n    color\n    isDefault\n    version\n    createdAt\n    updatedAt\n  }\n}"
   },
   {
+    "name": "GetTrashSettings",
+    "source": "query GetTrashSettings {\n  trashSettings {\n    retentionDays\n    updatedAt\n  }\n}"
+  },
+  {
     "name": "GetTriageRules",
     "source": "query GetTriageRules {\n  triageRules {\n    id\n    name\n    description\n    enabled\n    order\n    version\n    conditions { origins priorities tags keywords projectId }\n    actions { assigneeId addTags priority projectId expertId }\n    createdAt\n    updatedAt\n  }\n}"
   },
@@ -704,6 +708,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ListTasks($status: TaskStatus, $bucket: TaskBucket, $view: String) {\n  tasks(status: $status, bucket: $bucket, view: $view) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    cycleId\n    moduleIds\n    typeId\n    customFields\n    estimate\n    trackedMinutes\n    reviewStatus\n    reviewedBy {\n      kind\n      name\n      modelId\n    }\n    reviewedAt\n    reviewCommit\n    dueDate\n    tags\n    pinned\n    createdAt\n    completedAt\n    assigneeId\n    reporterId\n    version\n    updatedAt\n    claimedBy\n    claimedAt\n    blockedBy\n    blockers\n    engagement {\n      humanClicks\n      humanReads\n      agentClicks\n      agentReads\n    }\n    team {\n      role\n      assignee\n      kind\n      modelId\n    }\n  }\n}"
   },
   {
+    "name": "ListTrash",
+    "source": "query ListTrash {\n  trashTasks {\n    id\n    title\n    notes\n    status\n    priority\n    bucket\n    projectId\n    tags\n    deletedAt\n    expiresAt\n    retentionDays\n    deletedBy { kind name modelId }\n  }\n}"
+  },
+  {
     "name": "ListTriageQueue",
     "source": "query ListTriageQueue($projectId: ID) {\n  triageQueue(projectId: $projectId) {\n    id\n    title\n    status\n    priority\n    projectId\n    origin\n    triageState\n    triageReason\n    duplicateOf\n    triageSnoozedUntil\n    tags\n    assigneeId\n    updatedAt\n    version\n  }\n}"
   },
@@ -800,6 +808,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
     "source": "query ProjectTimeline($projectId: ID!) {\n  projectTimeline(projectId: $projectId) {\n    generatedAt startDate endDate today\n    bars { taskId title status priority projectId assigneeId startDate endDate dueDate milestoneId isOverdue dependencies blockedByOpen }\n    edges { fromTaskId toTaskId crossProject }\n    milestones { id title targetDate projectId progressPercent }\n  }\n}"
   },
   {
+    "name": "PurgeTrashTask",
+    "source": "mutation PurgeTrashTask($id: ID!) {\n  purgeTrashTask(id: $id)\n}"
+  },
+  {
     "name": "RagSearch",
     "source": "query RagSearch($query: String!, $mode: String, $limit: Int) {\n  ragSearch(query: $query, mode: $mode, limit: $limit) {\n    query\n    answer\n    mode\n    usedLightRag\n    fallbackReason\n    responseTimeMs\n    citations {\n      referenceId\n      uri\n      kind\n      id\n      title\n      snippet\n      projectId\n    }\n  }\n}"
   },
@@ -882,6 +894,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "RestoreProjectSnapshot",
     "source": "mutation RestoreProjectSnapshot($projectId: ID!, $revisionId: ID!) {\n  restoreProjectSnapshot(projectId: $projectId, revisionId: $revisionId) {\n    id\n    projectId\n    parentRevisionId\n    source\n    summary\n    hash\n    createdBy\n    createdAt\n  }\n}"
+  },
+  {
+    "name": "RestoreTask",
+    "source": "mutation RestoreTask($id: ID!) {\n  restoreTask(id: $id) {\n    id\n    title\n    notes\n    bucket\n    status\n    priority\n    projectId\n    proposalId\n    parentId\n    dueDate\n    tags\n    pinned\n    version\n    updatedAt\n  }\n}"
   },
   {
     "name": "RetryAgentRun",
@@ -1158,6 +1174,10 @@ export const REMOTE_MCP_OPERATIONS: ReadonlyArray<{ name: string; source: string
   {
     "name": "UpdateTaskType",
     "source": "mutation UpdateTaskType($input: UpdateTaskTypeInput!) {\n  updateTaskType(input: $input) {\n    id\n    projectId\n    name\n    icon\n    color\n    isDefault\n    version\n    createdAt\n    updatedAt\n  }\n}"
+  },
+  {
+    "name": "UpdateTrashSettings",
+    "source": "mutation UpdateTrashSettings($retentionDays: Int!) {\n  updateTrashSettings(retentionDays: $retentionDays) {\n    retentionDays\n    updatedAt\n  }\n}"
   },
   {
     "name": "UpdateTriageRule",

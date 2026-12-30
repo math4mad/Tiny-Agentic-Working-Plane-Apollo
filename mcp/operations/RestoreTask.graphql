@@ -1,0 +1,18 @@
+mutation RestoreTask($id: ID!) {
+  restoreTask(id: $id) {
+    id
+    title
+    notes
+    bucket
+    status
+    priority
+    projectId
+    proposalId
+    parentId
+    dueDate
+    tags
+    pinned
+    version
+    updatedAt
+  }
+}
