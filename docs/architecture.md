@@ -79,7 +79,8 @@ External Agent / MCP client（Claude Desktop、Goose、opencode 等）
 - **Memo**：计划、测试报告、调研、评审说明；长正文 Markdown 落盘，元数据入索引。
 - **Submission**：代码/产物提交记录：`hash`、`machine`、`note`。
 - **Review**：评论与评审：`rating`（1–5）、`kind`（`short` 内联 / `detail` Markdown 文件）。
-- **TaskAcceptance**：独立审查 / 验收记录（`id`、`taskId`、`conclusion: approved | changes_requested`、`comment`、`evidence`、`commit`、`reviewer` Actor、`createdAt`），存入 `task-activity.json` 的 `acceptances[]`（旧文件缺失时兼容为空数组）；不可经 `deleteActivity` 删除，随任务删除清理；`timelineFor` 自动生成时间轴事件（审查通过 / 审查驳回 + 审查者 + commit + 意见）。
+- **TaskAcceptance**：独立审查 / 验收记录（`id`、`taskId`、`conclusion: approved | changes_requested`、`comment`、`evidence`、`commit`、`decisionIds`、`reviewer` Actor、`createdAt`），存入 `task-activity.json` 的 `acceptances[]`（旧文件缺失时兼容为空数组 / 空 decisionIds）；不可经 `deleteActivity` 删除，随任务删除清理；`timelineFor` 自动生成时间轴事件（审查通过 / 审查驳回 + 审查者 + commit + 意见）。
+- **关键决策证据卡（KDEC）**：`decision-evidence.json` 存储 `KeyDecisionEvidence`（决策 / 声明 + 双类锚点 existence/support + 结构化不确定性 + 验证问题 + Human 裁定），独立于 run 保留并随任务删除级联；GraphQL/MCP `taskDecisionEvidence / runDecisionEvidence / createDecisionEvidence / updateDecisionEvidence`（Human-only 裁定）与 `TaskAcceptance.decisionIds`；运行时事件新增 `exitCode / contentHash`，run 完成后默认后处理提取（不存原始 CoT、失败不阻断 run），前端在 TaskAgentPanel / RunsPanel / TaskAcceptancePanel（Review Packet）展示，详见 [key-decision-evidence.md](./key-decision-evidence.md)。
 - **TaskComment**：任务级讨论评论（`id`、`taskId`、`parentCommentId`、`authorId`、`authorKind`、`authorName`、`body`、`mentions`、`version`、`createdAt`、`updatedAt`、`deletedAt`），存入 `task-comments.json`；一层回复、软删除清空正文、`expectedVersion` 乐观锁、游标分页；@提及按工作区成员/Agent 解析并经 `canViewTask` 过滤；不改变任务状态；详见 [task-comments.md](./task-comments.md)。
 - 每条记录带 `actor`（`kind: human | agent`、`name`、`modelId`），并可生成稳定的 `workingplane://` URI。
 

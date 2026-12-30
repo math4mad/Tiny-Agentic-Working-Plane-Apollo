@@ -45,6 +45,7 @@
 - [Markdown 轻量块级信息呈现（infographic blocks）](./markdown-infographic.md) — 在 `MarkdownView` 中用围栏代码块 info string 渲染 `stats / cards / callout / progress` 四类块级信息；零新依赖、主题令牌 + lucide 图标、无 raw HTML、格式错误回退普通代码块
 - [许可证扫描与合规记录](./license-compliance.md) — 外部建议检查清单执行结果、`pnpm licenses list` 生产/全量依赖许可证扫描、GPL/AGPL 检查、兼容性结论与待确认手动项
 - [压力测试计划](./stress-test-plan.md) — 外部评测建议的压测计划（仅落盘、尚未执行）：验证边界、真实负载画像（Agent 池外部 provider 并发为首要瓶颈嫌疑）、外部 mock provider 故障注入与 S5 观察项、先可观测指标、数据集/负载模型、S0–S9 场景、判定口径、P0–P5 执行阶段、瓶颈演进触发条件与安全隔离
+- [关键决策证据卡（KDEC）](./key-decision-evidence.md) — 关键决策证据（决策/声明 + 双类锚点 + 不确定性 + 验证问题），`decision-evidence.json`、GraphQL/MCP API、运行时锚点与默认后处理提取（不存 CoT、不阻断 run）、TaskAgentPanel / RunsPanel / TaskAcceptancePanel Review Packet、Phase 0 离线脚本与边界
 - [Agent 接入指南](./agent-guide.md) — Agent API Token 与 Scope、两条 MCP 通道、推荐工作流、多模型配置（config.yml / config.yaml）、错误处理、URI 与安全约定
 - [README](./../README.md) — 特性、快速开始、生产构建与运行、Apollo MCP Server、文档索引
 - [TypeDoc API 文档](https://math4mad.github.io/Tiny-Agentic-Working-Plane-Apollo/api/index.html) — 由 `src/` 源码生成的 API 参考（`docs/api/` 为生成物，不入库）

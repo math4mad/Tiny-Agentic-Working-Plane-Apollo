@@ -20,8 +20,8 @@
 | --- | --- |
 | `TASKS_READ` | `ListTasks` / `GetTask`、`taskChanged` 订阅、保存视图读取（`savedViews` / `savedView`）、`taskAgentSession` |
 | `TASKS_WRITE` | `CreateTask` / `UpdateTask` / `ClaimTask` / `ReleaseTask` / `DeleteTask`；保存视图 CRUD（`createSavedView` / `updateSavedView` / `deleteSavedView`）；运行 Agent 角色（配合 `ACTIVITY_WRITE`） |
-| `ACTIVITY_READ` | `GetActivity` / `ReadMemoBody` / `ReadReviewBody` / `GetTaskAcceptances`、`taskComments` / `ListTaskComments`、`activityChanged` / `taskCommentChanged` 订阅（含 `acceptances`） |
-| `ACTIVITY_WRITE` | `CreateMemo` / `CreateSubmission` / `CreateReview` / `DeleteActivity`、`createTaskComment / updateTaskComment / deleteTaskComment`（MCP `CreateTaskComment / UpdateTaskComment / DeleteTaskComment`）；`SubmitTaskAcceptance`（另需 `TASKS_WRITE`） |
+| `ACTIVITY_READ` | `GetActivity` / `ReadMemoBody` / `ReadReviewBody` / `GetTaskAcceptances`、`taskComments` / `ListTaskComments`、`taskDecisionEvidence` / `runDecisionEvidence`、`activityChanged` / `taskCommentChanged` 订阅（含 `acceptances`） |
+| `ACTIVITY_WRITE` | `CreateMemo` / `CreateSubmission` / `CreateReview` / `DeleteActivity`、`createTaskComment / updateTaskComment / deleteTaskComment`（MCP `CreateTaskComment / UpdateTaskComment / DeleteTaskComment`）、`createDecisionEvidence`（外部 Agent 写入 `provenance.generator=mcp:<agentName>`）；`SubmitTaskAcceptance`（另需 `TASKS_WRITE`，可带 `decisionIds`）；`updateDecisionEvidence` 仅 Human 裁定 |
 | `WORKSPACE_READ` | `workspace` / `contextMap` / `researchReports` / `researchReport` / `researchBody` / `users`、`projectMilestones` / `projectUpdates` |
 | `WORKSPACE_WRITE` | `createResearch`、里程碑 / 项目更新 CRUD（`createMilestone` / `updateMilestone` / `deleteMilestone` / `createProjectUpdate` / `updateProjectUpdate` / `deleteProjectUpdate`）等写操作（以实际 schema 与 `mcp/README.md` 为准） |
 | `REPO_READ` | `stages` / `stageBody` / `gitTree` / `readme` |
@@ -77,6 +77,7 @@ WebSocket 订阅使用 `graphql-transport-ws`，连接头同样携带 `Authoriza
    - 完成后用 `SubmitTaskForReview({ id, expectedVersion })`（或 `UpdateTask` 设 `status: "review"`）交给人工 / reviewer 评审；Agent 进入 `review` 前必须已有本次执行（认领 / 进入 `in_progress`）之后创建的 Memo 或非空 Submission，否则返回 `EVIDENCE_REQUIRED`。
    - 评审时用 `CreateReview` 写评论或详细评审（`rating` 1–5、`kind` 为 `short` / `detail`）。
    - 讨论与提问用任务级评论 `CreateTaskComment` / `ListTaskComments`（支持一层回复与 `@username` / `@AgentName` 提及；提及与订阅者会收到 Inbox 通知，被 @ 的 Agent 当前仅收通知不自动运行）。详见 [task-comments.md](./task-comments.md)。
+   - 关键决策证据：`ListDecisionEvidence` / `ListRunDecisionEvidence` 读取 KDEC；外部 Agent 可 `CreateDecisionEvidence` 写入决策 / 假设 / 不确定性 / 验证问题（必须引用运行事件 / 变更文件 / Memo / Submission 等锚点；`decision` 必填至少 1 条 `alternatives`；服务端判定存在性 / 支持性锚点与 surfaced，模型不能自封 `verifiedBy`）；`UpdateDecisionEvidence` 仅 Human 裁定。详见 [key-decision-evidence.md](./key-decision-evidence.md)。
 5. **并发控制**：写任务前先 `GetTask` 拿到最新 `version`，调用 `UpdateTask` 时传 `expectedVersion`；遇到版本冲突重新读取、合并、重试。
 6. **完成**：评审通过后由 **Human** 用最新 `version` 执行 `UpdateTask({ id, expectedVersion, status: "completed" })`（Agent Token 调用会被 `FORBIDDEN_STATUS_TRANSITION` 拒绝）；若任务归属 Proposal，进度与分区会自动重算。
 7. **状态机硬约束**：Agent 只能按 `open → in_progress → review → completed` 连续推进（允许 `review → in_progress` 返工、`in_progress → open` 放弃），不能跳步；非法转换返回 `INVALID_STATUS_TRANSITION` / `FORBIDDEN_STATUS_TRANSITION`，缺少证据返回 `EVIDENCE_REQUIRED`，`extensions.allowedTargets` / `extensions.missingEvidence` 给出允许目标与缺失项。Human 可越过标准路径（审计标记 `override`）。

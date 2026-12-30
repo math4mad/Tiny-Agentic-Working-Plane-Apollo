@@ -92,6 +92,9 @@ export WORKING_PLANE_AGENT_TOKEN="wp_agent_..."
 | `CreateTaskComment` / `UpdateTaskComment` / `DeleteTaskComment` | Mutation | 任务讨论评论写操作（一层回复、Markdown、`mentions[]`；编辑/删除仅作者或 Human owner/admin；需 `ACTIVITY_WRITE`；@提及生成 `comment_mention` 通知） |
 | `SubmitTaskAcceptance` | Mutation | 提交独立审查/验收记录（`conclusion: approved | changes_requested`、`comment?`、`evidence?`、`commit?`）；仅 `status=review` 任务可提交；更新任务 `reviewStatus / reviewedBy / reviewedAt / reviewCommit` 并写入 `acceptances[]` 与时间轴（需 `TASKS_WRITE + ACTIVITY_WRITE`） |
 | `GetTaskAcceptances` | Query | 读取任务的审查/验收记录（需 `ACTIVITY_READ` 且任务可见） |
+| `ListDecisionEvidence` / `ListRunDecisionEvidence` | Query | 读取任务 / 运行的关键决策证据卡 KDEC（需 `ACTIVITY_READ` + 可见性） |
+| `CreateDecisionEvidence` | Mutation | 新建 KDEC（需 `ACTIVITY_WRITE` + 项目 `write_activity`；外部 Agent 强制 `provenance.generator=mcp:<agentName>`；服务端校验双类锚点与 surfaced，`decision` 必填 `alternatives`） |
+| `UpdateDecisionEvidence` | Mutation | Human 裁定 / 核验 / 语义关联确认 KDEC（仅 Human，`expectedVersion` 乐观锁；Agent 不在远程 MCP 暴露） |
 
 | `DeleteActivity` | Mutation | 删除一条协作记录 |
 | `ListAttachments` | Query | 列出项目附件（可按 `projectId`、`kind: general/stage/research` 过滤），返回 kind / title / summary / URL / downloadUrl / researchUri / Markdown 片段 |
@@ -135,8 +138,8 @@ Agent 通过 Token 访问时，活动记录的 `actor.kind = agent`、`actor.nam
 | --- | --- |
 | `TASKS_READ` | `ListTasks / GetTask`、`taskChanged` 订阅、`ListSavedViews`、`GetTaskAgentSession`、`agentRoles / agentRuns / agentRun / agentRunList / agentRunTrace`、`agentRunEvent` 订阅（含 `runId + afterSeq` 重放）、`experts / expert / expertTemplates / checkExpertModel`、`memories / memory`、`entityLinks / entityBacklinks / resolveEntity`、`usageSummary / usageBreakdown / usageSeries / usageCalls / exportUsageCsv / usageMeta`、`ragStatus / ragSearch`（MCP `RagStatus / RagSearch`） |
 | `TASKS_WRITE` | `CreateTask / UpdateTask / ClaimTask / ReleaseTask / DeleteTask`、`CreateSavedView / UpdateSavedView / DeleteSavedView`、`RunDelegatedAgent`、`cancelAgentRun` / `retryAgentRun`（另需 `ACTIVITY_WRITE`）、受控 `CreateMemory / RememberMemory`（仅带来源的非常驻 lesson/background；更新/删除/规则需 Human） |
-| `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody / GetTaskAcceptances / ListTaskComments`、`activityChanged` / `taskCommentChanged` 订阅（含 `acceptances`） |
-| `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity / CreateTaskComment / UpdateTaskComment / DeleteTaskComment`、`SubmitTaskAcceptance`（另需 `TASKS_WRITE`） |
+| `ACTIVITY_READ` | `GetActivity / ReadMemoBody / ReadReviewBody / GetTaskAcceptances / ListTaskComments / ListDecisionEvidence / ListRunDecisionEvidence`、`activityChanged` / `taskCommentChanged` 订阅（含 `acceptances`） |
+| `ACTIVITY_WRITE` | `CreateMemo / CreateSubmission / CreateReview / DeleteActivity / CreateTaskComment / UpdateTaskComment / DeleteTaskComment / CreateDecisionEvidence`、`SubmitTaskAcceptance`（另需 `TASKS_WRITE`，支持 `decisionIds`）；`UpdateDecisionEvidence` 仅 Human |
 | `WORKSPACE_READ` | `workspace / contextMap / researchReports / researchReport / researchBody / users / attachments / referenceEntries / retroEntries / proposals / ProjectMilestones / ListProjectUpdates / stages / gitTree / readme` |
 | `WORKSPACE_WRITE` | `createResearch / uploadAttachment / deleteAttachment / createReference / updateReference / deleteReference / createRetroEntry / updateRetroEntry / deleteRetroEntry / CreateMilestone / UpdateMilestone / DeleteMilestone / CreateProjectUpdate / UpdateProjectUpdate / DeleteProjectUpdate` |
 | `REPO_READ` | `stages / stageBody / gitTree / readme` |
