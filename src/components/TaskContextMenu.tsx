@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from 'react'
 import {
+  Bot,
   CheckCircle2,
   Circle,
   Copy,
@@ -22,6 +23,7 @@ import {
 } from '@/components/ui/context-menu'
 import type { Task } from '@/domain/task'
 import { useT } from '@/i18n'
+import { usePiAgentDispatch } from '@/hooks/usePiRuntimeDispatch'
 import { useTaskMenuActions } from '@/hooks/useTaskMenuActions'
 
 /** 任务右键菜单属性。 */
@@ -34,8 +36,9 @@ export interface TaskContextMenuProps {
 
 /** 用右键菜单包裹任务内容；菜单顺序与 Tiny-Todo 的 TaskRowMenu 一致。 */
 export function TaskContextMenu({ task, children }: TaskContextMenuProps) {
-  const { t } = useT()
+  const { t, tText } = useT()
   const actions = useTaskMenuActions(task)
+  const piDispatch = usePiAgentDispatch()
 
   return (
     <ContextMenu>
@@ -49,6 +52,19 @@ export function TaskContextMenu({ task, children }: TaskContextMenuProps) {
           {actions.pinned ? <PinOff /> : <Pin />}
           {actions.pinned ? t('取消置顶') : t('置顶')}
         </ContextMenuItem>
+        {piDispatch.runtime !== null && (
+          <ContextMenuItem
+            disabled={piDispatch.busy || task.status === 'completed'}
+            onSelect={() => {
+              void piDispatch.start(task.id).then((result) => {
+                if (!result.ok && result.error !== undefined) window.alert(result.error)
+              })
+            }}
+          >
+            <Bot />
+            {tText('派任务给 pi Agent')}
+          </ContextMenuItem>
+        )}
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={actions.scheduleToday}>{t('安排到今天')}</ContextMenuItem>
         <ContextMenuItem onSelect={actions.scheduleTomorrow}>{t('安排到明天')}</ContextMenuItem>

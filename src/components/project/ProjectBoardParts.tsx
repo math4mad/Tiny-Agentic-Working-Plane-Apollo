@@ -8,6 +8,7 @@ import { AddLinkedIcon } from '@/components/AddLinkedIcon'
 import { TaskClickCount } from '@/components/TaskClickCount'
 import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskPeople } from '@/components/TaskPeople'
+import { TaskPiDispatchBadge } from '@/components/TaskPiDispatchBadge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -242,6 +243,7 @@ export function KanbanCard({
                 )
               })}
               <TaskClickCount task={task} className="ml-auto" />
+              <TaskPiDispatchBadge task={task} />
             </div>
 
             <TaskPeople task={task} className="mt-1.5 w-full justify-end" />

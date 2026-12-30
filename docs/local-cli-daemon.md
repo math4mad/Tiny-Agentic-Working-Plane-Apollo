@@ -28,7 +28,7 @@
    ```
 
    daemon 会探测本机 `pi` / `opencode`、注册 Runtime、每 10 秒心跳并轮询领取任务；在「设置 → 本地 Runtime」看到 Runtime 在线即可。
-4. 在任务详情打开「本地 CLI Agent（daemon）」面板：有在线 `pi` Runtime 时直接点击 **派任务给 pi Agent** 快捷按钮（也可在下拉框选择其他 Runtime / CLI 后点击「运行本地 Agent」，可填补充指令）；面板实时显示状态与流式输出（通过 `agentRunEvent` 订阅），运行中可取消。
+4. 任务卡上会有 **pi** 快捷标记（列表行 / 看板卡片 / 右键菜单，需有在线 `pi` Runtime）：点击即可派任务给 pi Agent；也可在任务详情打开「本地 CLI Agent（daemon）」面板，有在线 `pi` Runtime 时点击 **派任务给 pi Agent** 快捷按钮（或在下拉框选择其他 Runtime / CLI 后点击「运行本地 Agent」，可填补充指令）；面板实时显示状态与流式输出（通过 `agentRunEvent` 订阅），运行中可取消。
 5. daemon 领取后：从项目仓库创建独立 worktree（分支由服务端生成 `wp/task-<task8>-<run8>`）→ 在 worktree 中运行 CLI → 汇总变更并 `git add/commit` → 尽力 `git push -u origin <branch>` → 上报完成。
 6. 服务端完成处理：写入 Memo（`本地 CLI(<cli>) 执行报告：<任务标题>`）与 Submission（`commit:<sha>` 或 `branch:<branch>`、machine=`<runtime> · <cli>`、branch），记录用量/审计，并把 `in_progress` 任务推进到 `review` 等待 Human 验收。
 

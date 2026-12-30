@@ -9,6 +9,7 @@ import { CopyTaskLink } from '@/components/CopyTaskLink'
 import { TaskClickCount } from '@/components/TaskClickCount'
 import { TaskContextMenu } from '@/components/TaskContextMenu'
 import { TaskPeople } from '@/components/TaskPeople'
+import { TaskPiDispatchBadge } from '@/components/TaskPiDispatchBadge'
 import { useT } from '@/i18n'
 import { formatDueDate } from '@/domain/date'
 import { customFieldAppliesToType, formatCustomFieldValue } from '@/domain/customField'
@@ -186,6 +187,7 @@ export function TaskRow({ task, selected, onSelect, onToggle, onAddChild }: Task
               </Badge>
             )}
             <TaskClickCount task={task} className="ml-auto" />
+            <TaskPiDispatchBadge task={task} />
           </div>
 
           <div className="mt-1.5 flex items-end justify-between gap-2">
